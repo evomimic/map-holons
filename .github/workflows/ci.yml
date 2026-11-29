@@ -18,7 +18,11 @@ jobs:
   # harness lib tests, schema and SDK fixture checks, web and SDK vitest.
   light:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
+    # Keep fixture generation and tests on the same Cargo profile and cache key.
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v5
 
@@ -34,6 +38,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: light
+          # Fingerprint the toolchain used by builds and retain each workspace's dependencies.
+          cmd-format: nix develop --command {0}
+          workspaces: |
+            . -> target
+            host -> target
+            happ -> target
+            tools/map-schema -> target
+          cache-on-failure: true
 
       - name: Free disk space before test job
         run: |
@@ -59,9 +71,6 @@ jobs:
           nix develop --command bash -c "npm run map-schema:verify:coreschema"
 
       - name: Light tests
-        env:
-          CARGO_INCREMENTAL: "0"
-          CARGO_PROFILE_DEV_DEBUG: "0"
         run: |
           nix develop --command bash -c "npm run test:light"
 
