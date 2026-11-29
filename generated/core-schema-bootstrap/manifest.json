@@ -63,11 +63,11 @@
     },
     {
       "path": "imports/core/concrete-value-types.json",
-      "sha256": "6a83699cbf86368b207d4dc762e9df7c461b4d0bd35060d240ff7c2150e30bec"
+      "sha256": "fd32c15ea545dc67be36f1631106821be88cf3ca23a88b097ab8bed93be4bf41"
     },
     {
       "path": "imports/core/keyrules.json",
-      "sha256": "b07f8dec4f852842e5bf851bc866980060c1e64cb09f40f8530acf66d6e5c323"
+      "sha256": "f3563d5576a729e5a76c9777aa608a7ecdd31f5efff81d563e41932d0cb5f76a"
     },
     {
       "path": "imports/core/loader-types.json",
@@ -79,7 +79,7 @@
     },
     {
       "path": "imports/core/property-types.json",
-      "sha256": "5eba3b4b19909ae248c21a90bc2829d71df87e90328d3dfa553636e761207a64"
+      "sha256": "577c2805e7c3cd8f1a138e21fa19696588b1a04162a3e6a19318bb32a4812774"
     },
     {
       "path": "imports/core/relationship-types.json",
@@ -95,7 +95,7 @@
     },
     {
       "path": "imports/core/value-constraint-types.json",
-      "sha256": "2296805925ce8a6c8ceb01b2f9127d6c9177acea72078c0bb8d3a6bf3f190371"
+      "sha256": "9f76a404b186fe0b940692f9493219447e5c2fd80b0ab1e601df665edc020c84"
     },
     {
       "path": "imports/validation/schema.json",
@@ -4496,6 +4496,14 @@
       "type": "FormatRule.KeyRuleType"
     },
     {
+      "key": "PositionalStringTemplateSyntaxConstraint.ConstraintType",
+      "type": "MetaConstraintType.MetaHolonType"
+    },
+    {
+      "key": "PositionalStringTemplateValueType.MapStringValueType",
+      "type": "MetaStringValueType.MetaValueType"
+    },
+    {
       "key": "PreparedSchema.PropertyType",
       "type": "MetaPropertyType.MetaTypeDescriptor"
     },
@@ -5202,6 +5210,10 @@
     {
       "key": "UnsupportedActionTypeScript.VisualizerImplementation",
       "type": "VisualizerImplementation.HolonType"
+    },
+    {
+      "key": "ValidSyntax.PositionalStringTemplateSyntaxConstraint",
+      "type": "PositionalStringTemplateSyntaxConstraint.ConstraintType"
     },
     {
       "key": "Validate.OperatorType",
