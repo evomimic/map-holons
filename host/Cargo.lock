@@ -4149,6 +4149,7 @@ dependencies = [
  "base_types",
  "core_types",
  "derive-new",
+ "pvl_validation",
  "quick_cache",
  "serde",
  "serde_json",
@@ -7597,6 +7598,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "pvl_validation"
+version = "0.1.0"
+dependencies = [
+ "core_types",
+ "integrity_core_types",
 ]
 
 [[package]]

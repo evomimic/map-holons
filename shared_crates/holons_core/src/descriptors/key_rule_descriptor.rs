@@ -1,10 +1,8 @@
 use crate::descriptors::{
     accessor_helpers, equals_or_extends, resolve_core_descriptor_for, Descriptor, TypeHeader,
 };
-use crate::reference_layer::{HolonReference, ReadableHolon};
-use base_types::MapString;
+use crate::reference_layer::HolonReference;
 use core_types::HolonError;
-use type_names::CoreRelationshipTypeName;
 
 /// Executable Core key-rule families, recognized by descriptor identity.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -237,45 +235,6 @@ impl KeyRuleDescriptor {
         }
         Err(D::UnsupportedStrategy.into())
     }
-
-    /// Derives the canonical key for a configured constraint instance.
-    ///
-    /// This is deliberately a resolver only. Loader and Commit conformance do
-    /// not invoke it yet, so it neither compares nor rewrites the holon's
-    /// authored key.
-    pub fn derive_constraint_instance_key(
-        &self,
-        constraint: &HolonReference,
-    ) -> Result<MapString, HolonError> {
-        accessor_helpers::validate_extends_chain_reaches(
-            &self.holon,
-            &MapString("ConstraintInstanceRule".into()),
-        )?;
-
-        let constraint_name = accessor_helpers::require_string(constraint, "ConstraintName")?;
-        let constraint_type = accessor_helpers::require_single_related(
-            constraint,
-            CoreRelationshipTypeName::DescribedBy,
-        )?;
-        let constraint_type_name = TypeHeader::new(&constraint_type).type_name()?;
-
-        accessor_helpers::validate_extends_chain_reaches(
-            &constraint_type,
-            &MapString("ConstraintType".into()),
-        )?;
-        if TypeHeader::new(&constraint_type).is_abstract_type()? {
-            return Err(HolonError::WrongDescriptorKind {
-                expected: "concrete ConstraintType".to_string(),
-                found: constraint_type_name.to_string(),
-                descriptor: constraint_type
-                    .key()?
-                    .map(|key| key.to_string())
-                    .unwrap_or_else(|| "<keyless describing type>".to_string()),
-            });
-        }
-
-        Ok(MapString(format!("{}.{}", constraint_name, constraint_type_name)))
-    }
 }
 
 impl From<HolonReference> for KeyRuleDescriptor {
@@ -306,40 +265,7 @@ mod tests {
         build_context, build_key_rule_context, new_descriptor_holon,
     };
     use crate::reference_layer::WritableHolon;
-    use base_types::MapString;
     use type_names::CoreRelationshipTypeName;
-
-    fn constraint_instance_rule(
-        context: &std::sync::Arc<TransactionContext>,
-    ) -> Result<KeyRuleDescriptor, HolonError> {
-        let key_rule_type = new_descriptor_holon(context, "key-rule-type", "KeyRuleType", "Holon")?;
-        let mut constraint_instance_rule = new_descriptor_holon(
-            context,
-            "constraint-instance-rule",
-            "ConstraintInstanceRule",
-            "Holon",
-        )?;
-        constraint_instance_rule
-            .add_related_holons(CoreRelationshipTypeName::Extends, vec![key_rule_type.into()])?;
-        Ok(KeyRuleDescriptor::from_holon(constraint_instance_rule.into()))
-    }
-
-    fn concrete_constraint_type(
-        context: &std::sync::Arc<TransactionContext>,
-        key: &str,
-        type_name: &str,
-    ) -> Result<HolonReference, HolonError> {
-        let constraint_type = new_descriptor_holon(
-            context,
-            &format!("{key}-constraint-type-root"),
-            "ConstraintType",
-            "Holon",
-        )?;
-        let mut concrete_type = new_descriptor_holon(context, key, type_name, "Holon")?;
-        concrete_type
-            .add_related_holons(CoreRelationshipTypeName::Extends, vec![constraint_type.into()])?;
-        Ok(concrete_type.into())
-    }
 
     fn instance(
         context: &std::sync::Arc<TransactionContext>,
@@ -468,110 +394,6 @@ mod tests {
                 matches!(KeyRuleDescriptor::select(&members), Err(KeyRuleResolutionError::Selection(actual)) if actual == expected)
             );
         }
-        Ok(())
-    }
-
-    #[test]
-    fn derives_constraint_instance_key_without_comparing_the_authored_key() -> Result<(), HolonError>
-    {
-        let context = build_context();
-        let rule = constraint_instance_rule(&context)?;
-        let constraint_type = concrete_constraint_type(
-            &context,
-            "string-length-constraint",
-            "StringLengthConstraint",
-        )?;
-        let mut constraint =
-            new_descriptor_holon(&context, "authored-but-not-derived", "Constraint", "Holon")?;
-        constraint.with_property_value("ConstraintName", "Length16k")?;
-        constraint.with_descriptor(constraint_type)?;
-
-        assert_eq!(
-            rule.derive_constraint_instance_key(&constraint.into())?,
-            MapString("Length16k.StringLengthConstraint".to_string())
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn constraint_instance_key_requires_constraint_name() -> Result<(), HolonError> {
-        let context = build_context();
-        let rule = constraint_instance_rule(&context)?;
-        let constraint_type = concrete_constraint_type(
-            &context,
-            "string-length-constraint",
-            "StringLengthConstraint",
-        )?;
-        let mut constraint = new_descriptor_holon(&context, "constraint", "Constraint", "Holon")?;
-        constraint.with_descriptor(constraint_type)?;
-
-        assert!(matches!(
-            rule.derive_constraint_instance_key(&constraint.into()),
-            Err(HolonError::EmptyField(field)) if field == "ConstraintName"
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn constraint_instance_key_rejects_non_constraint_describing_type() -> Result<(), HolonError> {
-        let context = build_context();
-        let rule = constraint_instance_rule(&context)?;
-        let incompatible_type =
-            new_descriptor_holon(&context, "incompatible-type", "NotAConstraint", "Holon")?;
-        let mut constraint = new_descriptor_holon(&context, "constraint", "Constraint", "Holon")?;
-        constraint.with_property_value("ConstraintName", "Length16k")?;
-        constraint.with_descriptor(incompatible_type.into())?;
-
-        assert!(matches!(
-            rule.derive_constraint_instance_key(&constraint.into()),
-            Err(HolonError::WrongDescriptorKind { expected, found, .. })
-                if expected == "ConstraintType" && found == "NotAConstraint"
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn constraint_instance_key_rejects_an_abstract_constraint_type() -> Result<(), HolonError> {
-        let context = build_context();
-        let rule = constraint_instance_rule(&context)?;
-        let mut abstract_constraint_type =
-            new_descriptor_holon(&context, "constraint-type", "ConstraintType", "Holon")?;
-        abstract_constraint_type.with_property_value("IsAbstractType", true)?;
-        let mut constraint = new_descriptor_holon(&context, "constraint", "Constraint", "Holon")?;
-        constraint.with_property_value("ConstraintName", "Length16k")?;
-        constraint.with_descriptor(abstract_constraint_type.into())?;
-
-        assert!(matches!(
-            rule.derive_constraint_instance_key(&constraint.into()),
-            Err(HolonError::WrongDescriptorKind { expected, found, .. })
-                if expected == "concrete ConstraintType" && found == "ConstraintType"
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn constraint_instance_key_rejects_duplicate_describing_types() -> Result<(), HolonError> {
-        let context = build_context();
-        let rule = constraint_instance_rule(&context)?;
-        let first_type = concrete_constraint_type(
-            &context,
-            "string-length-constraint",
-            "StringLengthConstraint",
-        )?;
-        let second_type =
-            concrete_constraint_type(&context, "bytes-length-constraint", "BytesLengthConstraint")?;
-        let mut constraint = new_descriptor_holon(&context, "constraint", "Constraint", "Holon")?;
-        constraint.with_property_value("ConstraintName", "Length16k")?;
-        constraint.add_related_holons(
-            CoreRelationshipTypeName::DescribedBy,
-            vec![first_type, second_type],
-        )?;
-
-        assert!(matches!(
-            rule.derive_constraint_instance_key(&constraint.into()),
-            Err(HolonError::MultipleRelatedHolons { relationship, count, .. })
-                if relationship == "DescribedBy" && count == 2
-        ));
         Ok(())
     }
 }

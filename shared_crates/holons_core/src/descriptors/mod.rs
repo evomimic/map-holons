@@ -35,6 +35,7 @@ pub mod holon_space_descriptor;
 pub mod inheritance;
 pub mod inverse_relationship_descriptor;
 pub mod inverse_resolution;
+mod key_composition;
 pub mod key_rule_descriptor;
 mod kind_semantics;
 pub mod operand_specification;
@@ -85,6 +86,10 @@ pub use inheritance::{
 };
 pub use inverse_relationship_descriptor::InverseRelationshipDescriptor;
 pub use inverse_resolution::resolve_inverse_relationship_name;
+pub use key_composition::{
+    check_key_rule_configuration, compose_key, KeyComposition, KeyCompositionFailure,
+    KeyInputDefect, KeyInputRole, KeyRuleConfigurationDefect,
+};
 pub use key_rule_descriptor::{
     KeyRuleDescriptor, KeyRuleResolutionError, KeyRuleSelectionDefect, KeyRuleStrategy,
     ResolvedKeyRule,

@@ -173,6 +173,7 @@ pub enum CorePropertyTypeName {
     TotalBundles,
     TotalLoaderHolons,
     TargetBinding,
+    TemplateString,
     Type,
     TypeName,
     TypeNamePlural,

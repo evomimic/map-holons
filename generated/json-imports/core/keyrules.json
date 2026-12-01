@@ -138,7 +138,7 @@
         "TypeNamePlural": "EnumVariantRules",
         "DisplayName": "Enum Variant Rule",
         "DisplayNamePlural": "Enum Variant Rules",
-        "Description": "For enum-variant descriptors, derives keys as {EnumName}.{VariantName}, for example DeletionSemantic.Allow."
+        "Description": "Composes enum-variant descriptor keys. A concrete variant joins its declaring enum's key and its local TypeName as {EnumKey}.{VariantTypeName}, for example DeletionSemantic.MapEnumValueType.Allow. An abstract variant anchor joins its local TypeName and its immediate Extends parent's local TypeName."
       },
       "relationships": [
         {
@@ -225,7 +225,7 @@
         "TypeNamePlural": "ExtendedTypeRules",
         "DisplayName": "Extended Type Key Rule Type",
         "DisplayNamePlural": "Extended Type Key Rule Types",
-        "Description": "Derives a descriptor key from the descriptor's local type_name and the type_name of its immediate Extends target. A descriptor without Extends uses its local type_name."
+        "Description": "Composes the key of a descriptor holon whose describing type selects this rule: its local TypeName and its immediate Extends parent's local TypeName, joined as {TypeName}.{ParentTypeName}. A descriptor with no Extends parent uses its local TypeName alone."
       },
       "relationships": [
         {
