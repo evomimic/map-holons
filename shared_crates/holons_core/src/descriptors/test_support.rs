@@ -196,9 +196,28 @@ pub(crate) fn build_key_rule_context() -> Result<Arc<TransactionContext>, HolonE
     let mut root = new_descriptor_holon(&context, "KeyRuleType.HolonType", "KeyRuleType", "Holon")?;
     root.with_property_value(CorePropertyTypeName::IsAbstractType, true)?;
     let root = context.mutation().stage_new_holon(root)?;
-    let mut none = new_descriptor_holon(&context, "NoneRule.KeyRuleType", "NoneRule", "Holon")?;
-    none.add_related_holons(CoreRelationshipTypeName::Extends, vec![root.into()])?;
-    context.mutation().stage_new_holon(none)?;
+    for name in [
+        "NoneRule",
+        "TypeNameRule",
+        "SchemaNameRule",
+        "EnumVariantRule",
+        "RelationshipRule",
+        "ExtendedTypeRule",
+        "DescribedTypeRule",
+        "ConstraintInstanceRule",
+        "FormatRule",
+        "RelationshipPairRule",
+    ] {
+        let mut strategy =
+            new_descriptor_holon(&context, &format!("{name}.KeyRuleType"), name, "Holon")?;
+        strategy
+            .add_related_holons(CoreRelationshipTypeName::Extends, vec![root.clone().into()])?;
+        let strategy = context.mutation().stage_new_holon(strategy)?;
+        let mut instance = new_test_holon(&context, &format!("Canonical.{name}"))?;
+        instance.with_property_value("TypeName", "Canonical")?;
+        instance.with_descriptor(strategy.into())?;
+        context.mutation().stage_new_holon(instance)?;
+    }
     Ok(context)
 }
 

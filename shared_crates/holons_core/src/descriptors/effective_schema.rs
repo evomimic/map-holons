@@ -187,16 +187,28 @@ impl ComputedEffectiveSchema {
             .collect()
     }
     pub fn effective_key_rule(&self) -> Result<super::KeyRuleDescriptor, HolonError> {
-        let entries = self.contributions(CoreRelationshipTypeName::InstanceKeyRule);
-        if entries.len() != 1 {
-            return Err(HolonError::InvalidParameter(format!(
-                "Expected one effective key rule, got {}",
-                entries.len()
-            )));
-        }
-        let rule = super::KeyRuleDescriptor::from_holon(entries[0].member.clone());
-        rule.require_concrete_strategy()?;
-        Ok(rule)
+        self.assess_effective_key_rule().map_err(|error| error.for_descriptor(&self.target))
+    }
+
+    /// Resolves the effective selection without erasing readable selection defects.
+    pub fn assess_effective_key_rule(
+        &self,
+    ) -> Result<super::KeyRuleDescriptor, super::KeyRuleResolutionError> {
+        super::KeyRuleDescriptor::select(&self.effective_key_rule_members())
+    }
+
+    /// Prepares the strategy family while retaining readable selection defects.
+    pub fn classify_effective_key_rule(
+        &self,
+    ) -> Result<Result<super::KeyRuleStrategy, super::KeyRuleSelectionDefect>, HolonError> {
+        super::KeyRuleDescriptor::classify(&self.effective_key_rule_members())
+    }
+
+    fn effective_key_rule_members(&self) -> Vec<HolonReference> {
+        self.contributions(CoreRelationshipTypeName::InstanceKeyRule)
+            .iter()
+            .map(|entry| entry.member.clone())
+            .collect()
     }
 
     /// Materializes the result Holon; occurrence provenance stays in this computed projection.

@@ -19,6 +19,7 @@ struct Graph {
     edges: HashMap<(u8, String), Vec<u8>>,
     properties: HashMap<u8, PropertyMap>,
     overlap: Option<Arc<ReadOverlap>>,
+    reads: Arc<std::sync::atomic::AtomicUsize>,
 }
 impl Graph {
     fn edge(&mut self, source: u8, name: &str, targets: &[u8]) {
@@ -77,6 +78,7 @@ impl HolonServiceApi for Graph {
         context: &Arc<TransactionContext>,
         key: &MapString,
     ) -> Result<SmartReference, HolonError> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let id = match key.0.as_str() {
             "StringValueType.ValueType" => 30,
             "IntegerValueType.ValueType" => 31,
@@ -87,6 +89,9 @@ impl HolonServiceApi for Graph {
             "ValueArrayValueType.ValueType" => 36,
             "KeyRuleType.HolonType" => 4,
             "NoneRule.KeyRuleType" => 37,
+            "TypeNameRule.KeyRuleType" => 3,
+            "RelationshipPairRule.KeyRuleType" => 3,
+            "FormatRule.KeyRuleType" => 7,
             "DerivedDescriptor.HolonType" => 38,
             _ => return Err(HolonError::InvalidParameter(format!("Unknown fixture key {key}"))),
         };
@@ -100,6 +105,7 @@ impl HolonServiceApi for Graph {
         _: &Arc<TransactionContext>,
         id: &HolonId,
     ) -> Result<Holon, HolonError> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let mut properties = self.properties.get(&id.local_id().0[0]).cloned().unwrap_or_default();
         properties.insert(
             PropertyName("Key".into()),
@@ -116,6 +122,7 @@ impl HolonServiceApi for Graph {
         id: &HolonId,
         name: &RelationshipName,
     ) -> Result<HolonCollection, HolonError> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if let Some(overlap) = &self.overlap {
             overlap.arrive(name);
         }
@@ -331,12 +338,14 @@ async fn reads_ordering_policy_and_rejects_missing_or_invalid_flags() {
 async fn resolves_inherited_instance_key_policy_in_rust() {
     let mut graph = Graph::default();
     graph.edge(1, "Extends", &[2]);
-    graph.edge(2, "InstanceKeyRule", &[3]);
+    graph.edge(2, "InstanceKeyRule", &[39]);
+    graph.edge(39, "DescribedBy", &[3]);
     graph.edge(3, "Extends", &[4]);
     graph.property(3, "TypeName", BaseValue::StringValue("TypeNameRule".into()));
     graph.property(3, "IsAbstractType", BaseValue::BooleanValue(false.into()));
     graph.property(4, "TypeName", BaseValue::StringValue("KeyRuleType".into()));
-    graph.edge(5, "InstanceKeyRule", &[37]);
+    graph.edge(5, "InstanceKeyRule", &[40]);
+    graph.edge(40, "DescribedBy", &[37]);
     graph.edge(37, "Extends", &[4]);
     graph.property(37, "TypeName", BaseValue::StringValue("NoneRule".into()));
     graph.property(37, "IsAbstractType", BaseValue::BooleanValue(false.into()));
@@ -360,7 +369,7 @@ async fn reads_key_presence_for_configured_key_rule_instances() {
     for (owner, instance, strategy, owner_name, rule_name) in [
         (1, 2, 3, "ThemeTokenAssignment", "RelationshipPairRule"),
         (5, 6, 7, "HolonSpace", "FormatRule"),
-        (8, 9, 10, "DanceImplementation", "FormatRule"),
+        (8, 9, 7, "DanceImplementation", "FormatRule"),
     ] {
         graph.property(owner, "TypeName", BaseValue::StringValue(owner_name.into()));
         graph.edge(owner, "InstanceKeyRule", &[instance]);
@@ -375,6 +384,35 @@ async fn reads_key_presence_for_configured_key_rule_instances() {
             read(&context, id, ReadableHolonAction::GetHasInstanceKey).await.unwrap(),
             MapResult::Value(BaseValue::BooleanValue(value)) if value.0
         ));
+    }
+}
+
+#[tokio::test]
+async fn prepared_keylessness_performs_no_backend_reads() {
+    for (strategy_id, name, expected) in [(37, "NoneRule", false), (3, "TypeNameRule", true)] {
+        let mut graph = Graph::default();
+        graph.edge(1, "InstanceKeyRule", &[2]);
+        graph.edge(2, "DescribedBy", &[strategy_id]);
+        graph.edge(strategy_id, "Extends", &[4]);
+        graph.property(strategy_id, "TypeName", BaseValue::StringValue(name.into()));
+        graph.property(strategy_id, "IsAbstractType", BaseValue::BooleanValue(false.into()));
+        let reads = graph.reads.clone();
+        let context = graph.context();
+        let prepared =
+            crate::prepared_descriptor_fixture::construct(&context, Graph::reference(&context, 1))
+                .unwrap();
+        let before = reads.load(std::sync::atomic::Ordering::SeqCst);
+        let value = crate::holon_handler::handle_holon(HolonCommand {
+            context: context.clone(),
+            target: prepared.holon().clone(),
+            action: HolonAction::Read(ReadableHolonAction::GetHasInstanceKey),
+        })
+        .await
+        .unwrap();
+        assert!(
+            matches!(value, MapResult::Value(BaseValue::BooleanValue(value)) if value.0 == expected)
+        );
+        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), before);
     }
 }
 

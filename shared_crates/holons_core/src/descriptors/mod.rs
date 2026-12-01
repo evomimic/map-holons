@@ -85,7 +85,10 @@ pub use inheritance::{
 };
 pub use inverse_relationship_descriptor::InverseRelationshipDescriptor;
 pub use inverse_resolution::resolve_inverse_relationship_name;
-pub use key_rule_descriptor::KeyRuleDescriptor;
+pub use key_rule_descriptor::{
+    KeyRuleDescriptor, KeyRuleResolutionError, KeyRuleSelectionDefect, KeyRuleStrategy,
+    ResolvedKeyRule,
+};
 pub use kind_semantics::{
     DescribingCompatibility, DescriptorKindSemantics, KindResolutionError, RequiredCategory,
 };
