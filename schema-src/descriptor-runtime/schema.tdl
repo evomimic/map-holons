@@ -10,7 +10,7 @@ schema "MAP Descriptor Runtime Schema-v0.1.4" {
 holon EffectiveHolonDescriptor.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends DerivedDescriptor.HolonType
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   header {
     description: "Transaction-scoped derived schema result."
     display_name: "EffectiveHolonDescriptor"
@@ -37,7 +37,7 @@ holon EffectiveHolonDescriptor.HolonType {
 holon EffectiveSchemaContribution.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   header {
     description: "Records one contributed schema member, its source collection, declaring type, and position."
     display_name: "EffectiveSchemaContribution"
@@ -588,7 +588,7 @@ inverse relationship (DanceType.HolonType)-[DanceInEffectiveHolonDescriptor]->(E
 holon ConstructEffectiveHolonDescriptorRequest.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   header {
     description: "Request for the resolved schema of exactly one HolonType."
     display_name: "Construct Effective Descriptor Request"
@@ -733,7 +733,7 @@ property PreparedSchema.PropertyType {
 holon EffectiveHolonDescriptorRegistry.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   header {
     description: "Agent-session selected saved HolonType projections."
     display_name: "Effective Holon Descriptor Registry"
@@ -784,7 +784,7 @@ inverse relationship (EffectiveHolonDescriptor.HolonType)-[DescriptorRegistryFor
 holon DerivedDescriptor.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   header {
     description: "Sealed derived products and shared lineage for descriptor runtime categories; targets retain authoritative identities."
     display_name: "DerivedDescriptors"
@@ -1011,7 +1011,7 @@ inverse relationship (DerivedDescriptor.HolonType)-[DerivedDescriptorRegistryFor
 holon ConstructDerivedDescriptorRequest.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   header {
     description: "Request for the resolved schema of exactly one descriptor."
     display_name: "Construct Effective Descriptor Request"

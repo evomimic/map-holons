@@ -14,17 +14,20 @@ schema "MAP Core Schema-v0.0.12" {
 abstract holon KeyRuleType.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends Rule.HolonType
+  instance_keyrule Canonical.DescribedTypeRule
   header {
     description: "Abstract holon type for key-rule strategies that derive semantic keys for holons. Concrete key-rule types define the available derivation algorithms."
     display_name: "Abstract Key Rule Type"
     display_plural: "Abstract Key Rule Types"
     plural: "KeyRuleTypes"
   }
+  relationships {
+    InstanceProperties -> TypeName.PropertyType
+  }
 }
 
 holon FormatRule.KeyRuleType {
   type MetaHolonType.MetaTypeDescriptor
-  instance_keyrule DescribedTypeRule.KeyRuleType
   extends KeyRuleType.HolonType
   header {
     description: "Concrete key-rule type for named, reusable format configurations composed from a template string and an ordered list of property descriptors."
@@ -34,7 +37,6 @@ holon FormatRule.KeyRuleType {
   }
   relationships {
     InstanceProperties -> [
-      TypeName.PropertyType,
       TemplateString.PropertyType
     ]
     InstanceRelationships -> [
@@ -173,5 +175,141 @@ inverse relationship (KeyRuleType.HolonType)-[KeyRuleForInstancesOf]->(HolonType
     display_name: "Key Rule For Instances Of"
     display_plural: "Key Rule For Instances Of Relationships"
     plural: "KeyRuleForInstancesOfRelationships"
+  }
+}
+
+holon RelationshipPairRule.KeyRuleType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends KeyRuleType.HolonType
+  header {
+    description: "Derives configured relationship-pair keys for intersection holons whose semantic identity is an ordered pair of relationship targets, without requiring an independently authored identifier."
+    display_name: "Relationship Pair Key Rule"
+    display_plural: "Relationship Pair Key Rules"
+    plural: "RelationshipPairRules"
+  }
+  relationships {
+    InstanceProperties -> TemplateString.PropertyType
+    InstanceRelationships -> [
+      (RelationshipPairRule.KeyRuleType)-[FirstKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor),
+      (RelationshipPairRule.KeyRuleType)-[SecondKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor)
+    ]
+  }
+}
+
+instance Canonical.NoneRule {
+  type NoneRule.KeyRuleType
+  rule_of "MAP Core Schema-v0.0.12"
+  TypeName "Canonical"
+}
+
+instance Canonical.TypeNameRule {
+  type TypeNameRule.KeyRuleType
+  rule_of "MAP Core Schema-v0.0.12"
+  TypeName "Canonical"
+}
+
+instance Canonical.SchemaNameRule {
+  type SchemaNameRule.KeyRuleType
+  rule_of "MAP Core Schema-v0.0.12"
+  TypeName "Canonical"
+}
+
+instance Canonical.EnumVariantRule {
+  type EnumVariantRule.KeyRuleType
+  rule_of "MAP Core Schema-v0.0.12"
+  TypeName "Canonical"
+}
+
+instance Canonical.RelationshipRule {
+  type RelationshipRule.KeyRuleType
+  rule_of "MAP Core Schema-v0.0.12"
+  TypeName "Canonical"
+}
+
+instance Canonical.ExtendedTypeRule {
+  type ExtendedTypeRule.KeyRuleType
+  rule_of "MAP Core Schema-v0.0.12"
+  TypeName "Canonical"
+}
+
+instance Canonical.DescribedTypeRule {
+  type DescribedTypeRule.KeyRuleType
+  rule_of "MAP Core Schema-v0.0.12"
+  TypeName "Canonical"
+}
+
+instance Canonical.ConstraintInstanceRule {
+  type ConstraintInstanceRule.KeyRuleType
+  rule_of "MAP Core Schema-v0.0.12"
+  TypeName "Canonical"
+}
+
+def relationship (RelationshipPairRule.KeyRuleType)-[FirstKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  extends DeclaredRelationshipType.RelationshipType
+  source RelationshipPairRule.KeyRuleType
+  target MetaRelationshipType.MetaTypeDescriptor
+  deletion_semantic Block
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+    HasInverse -> FirstKeyRelationshipFor
+  }
+  header {
+    description: "Selects the relationship descriptor supplying the first stored-key input of a relationship-pair key rule."
+    display_name: "FirstKeyRelationship Relationship"
+    display_plural: "FirstKeyRelationship Relationships"
+    plural: "FirstKeyRelationshipRelationships"
+  }
+}
+
+inverse relationship (MetaRelationshipType.MetaTypeDescriptor)-[FirstKeyRelationshipFor]->(RelationshipPairRule.KeyRuleType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source MetaRelationshipType.MetaTypeDescriptor
+  target RelationshipPairRule.KeyRuleType
+  deletion_semantic Block
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  header {
+    description: "Inverse of FirstKeyRelationship, from a relationship descriptor to pair rules selecting it as their first key input."
+    display_name: "FirstKeyRelationshipFor Relationship"
+    display_plural: "FirstKeyRelationshipFor Relationships"
+    plural: "FirstKeyRelationshipForRelationships"
+  }
+}
+
+def relationship (RelationshipPairRule.KeyRuleType)-[SecondKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  extends DeclaredRelationshipType.RelationshipType
+  source RelationshipPairRule.KeyRuleType
+  target MetaRelationshipType.MetaTypeDescriptor
+  deletion_semantic Block
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+    HasInverse -> SecondKeyRelationshipFor
+  }
+  header {
+    description: "Selects the relationship descriptor supplying the second stored-key input of a relationship-pair key rule."
+    display_name: "SecondKeyRelationship Relationship"
+    display_plural: "SecondKeyRelationship Relationships"
+    plural: "SecondKeyRelationshipRelationships"
+  }
+}
+
+inverse relationship (MetaRelationshipType.MetaTypeDescriptor)-[SecondKeyRelationshipFor]->(RelationshipPairRule.KeyRuleType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source MetaRelationshipType.MetaTypeDescriptor
+  target RelationshipPairRule.KeyRuleType
+  deletion_semantic Block
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  header {
+    description: "Inverse of SecondKeyRelationship, from a relationship descriptor to pair rules selecting it as their second key input."
+    display_name: "SecondKeyRelationshipFor Relationship"
+    display_plural: "SecondKeyRelationshipFor Relationships"
+    plural: "SecondKeyRelationshipForRelationships"
   }
 }

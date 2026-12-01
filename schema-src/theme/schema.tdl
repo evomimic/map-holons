@@ -46,20 +46,11 @@ holon ThemeTokenAssignment.HolonType {
   }
 }
 
-holon RelationshipPairRule.KeyRuleType {
-  type MetaHolonType.MetaTypeDescriptor
-  extends KeyRuleType.HolonType
-  header {
-    description: "A MAP-specific key-rule strategy for intersection holons whose semantic identity is an ordered pair of relationship targets. It gives such a holon a stable derived identity without requiring an independently authored identifier. It has no DTCG counterpart."
-    display_name: "Relationship Pair Key Rule"
-    display_plural: "Relationship Pair Key Rules"
-    plural: "RelationshipPairRules"
-  }
-}
-
 instance ThemeTokenAssignmentPairRule.RelationshipPairRule {
   type RelationshipPairRule.KeyRuleType
   rule_of "MAP Theme Schema-v0.1.4"
+  TypeName "ThemeTokenAssignmentPairRule"
+  TemplateString "{0}.{1}.ThemeTokenAssignment"
 }
 
 property ThemeName.PropertyType {

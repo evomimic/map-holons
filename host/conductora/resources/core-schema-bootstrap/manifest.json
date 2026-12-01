@@ -59,7 +59,7 @@
   "imports": [
     {
       "path": "imports/core/abstract-value-types.json",
-      "sha256": "ef6d12f03f93fbd8fb31f2b1cb25014b50c7e65d7a29aeed4f9b34e3ef7ac0fa"
+      "sha256": "3948e56eb33564aa8a549fec62e334423ac3f96606d32b7f0c05000e4bf03a5e"
     },
     {
       "path": "imports/core/concrete-value-types.json",
@@ -67,7 +67,7 @@
     },
     {
       "path": "imports/core/keyrules.json",
-      "sha256": "f3563d5576a729e5a76c9777aa608a7ecdd31f5efff81d563e41932d0cb5f76a"
+      "sha256": "15e18510aa6e90c2392b3caf3a72604e3f2e56a5f3ef9857b4a1330b502787d4"
     },
     {
       "path": "imports/core/loader-types.json",
@@ -87,7 +87,7 @@
     },
     {
       "path": "imports/core/root.json",
-      "sha256": "c08f33e8a75aea091af612737445ed539ddec1f6d09f741223d37c39953235e0"
+      "sha256": "2e4970a6286bac983e6f85c41546c4d90b0a63d3b65166c6284840b70b746cf9"
     },
     {
       "path": "imports/core/validation.json",
@@ -115,7 +115,7 @@
     },
     {
       "path": "imports/descriptor-runtime/schema.json",
-      "sha256": "219e45c1d181642f4ff6f0878ed997855b5fd65ca9faf68469260837a886817f"
+      "sha256": "4f9b757a5ebbc0be1b7bd21e83c0b7ba7d983e99a7a6048f0397b3b25dcefe08"
     },
     {
       "path": "imports/query/schema.json",
@@ -143,7 +143,7 @@
     },
     {
       "path": "imports/theme/schema.json",
-      "sha256": "95b891afe4470dd47fd1aab89363b857186cb40fa5e3484265be3c05ca09aa80"
+      "sha256": "283ad72f2800b26c3d5087c267c7812e3979977bf060584cfa326448ce31f0f5"
     },
     {
       "path": "imports/theme/warm-parchment.json",
@@ -155,7 +155,7 @@
     },
     {
       "path": "imports/dahn/schema.json",
-      "sha256": "2dabb590c8820de7e4fc0be232324cb99ddf2e26dc601477b56a820fda5ce763"
+      "sha256": "a3317cb74b0a08790052f7e6b752cb59f9c5f25b6db4671567625aefc0469dd4"
     },
     {
       "path": "imports/core/core-schema-bootstrap.json",
@@ -896,6 +896,14 @@
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
     {
+      "key": "(MetaRelationshipType.MetaTypeDescriptor)-[FirstKeyRelationshipFor]->(RelationshipPairRule.KeyRuleType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(MetaRelationshipType.MetaTypeDescriptor)-[SecondKeyRelationshipFor]->(RelationshipPairRule.KeyRuleType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
       "key": "(MetaVisualizerType.MetaHolonType)-[AcceptedByVisualizerSlot]->(VisualizerSlot.HolonType)",
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
@@ -1109,6 +1117,14 @@
     },
     {
       "key": "(QuerySubTree.HolonType)-[Subtree]->(QueryExpression.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(RelationshipPairRule.KeyRuleType)-[FirstKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(RelationshipPairRule.KeyRuleType)-[SecondKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor)",
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
     {
@@ -1854,6 +1870,38 @@
     {
       "key": "BytesValueType.ValueType",
       "type": "MetaBytesValueType.MetaValueType"
+    },
+    {
+      "key": "Canonical.ConstraintInstanceRule",
+      "type": "ConstraintInstanceRule.KeyRuleType"
+    },
+    {
+      "key": "Canonical.DescribedTypeRule",
+      "type": "DescribedTypeRule.KeyRuleType"
+    },
+    {
+      "key": "Canonical.EnumVariantRule",
+      "type": "EnumVariantRule.KeyRuleType"
+    },
+    {
+      "key": "Canonical.ExtendedTypeRule",
+      "type": "ExtendedTypeRule.KeyRuleType"
+    },
+    {
+      "key": "Canonical.NoneRule",
+      "type": "NoneRule.KeyRuleType"
+    },
+    {
+      "key": "Canonical.RelationshipRule",
+      "type": "RelationshipRule.KeyRuleType"
+    },
+    {
+      "key": "Canonical.SchemaNameRule",
+      "type": "SchemaNameRule.KeyRuleType"
+    },
+    {
+      "key": "Canonical.TypeNameRule",
+      "type": "TypeNameRule.KeyRuleType"
     },
     {
       "key": "Canvas.HolonType",

@@ -54,7 +54,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "NoneRule.KeyRuleType"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },
@@ -136,7 +136,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "NoneRule.KeyRuleType"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },
@@ -1817,7 +1817,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "NoneRule.KeyRuleType"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },
@@ -2257,7 +2257,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "NoneRule.KeyRuleType"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },
@@ -2407,7 +2407,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "NoneRule.KeyRuleType"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },
@@ -3119,7 +3119,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "NoneRule.KeyRuleType"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },

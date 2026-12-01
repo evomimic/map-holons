@@ -40,6 +40,22 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
+        },
+        {
+          "name": "InstanceKeyRule",
+          "target": [
+            {
+              "$ref": "Canonical.DescribedTypeRule"
+            }
+          ]
+        },
+        {
+          "name": "InstanceProperties",
+          "target": [
+            {
+              "$ref": "TypeName.PropertyType"
+            }
+          ]
         }
       ]
     },
@@ -71,19 +87,8 @@
           ]
         },
         {
-          "name": "InstanceKeyRule",
-          "target": [
-            {
-              "$ref": "DescribedTypeRule.KeyRuleType"
-            }
-          ]
-        },
-        {
           "name": "InstanceProperties",
           "target": [
-            {
-              "$ref": "TypeName.PropertyType"
-            },
             {
               "$ref": "TemplateString.PropertyType"
             }
@@ -461,6 +466,424 @@
           "target": [
             {
               "$ref": "HolonType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrMore.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "RelationshipPairRule.KeyRuleType",
+      "type": "MetaHolonType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "RelationshipPairRule",
+        "TypeNamePlural": "RelationshipPairRules",
+        "DisplayName": "Relationship Pair Key Rule",
+        "DisplayNamePlural": "Relationship Pair Key Rules",
+        "Description": "Derives configured relationship-pair keys for intersection holons whose semantic identity is an ordered pair of relationship targets, without requiring an independently authored identifier."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "KeyRuleType.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "InstanceProperties",
+          "target": [
+            {
+              "$ref": "TemplateString.PropertyType"
+            }
+          ]
+        },
+        {
+          "name": "InstanceRelationships",
+          "target": [
+            {
+              "$ref": "(RelationshipPairRule.KeyRuleType)-[FirstKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor)"
+            },
+            {
+              "$ref": "(RelationshipPairRule.KeyRuleType)-[SecondKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Canonical.NoneRule",
+      "type": "NoneRule.KeyRuleType",
+      "properties": {
+        "TypeName": "Canonical"
+      },
+      "relationships": [
+        {
+          "name": "RuleOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Canonical.TypeNameRule",
+      "type": "TypeNameRule.KeyRuleType",
+      "properties": {
+        "TypeName": "Canonical"
+      },
+      "relationships": [
+        {
+          "name": "RuleOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Canonical.SchemaNameRule",
+      "type": "SchemaNameRule.KeyRuleType",
+      "properties": {
+        "TypeName": "Canonical"
+      },
+      "relationships": [
+        {
+          "name": "RuleOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Canonical.EnumVariantRule",
+      "type": "EnumVariantRule.KeyRuleType",
+      "properties": {
+        "TypeName": "Canonical"
+      },
+      "relationships": [
+        {
+          "name": "RuleOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Canonical.RelationshipRule",
+      "type": "RelationshipRule.KeyRuleType",
+      "properties": {
+        "TypeName": "Canonical"
+      },
+      "relationships": [
+        {
+          "name": "RuleOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Canonical.ExtendedTypeRule",
+      "type": "ExtendedTypeRule.KeyRuleType",
+      "properties": {
+        "TypeName": "Canonical"
+      },
+      "relationships": [
+        {
+          "name": "RuleOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Canonical.DescribedTypeRule",
+      "type": "DescribedTypeRule.KeyRuleType",
+      "properties": {
+        "TypeName": "Canonical"
+      },
+      "relationships": [
+        {
+          "name": "RuleOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Canonical.ConstraintInstanceRule",
+      "type": "ConstraintInstanceRule.KeyRuleType",
+      "properties": {
+        "TypeName": "Canonical"
+      },
+      "relationships": [
+        {
+          "name": "RuleOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(RelationshipPairRule.KeyRuleType)-[FirstKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "FirstKeyRelationship",
+        "TypeNamePlural": "FirstKeyRelationshipRelationships",
+        "DisplayName": "FirstKeyRelationship Relationship",
+        "DisplayNamePlural": "FirstKeyRelationship Relationships",
+        "Description": "Selects the relationship descriptor supplying the first stored-key input of a relationship-pair key rule.",
+        "IsDefinitional": true,
+        "DeletionSemantic": "Block"
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "DeclaredRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "RelationshipPairRule.KeyRuleType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "MetaRelationshipType.MetaTypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "HasInverse",
+          "target": [
+            {
+              "$ref": "(MetaRelationshipType.MetaTypeDescriptor)-[FirstKeyRelationshipFor]->(RelationshipPairRule.KeyRuleType)"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ExactlyOne.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(MetaRelationshipType.MetaTypeDescriptor)-[FirstKeyRelationshipFor]->(RelationshipPairRule.KeyRuleType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "FirstKeyRelationshipFor",
+        "TypeNamePlural": "FirstKeyRelationshipForRelationships",
+        "DisplayName": "FirstKeyRelationshipFor Relationship",
+        "DisplayNamePlural": "FirstKeyRelationshipFor Relationships",
+        "Description": "Inverse of FirstKeyRelationship, from a relationship descriptor to pair rules selecting it as their first key input.",
+        "DeletionSemantic": "Block"
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "InverseRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "MetaRelationshipType.MetaTypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "RelationshipPairRule.KeyRuleType"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrMore.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(RelationshipPairRule.KeyRuleType)-[SecondKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "SecondKeyRelationship",
+        "TypeNamePlural": "SecondKeyRelationshipRelationships",
+        "DisplayName": "SecondKeyRelationship Relationship",
+        "DisplayNamePlural": "SecondKeyRelationship Relationships",
+        "Description": "Selects the relationship descriptor supplying the second stored-key input of a relationship-pair key rule.",
+        "IsDefinitional": true,
+        "DeletionSemantic": "Block"
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "DeclaredRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "RelationshipPairRule.KeyRuleType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "MetaRelationshipType.MetaTypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "HasInverse",
+          "target": [
+            {
+              "$ref": "(MetaRelationshipType.MetaTypeDescriptor)-[SecondKeyRelationshipFor]->(RelationshipPairRule.KeyRuleType)"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ExactlyOne.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(MetaRelationshipType.MetaTypeDescriptor)-[SecondKeyRelationshipFor]->(RelationshipPairRule.KeyRuleType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "SecondKeyRelationshipFor",
+        "TypeNamePlural": "SecondKeyRelationshipForRelationships",
+        "DisplayName": "SecondKeyRelationshipFor Relationship",
+        "DisplayNamePlural": "SecondKeyRelationshipFor Relationships",
+        "Description": "Inverse of SecondKeyRelationship, from a relationship descriptor to pair rules selecting it as their second key input.",
+        "DeletionSemantic": "Block"
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "InverseRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "MetaRelationshipType.MetaTypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "RelationshipPairRule.KeyRuleType"
             }
           ]
         },
