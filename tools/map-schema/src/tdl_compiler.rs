@@ -2378,8 +2378,8 @@ relationship Knows {
 
 holon Person.HolonType {
   type A.Type
-  instance_keyrule RuleA.KeyRuleType
-  keyrule RuleB.KeyRuleType
+  instance_keyrule Canonical.TypeNameRule
+  keyrule Canonical.SchemaNameRule
 }
 "#,
             ),
