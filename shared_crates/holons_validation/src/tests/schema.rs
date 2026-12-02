@@ -628,7 +628,12 @@ fn profiling_observes_preparation_without_changing_the_validation_report() -> Re
         metrics.constructed_schema_products, 4,
         "governor, two properties and shared value type"
     );
-    assert_eq!(edges, 21, "declared discovery membership requests");
+    assert_eq!(edges, 22, "discovery requests including the effective key-rule selection");
+    assert!(events.iter().any(|event| matches!(
+        event,
+        crate::AssessmentEvent::PreparationEdge { role: "KeyRuleSelection", edge, requests: 1, members: 0 }
+            if edge == "EffectiveInstanceKeyRule"
+    )));
     assert_eq!(metrics.identity_role_visits, 20);
     assert_eq!(metrics.contract_consumers, 1);
     assert!(!events.iter().any(|event| matches!(

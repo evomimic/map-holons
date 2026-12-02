@@ -564,7 +564,8 @@ pub fn commit(
                     metrics.distinct_content, metrics.identity_role_visits, metrics.contract_consumers,
                     metrics.constraint_consumers, metrics.binding_consumers, metrics.requested_schema_products, metrics.constructed_schema_products);
             }
-            holons_validation::AssessmentEvent::Coverage(_) => {}
+            holons_validation::AssessmentEvent::Coverage(_)
+            | holons_validation::AssessmentEvent::DeclaringOwner(_) => {}
             holons_validation::AssessmentEvent::PreparationEdge {
                 role,
                 edge,

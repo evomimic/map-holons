@@ -5,17 +5,21 @@ use base_types::{BaseValue, BaseValueKind, MapString};
 use core_types::{HolonError, PropertyName, RelationshipName};
 use pvl_validation::pvl_limits_v1::MAX_CANONICAL_KEY_BYTES;
 use type_names::{
-    CoreDefinitionRole, CoreHolonTypeName as H, CorePropertyTypeName as P,
-    CoreRelationshipTypeName as R, ToPropertyName, ToRelationshipName,
+    value_type_descriptor_key, CoreDefinitionRole, CoreHolonTypeName as H,
+    CorePropertyTypeName as P, CoreRelationshipTypeName as R, CoreValueTypeName as V,
+    ToPropertyName, ToRelationshipName,
 };
 
 use super::{
-    accessor_helpers::related_members, core_roles::record_key, equals_or_extends,
-    resolve_core_descriptor_for, same_definition, ComputedEffectiveSchema,
+    accessor_helpers::related_members,
+    core_roles::record_key,
+    declaring_owner::{is_concrete_enum_variant, TransactionDeclaringOwners},
+    equals_or_extends, publishes_new_version, resolve_core_descriptor_for, same_definition,
+    ComputedEffectiveSchema, DeclaringOwnerEvidence, DeclaringOwnerIncomplete, DeclaringOwnerView,
     EffectiveHolonDescriptor, EffectiveVocabulary, KeyRuleResolutionError, KeyRuleSelectionDefect,
-    KeyRuleStrategy,
+    KeyRuleStrategy, ResolvedKeyRule,
 };
-use crate::{HolonReference, ReadableHolon};
+use crate::{HolonReference, ReadableHolon, StagedReference};
 
 mod configuration;
 pub use configuration::{check_key_rule_configuration, KeyRuleConfigurationDefect};
@@ -57,31 +61,31 @@ pub enum KeyInputRole {
 pub enum KeyCompositionFailure {
     Selection(KeyRuleSelectionDefect),
     Configuration(Vec<KeyRuleConfigurationDefect>),
-    Input {
-        role: KeyInputRole,
-        name: String,
-        defect: KeyInputDefect,
-    },
-    MissingTemplateInput {
-        position: usize,
-    },
-    InvalidTemplateInput {
-        position: usize,
-        kind: BaseValueKind,
-    },
+    Input { role: KeyInputRole, name: String, defect: KeyInputDefect },
+    MissingTemplateInput { position: usize },
+    InvalidTemplateInput { position: usize, kind: BaseValueKind },
     EmptyKey,
     NulInKey,
-    OversizedKey {
-        max_bytes: usize,
-    },
-    /// The strategy needs an authored forward declaration from a publishing owner.
-    OwnerEvidenceRequired,
+    OversizedKey { max_bytes: usize },
+    NotPublicationCandidate,
+    MissingDeclaringOwner,
+    AmbiguousDeclaringOwner,
+    UnevaluableDeclaringOwner { reason: DeclaringOwnerIncomplete },
+    KeylessDeclaringOwner,
 }
 
 /// Composes from the subject's effective key rule and explicit inputs without modifying it.
 /// An unreadable graph is an error; a readable defect is a composition outcome.
 pub fn compose_key(subject: &HolonReference) -> Result<KeyComposition, HolonError> {
-    match compose(subject) {
+    compose_key_with_owner_view(subject, &TransactionDeclaringOwners)
+}
+
+/// Composes using the supplied publication cohort's prepared owner evidence.
+pub fn compose_key_with_owner_view(
+    subject: &HolonReference,
+    owners: &impl DeclaringOwnerView,
+) -> Result<KeyComposition, HolonError> {
+    match compose(subject, owners) {
         Ok(composition) => Ok(composition),
         Err(CompositionError::Failure(failure)) => Ok(KeyComposition::Failed(failure)),
         Err(CompositionError::Read(error)) => Err(error),
@@ -118,7 +122,10 @@ impl From<KeyRuleResolutionError> for CompositionError {
 
 type CompositionResult<T> = Result<T, CompositionError>;
 
-fn compose(subject: &HolonReference) -> CompositionResult<KeyComposition> {
+fn compose(
+    subject: &HolonReference,
+    owners: &impl DeclaringOwnerView,
+) -> CompositionResult<KeyComposition> {
     let describing_type = required_target(subject, R::DescribedBy)?;
     let prepared = if subject.transaction_context().is_some() {
         EffectiveHolonDescriptor::find_for_instance(subject)?
@@ -149,17 +156,17 @@ fn compose(subject: &HolonReference) -> CompositionResult<KeyComposition> {
                 ],
             )?
         }
-        KeyRuleStrategy::EnumVariant => enum_variant_key(subject, &schema)?,
+        KeyRuleStrategy::EnumVariant => enum_variant_key(subject, &schema, owners)?,
         KeyRuleStrategy::Relationship => relationship_key(subject, &schema)?,
         KeyRuleStrategy::ConstraintInstance => {
             constraint_instance_key(subject, &schema, &describing_type)?
         }
         KeyRuleStrategy::Format => prepare_format(&rule.instance)?
             .map_err(KeyCompositionFailure::Configuration)?
-            .render(subject, &schema)?,
+            .render(subject, &schema, owners)?,
         KeyRuleStrategy::RelationshipPair => prepare_pair(&rule.instance)?
             .map_err(KeyCompositionFailure::Configuration)?
-            .render(subject, &schema)?,
+            .render(subject, &schema, owners)?,
     };
     validate_key_shape(key).map(KeyComposition::Keyed)
 }
@@ -182,13 +189,75 @@ fn validate_key_shape(key: MapString) -> CompositionResult<MapString> {
 fn enum_variant_key(
     subject: &HolonReference,
     schema: &ComputedEffectiveSchema,
+    owners: &impl DeclaringOwnerView,
 ) -> CompositionResult<MapString> {
     licensed_property(schema, &P::IsAbstractType.as_property_name().0)?;
     if is_abstract(subject, KeyInputRole::Subject)? {
         required_parent_key(subject, schema)
     } else {
-        licensed_string(subject, schema, P::TypeName)?;
-        Err(KeyCompositionFailure::OwnerEvidenceRequired.into())
+        let candidate = publishing_candidate(subject)?;
+        let name = licensed_string(subject, schema, P::TypeName)?;
+        let declaration = enum_owner_relationship(subject)?;
+        fixed_key("{0}.{1}", [declaring_owner_key(owners, candidate, &declaration)?, name])
+    }
+}
+
+/// Discovers owner demands without reading ordinary key inputs or rendering a template.
+pub fn declaring_owner_relationships(
+    subject: &HolonReference,
+    rule: &ResolvedKeyRule,
+    observe: &mut impl FnMut(R, usize),
+) -> Result<Vec<HolonReference>, HolonError> {
+    match rule.strategy {
+        KeyRuleStrategy::EnumVariant if is_concrete_enum_variant(subject)? => {
+            Ok(vec![enum_owner_relationship(subject)?])
+        }
+        KeyRuleStrategy::RelationshipPair => {
+            configuration::pair_owner_relationships(&rule.instance, observe)
+        }
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn enum_owner_relationship(subject: &HolonReference) -> Result<HolonReference, HolonError> {
+    let key = R::Variants.descriptor_key(
+        &value_type_descriptor_key(&V::EnumValueType.as_value_name(), &V::ValueType),
+        &value_type_descriptor_key(&V::EnumVariantValueType.as_value_name(), &V::ValueType),
+    );
+    let declaration = resolve_core_descriptor_for(subject, &key.0)?;
+    if !configuration::has_version_bound_definition(&declaration)? {
+        return Err(HolonError::InvalidState(
+            "Core Variants must be definitional and Version-bound".into(),
+        ));
+    }
+    Ok(declaration)
+}
+
+fn publishing_candidate(subject: &HolonReference) -> CompositionResult<&StagedReference> {
+    if let HolonReference::Staged(candidate) = subject {
+        if publishes_new_version(subject)? {
+            return Ok(candidate);
+        }
+    }
+    Err(KeyCompositionFailure::NotPublicationCandidate.into())
+}
+
+fn declaring_owner_key(
+    owners: &impl DeclaringOwnerView,
+    subject: &StagedReference,
+    declaration: &HolonReference,
+) -> CompositionResult<MapString> {
+    match owners.declaring_owner(subject, declaration)? {
+        DeclaringOwnerEvidence::Found(owner) => {
+            owner.owner_key.ok_or_else(|| KeyCompositionFailure::KeylessDeclaringOwner.into())
+        }
+        DeclaringOwnerEvidence::Missing => Err(KeyCompositionFailure::MissingDeclaringOwner.into()),
+        DeclaringOwnerEvidence::Ambiguous { .. } => {
+            Err(KeyCompositionFailure::AmbiguousDeclaringOwner.into())
+        }
+        DeclaringOwnerEvidence::Unevaluable { reason } => {
+            Err(KeyCompositionFailure::UnevaluableDeclaringOwner { reason }.into())
+        }
     }
 }
 

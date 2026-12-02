@@ -9,16 +9,16 @@ use type_names::{
 };
 
 use super::{
-    licensed_property, licensed_relationship, one_member, property_failure, read_string,
-    relationship_failure, render_key, single_target, stored_related_key, CompositionResult,
-    KeyCompositionFailure, KeyInputDefect, KeyInputRole, KeyRuleResolutionError,
-    KeyRuleSelectionDefect, KeyRuleStrategy,
+    declaring_owner_key, licensed_property, licensed_relationship, one_member, property_failure,
+    publishing_candidate, read_string, relationship_failure, render_key, single_target,
+    stored_related_key, CompositionResult, KeyCompositionFailure, KeyInputDefect, KeyInputRole,
+    KeyRuleResolutionError, KeyRuleSelectionDefect, KeyRuleStrategy,
 };
 use crate::descriptors::{
     accessor_helpers::related_members, classify_descriptor_lineage, effective_relationship_targets,
     equals_or_extends, resolve_core_descriptor_for, same_definition, ComputedEffectiveSchema,
-    KeyRuleDescriptor, RelationshipDescriptor, RelationshipDirection, ValueDescriptor,
-    ValueDescriptorKind,
+    DeclaringOwnerView, KeyRuleDescriptor, RelationshipDescriptor, RelationshipDirection,
+    ValueDescriptor, ValueDescriptorKind,
 };
 use crate::{HolonReference, ReadableHolon};
 
@@ -75,6 +75,7 @@ impl PreparedConfiguration {
         self,
         subject: &HolonReference,
         schema: &ComputedEffectiveSchema,
+        owners: &impl DeclaringOwnerView,
     ) -> CompositionResult<MapString> {
         match self {
             Self::Format { template, parameters } => {
@@ -92,8 +93,13 @@ impl PreparedConfiguration {
                 render_key(&template, &inputs)
             }
             Self::Pair { template, selectors: [first, second] } => {
-                let first = BaseValue::StringValue(first.read_key(subject, schema)?);
-                let second = BaseValue::StringValue(second.read_key(subject, schema)?);
+                if matches!(first, PairSelector::DeclaringOwner(_))
+                    || matches!(second, PairSelector::DeclaringOwner(_))
+                {
+                    publishing_candidate(subject)?;
+                }
+                let first = BaseValue::StringValue(first.read_key(subject, schema, owners)?);
+                let second = BaseValue::StringValue(second.read_key(subject, schema, owners)?);
                 render_key(
                     &template,
                     &[TemplateInput::Present(&first), TemplateInput::Present(&second)],
@@ -137,11 +143,12 @@ impl PairSelector {
         &self,
         subject: &HolonReference,
         schema: &ComputedEffectiveSchema,
+        owners: &impl DeclaringOwnerView,
     ) -> CompositionResult<MapString> {
         let selector = match self {
             Self::Declared(selector) => selector,
-            Self::DeclaringOwner(_declared) => {
-                return Err(KeyCompositionFailure::OwnerEvidenceRequired.into())
+            Self::DeclaringOwner(declared) => {
+                return declaring_owner_key(owners, publishing_candidate(subject)?, declared)
             }
         };
         let name = RelationshipDescriptor::from_holon(selector.clone()).base_relationship_name()?;
@@ -289,7 +296,37 @@ fn prepare_selector(
         });
     }
 
+    Ok(paired_owner_relationship(selector, &mut |_, _| {})?.map(PairSelector::DeclaringOwner))
+}
+
+/// Reads only the selector graph needed to discover declaring-owner demands.
+pub(super) fn pair_owner_relationships(
+    instance: &HolonReference,
+    observe: &mut impl FnMut(R, usize),
+) -> Result<Vec<HolonReference>, HolonError> {
+    let mut declarations = Vec::new();
+    for edge in [R::FirstKeyRelationship, R::SecondKeyRelationship] {
+        let members = related_members(instance, edge.clone())?;
+        observe(edge, members.len());
+        if let Ok(selector) = one_member(&members) {
+            if relationship_direction(selector)? == Some(RelationshipDirection::Inverse) {
+                if let Ok(declaration) = paired_owner_relationship(selector, observe)? {
+                    if !declarations.contains(&declaration) {
+                        declarations.push(declaration);
+                    }
+                }
+            }
+        }
+    }
+    Ok(declarations)
+}
+
+fn paired_owner_relationship(
+    selector: &HolonReference,
+    observe: &mut impl FnMut(R, usize),
+) -> Result<Result<HolonReference, KeyInputDefect>, HolonError> {
     let owners = related_members(selector, R::TargetType)?;
+    observe(R::TargetType, owners.len());
     let owner_type = match one_member(&owners) {
         Ok(owner_type) => owner_type,
         Err(defect) => return Ok(Err(defect)),
@@ -297,8 +334,11 @@ fn prepare_selector(
     // Use the declared side of the schema pairing. A staged inverse descriptor
     // may have no materialized InverseOf occurrence yet.
     let mut declarations = Vec::new();
-    for contribution in effective_relationship_targets(owner_type, R::InstanceRelationships)? {
+    let members = effective_relationship_targets(owner_type, R::InstanceRelationships)?;
+    observe(R::InstanceRelationships, members.len());
+    for contribution in members {
         let inverses = related_members(&contribution.member, R::HasInverse)?;
+        observe(R::HasInverse, inverses.len());
         for inverse in &inverses {
             if same_definition(inverse, selector)? {
                 if inverses.len() != 1 {
@@ -314,7 +354,7 @@ fn prepare_selector(
             if relationship_direction(declared)? == Some(RelationshipDirection::Declared)
                 && has_version_bound_definition(declared)? =>
         {
-            Ok(PairSelector::DeclaringOwner(declared.clone()))
+            Ok(declared.clone())
         }
         Ok(_) => Err(KeyInputDefect::Invalid),
         Err(defect) => Err(defect),
@@ -341,7 +381,7 @@ fn relationship_direction(
     )
 }
 
-fn has_version_bound_definition(selector: &HolonReference) -> Result<bool, HolonError> {
+pub(super) fn has_version_bound_definition(selector: &HolonReference) -> Result<bool, HolonError> {
     if !matches!(selector.property_value(P::IsDefinitional)?, Some(BaseValue::BooleanValue(value)) if value.0)
     {
         return Ok(false);

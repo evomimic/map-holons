@@ -39,6 +39,7 @@ pub enum AssessmentEvent {
     Preparation(PreparationMetrics),
     /// Completed assessment coverage, independent of its accept/reject result.
     Coverage(crate::ValidationObservations),
+    DeclaringOwner(crate::DeclaringOwnerObservation),
     PreparationVisitStarted,
     PreparationVisitFinished {
         type_name: String,

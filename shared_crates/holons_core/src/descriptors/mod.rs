@@ -17,6 +17,7 @@ pub use contextual_value_type::{
 pub mod dance_descriptor;
 pub mod dance_response_descriptor;
 pub mod declared_relationship_descriptor;
+mod declaring_owner;
 mod definition_identity;
 pub mod descriptor;
 pub mod effective_holon_descriptor;
@@ -73,6 +74,10 @@ pub use core_roles::{extends_role, has_role};
 pub use dance_descriptor::DanceDescriptor;
 pub use dance_response_descriptor::DanceResponseDescriptor;
 pub use declared_relationship_descriptor::DeclaredRelationshipDescriptor;
+pub use declaring_owner::{
+    index_declaring_owners, publishes_new_version, DeclaringOwner, DeclaringOwnerEvidence,
+    DeclaringOwnerIncomplete, DeclaringOwnerIndex, DeclaringOwnerView,
+};
 pub use definition_identity::{lineage_contains, same_definition};
 pub use descriptor::Descriptor;
 pub(crate) use effective_relationships::bind_relationship_policy;
@@ -87,8 +92,9 @@ pub use inheritance::{
 pub use inverse_relationship_descriptor::InverseRelationshipDescriptor;
 pub use inverse_resolution::resolve_inverse_relationship_name;
 pub use key_composition::{
-    check_key_rule_configuration, compose_key, KeyComposition, KeyCompositionFailure,
-    KeyInputDefect, KeyInputRole, KeyRuleConfigurationDefect,
+    check_key_rule_configuration, compose_key, compose_key_with_owner_view,
+    declaring_owner_relationships, KeyComposition, KeyCompositionFailure, KeyInputDefect,
+    KeyInputRole, KeyRuleConfigurationDefect,
 };
 pub use key_rule_descriptor::{
     KeyRuleDescriptor, KeyRuleResolutionError, KeyRuleSelectionDefect, KeyRuleStrategy,

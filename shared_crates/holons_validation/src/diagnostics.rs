@@ -8,7 +8,7 @@ use core_types::{
 use crate::commitments::{declaring_identity, required_key};
 use crate::ResolvedValidationBinding;
 
-/// Identity-only coverage evidence for report-only corpus conformance assertions.
+/// Coverage and publication evidence for report-only assessment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ValidationObservations {
     /// Effective rule keys discovered, including unsupported commitments.
@@ -25,6 +25,8 @@ pub struct ValidationObservations {
     pub constraint_declaration_count: usize,
     /// Distinct affected Schemas assessed in this Commit attempt.
     pub schema_assessment_count: usize,
+    /// Exact declaring-owner evidence for prospective publication candidates.
+    pub declaring_owners: crate::PreparedDeclaringOwners,
 }
 
 /// Ordered aggregation owned by the caller, never by a parent holon.

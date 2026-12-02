@@ -192,7 +192,15 @@ impl KeyRuleDescriptor {
 
     /// Resolves only instances; descriptor names merely narrow identity comparisons.
     pub fn resolve(&self) -> Result<ResolvedKeyRule, KeyRuleResolutionError> {
-        use type_names::CoreHolonTypeName as N;
+        self.resolve_with_observer(&mut |_, _| {})
+    }
+
+    /// Reports the describing selection and traversed strategy lineage for preparation demand.
+    pub fn resolve_with_observer(
+        &self,
+        observe: &mut impl FnMut(type_names::CoreRelationshipTypeName, usize),
+    ) -> Result<ResolvedKeyRule, KeyRuleResolutionError> {
+        use type_names::{CoreHolonTypeName as N, CoreRelationshipTypeName as R};
         use KeyRuleSelectionDefect as D;
         if let Some(StrategyResolution::Resolved(rule)) = &self.resolved_strategy {
             return Ok(rule.clone());
@@ -204,17 +212,28 @@ impl KeyRuleDescriptor {
         if equals_or_extends(&self.holon, &root)? {
             return Err(D::StrategyDescriptorSelected.into());
         }
-        let Some(strategy) = super::inheritance::described_by_descriptor(&self.holon)? else {
-            return Err(D::NotAKeyRule.into());
-        };
-        if !equals_or_extends(&strategy, &root)? {
+        let strategy = super::inheritance::described_by_descriptor(&self.holon)?;
+        observe(R::DescribedBy, usize::from(strategy.is_some()));
+        let Some(strategy) = strategy else { return Err(D::NotAKeyRule.into()) };
+        let mut lineage = Vec::new();
+        for (index, ancestor) in super::walk_extends_chain(&strategy).enumerate() {
+            let ancestor = ancestor?;
+            if index != 0 {
+                observe(R::Extends, 1);
+            }
+            let reached_root = super::same_definition(&ancestor, &root)?;
+            lineage.push(ancestor);
+            if reached_root {
+                break;
+            }
+        }
+        if !super::same_definition(lineage.last().unwrap_or(&strategy), &root)? {
             return Err(D::NotAKeyRule.into());
         }
         if TypeHeader::new(&strategy).is_abstract_type()? {
             return Err(D::AbstractStrategy.into());
         }
-        for ancestor in super::walk_extends_chain(&strategy) {
-            let ancestor = ancestor?;
+        for ancestor in lineage {
             let name = TypeHeader::new(&ancestor).type_name()?;
             for (candidate, family) in KeyRuleStrategy::candidates() {
                 if name != candidate.as_holon_name() {

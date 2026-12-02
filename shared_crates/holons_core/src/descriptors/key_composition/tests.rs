@@ -304,7 +304,7 @@ fn abstract_variants_require_a_unique_parent_and_concrete_variants_require_owner
     variant.with_property_value(P::IsAbstractType, false)?;
     assert_eq!(
         compose_key(&(&variant).into())?,
-        KeyComposition::Failed(KeyCompositionFailure::OwnerEvidenceRequired)
+        KeyComposition::Failed(KeyCompositionFailure::NotPublicationCandidate)
     );
     variant.with_property_value(P::IsAbstractType, true)?;
     assert_eq!(compose_key(&(&variant).into())?, input("Extends", KeyInputDefect::Missing));
@@ -662,7 +662,7 @@ fn inverse_selector_is_bound_through_its_exact_declared_partner() -> Result<(), 
     subject.with_descriptor(descriptor.into())?;
     assert_eq!(
         compose_key(&subject.into())?,
-        KeyComposition::Failed(KeyCompositionFailure::OwnerEvidenceRequired)
+        KeyComposition::Failed(KeyCompositionFailure::NotPublicationCandidate)
     );
 
     let impostor =

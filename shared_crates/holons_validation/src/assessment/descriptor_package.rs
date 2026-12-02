@@ -941,6 +941,20 @@ impl DescriptorPackages {
         Ok(holons_core::descriptors::ConstraintContributions { parent, inherited, effective })
     }
 
+    /// The owner scan can use only a complete, prepared governing contract.
+    pub(crate) fn declaring_owner_contract(
+        &self,
+        governor: &HolonReference,
+    ) -> Result<Option<&holons_core::ComputedEffectiveSchema>, HolonError> {
+        let identity = DefinitionIdentity::for_reference(governor, &self.context)?;
+        match self.definitions.get(&identity) {
+            Some(definition) if definition.lineage_defect.is_none() => {
+                definition.schema.as_ref().map(|schema| Some(schema.as_ref())).map_err(Clone::clone)
+            }
+            _ => Ok(None),
+        }
+    }
+
     pub fn effective_schema(
         &self,
         reference: &HolonReference,
