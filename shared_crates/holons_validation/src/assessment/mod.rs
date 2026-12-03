@@ -1,4 +1,5 @@
 pub(crate) mod commit;
+pub(crate) mod declaring_owner;
 mod default_declaration;
 pub(crate) mod descriptor_package;
 pub(crate) mod graph_only_deltas;

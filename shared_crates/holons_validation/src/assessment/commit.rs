@@ -61,6 +61,7 @@ fn prepare_universal_contracts(
 
 struct SubjectPreparation {
     key_claim: Option<crate::assessment::key_evidence::KeyClaim>,
+    declaring_owners: crate::PreparedDeclaringOwners,
     subject: HolonReference,
     prerequisites: StructuralPrerequisites,
     products: DescriptorRuleProducts,
@@ -217,7 +218,7 @@ pub(crate) fn construct_assessment<'a, 'candidates>(
     construct_assessment_with_observer(context, candidates, collector, &mut |_| {})
 }
 
-fn construct_assessment_with_observer<'a, 'candidates>(
+pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
     context: &'a Arc<TransactionContext>,
     candidates: &'candidates [StagedReference],
     mut collector: ValidationCollector,
@@ -327,6 +328,7 @@ fn construct_assessment_with_observer<'a, 'candidates>(
         }
         prepared.push(SubjectPreparation {
             key_claim: key_claims.remove(&candidate.temporary_id()),
+            declaring_owners: crate::PreparedDeclaringOwners::default(),
             subject,
             prerequisites,
             products,
@@ -362,6 +364,24 @@ fn construct_assessment_with_observer<'a, 'candidates>(
             diagnoses,
             observer,
         )?;
+    let owner_contracts = prepared
+        .iter()
+        .map(|subject| match &subject.prerequisites.describing_type {
+            DescribingTypeResolution::Unique(governor) => {
+                packages.declaring_owner_contract(governor)
+            }
+            _ => Ok(None),
+        })
+        .collect::<Result<Vec<_>, HolonError>>()?;
+    let owner_evidence = crate::assessment::declaring_owner::prepare(
+        context,
+        candidates,
+        &owner_contracts,
+        observer,
+    )?;
+    for (subject, declaring_owners) in prepared.iter_mut().zip(owner_evidence) {
+        subject.declaring_owners = declaring_owners;
+    }
     crate::assessment::phases::observe_operation(
         observer,
         "GraphOnlyClassification",
@@ -670,6 +690,12 @@ impl<'candidates> ConstructedAssessment<'_, 'candidates> {
                 &mut collector,
                 &mut observer,
             )?;
+        }
+        for subject in prepared {
+            for observation in subject.declaring_owners.observations {
+                observer(crate::AssessmentEvent::DeclaringOwner(observation.clone()));
+                collector.observations.declaring_owners.observations.push(observation);
+            }
         }
         observer(crate::AssessmentEvent::Preparation(packages.preparation_metrics()));
         observer(crate::AssessmentEvent::Coverage(collector.observations().clone()));

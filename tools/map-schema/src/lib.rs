@@ -709,17 +709,17 @@ fn render_loader_fact_holon(
     let is_relationship_key = relationship_label_from_key(&holon.key).is_some();
     let use_variant_form = variant_targets.contains(&holon.key)
         && component_of_targets.len() == 1
-        && !is_relationship_key
-        && type_name
-            .map(|value| value == local_loader_fact_variant_name(&holon.key))
-            .unwrap_or(true);
-    let type_name_matches_holon_form = type_name
-        .map(|type_name| type_name == local_loader_fact_type_name(&holon.key))
-        .unwrap_or(true);
-    let use_holon_form = !use_variant_form
-        && !is_relationship_key
-        && component_of_targets.len() == 1
-        && type_name_matches_holon_form;
+        && !is_relationship_key;
+    let shorthand_name = if use_variant_form
+        && holon.properties.get("IsAbstractType").and_then(Value::as_bool) != Some(true)
+    {
+        local_loader_fact_variant_name(&holon.key)
+    } else {
+        local_loader_fact_type_name(&holon.key)
+    };
+    let type_name_matches_shorthand = type_name.map(|name| name == shorthand_name).unwrap_or(true);
+    let use_holon_form =
+        !use_variant_form && !is_relationship_key && component_of_targets.len() == 1;
     let declaration = if use_variant_form {
         "variant"
     } else if use_holon_form {
@@ -772,7 +772,7 @@ fn render_loader_fact_holon(
     let properties = ordered_loader_fact_properties(&holon.properties)
         .into_iter()
         .filter(|(name, _)| {
-            !(use_descriptor_form && name == "TypeName")
+            !(use_descriptor_form && name == "TypeName" && type_name_matches_shorthand)
                 && !(cardinality_shorthand.is_some()
                     && matches!(name.as_str(), "Minimum" | "Maximum"))
         })
@@ -1208,6 +1208,49 @@ mod tests {
             loader_fact_signature_for_inputs(&[roundtrip_json_dir])?
         );
 
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_local_names_roundtrip_in_descriptor_form() -> Result<()> {
+        use crate::tdl_compiler::compile_input_string;
+        for form in ["holon", "value", "enum", "property", "variant"] {
+            let source = format!("schema Example\n{form} Shorthand.Type {{\n type Meta.Type\n TypeName \"Authored\"\n}}\n");
+            let compiled = compile_input_string(&source, "names.tdl")?;
+            let decompiled = decompile_input_string(&compiled, "names.json")?;
+            assert!(decompiled.contains("holon \"Shorthand.Type\""), "{decompiled}");
+            assert!(decompiled.contains("TypeName"), "{decompiled}");
+            let recompiled = compile_input_string(&decompiled, "names.tdl")?;
+            assert_eq!(
+                serde_json::from_str::<Value>(&compiled)?,
+                serde_json::from_str::<Value>(&recompiled)?
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn inline_variant_explicit_name_roundtrips_as_a_variant() -> Result<()> {
+        use crate::tdl_compiler::compile_input_string;
+        let source = r#"schema Example
+ enum Choice.ValueType {
+  type Meta.Type
+  variants {
+   variant Label {
+    type Meta.Variant
+    TypeName "Authored"
+   }
+  }
+ }
+"#;
+        let compiled = compile_input_string(source, "variants.tdl")?;
+        let decompiled = decompile_input_string(&compiled, "variants.json")?;
+        assert!(decompiled.contains("variant \"Choice.ValueType.Label\""), "{decompiled}");
+        let recompiled = compile_input_string(&decompiled, "variants.tdl")?;
+        assert_eq!(
+            serde_json::from_str::<Value>(&compiled)?,
+            serde_json::from_str::<Value>(&recompiled)?
+        );
         Ok(())
     }
 

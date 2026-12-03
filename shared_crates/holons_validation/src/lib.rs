@@ -24,6 +24,7 @@ pub use assessment::commit::{
     assess_commit_candidates, validate_commit_candidates, validate_commit_candidates_with_observer,
     validate_commit_candidates_with_profile,
 };
+pub use assessment::declaring_owner::{DeclaringOwnerObservation, PreparedDeclaringOwners};
 pub use assessment::support::ValueValidationContext;
 pub use assessment::DefaultDeclarationAssessment;
 pub use commitments::ResolvedValidationBinding;

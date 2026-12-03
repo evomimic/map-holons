@@ -23,7 +23,7 @@ abstract holon TypeDescriptor {
 
 abstract holon HolonType.TypeDescriptor {
   type MetaHolonType.MetaTypeDescriptor
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   extends TypeDescriptor
   DefinesInstanceTypeKind true
   header {
@@ -103,7 +103,7 @@ abstract holon InverseRelationshipType.RelationshipType {
 
 abstract holon MetaTypeDescriptor.HolonType {
   type MetaHolonType.MetaTypeDescriptor
-  instance_keyrule ExtendedTypeRule.KeyRuleType
+  instance_keyrule Canonical.ExtendedTypeRule
   extends HolonType.TypeDescriptor
   header {
     description: "Root of the meta-type hierarchy. It defines the common self-conformance contract shared by type-descriptor holons and classifies every meta-type as a holon type."
@@ -190,7 +190,7 @@ holon MetaPropertyType.MetaTypeDescriptor {
 
 abstract holon MetaRelationshipType.MetaTypeDescriptor {
   type MetaHolonType.MetaTypeDescriptor
-  instance_keyrule RelationshipRule.KeyRuleType
+  instance_keyrule Canonical.RelationshipRule
   extends MetaTypeDescriptor.HolonType
   header {
     description: "Abstract meta-type defining the common descriptor contract shared by declared and inverse relationship descriptor holons."
@@ -243,7 +243,7 @@ holon MetaInverseRelationshipType.MetaRelationshipType {
 
 holon Schema.HolonType {
   type MetaHolonType.MetaTypeDescriptor
-  instance_keyrule SchemaNameRule.KeyRuleType
+  instance_keyrule Canonical.SchemaNameRule
   extends HolonType.TypeDescriptor
   header {
     description: "Describes schema holons that anchor a cohesive schema and declare inter-schema dependencies."
@@ -371,7 +371,7 @@ holon MetaConstraintType.MetaHolonType {
 
 abstract holon Constraint.HolonType {
   type MetaHolonType.MetaTypeDescriptor
-  instance_keyrule ConstraintInstanceRule.KeyRuleType
+  instance_keyrule Canonical.ConstraintInstanceRule
   extends Rule.HolonType
   header {
     description: "Abstract root for ordinary configured definitional constraint holons."

@@ -35,7 +35,7 @@ property PreferenceTestDate.PropertyType {
 holon PreferenceTestRecord.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   header {
     description: "Test-only PreferenceTestRecord for semantic composition preferences."
     display_name: "PreferenceTestRecord"

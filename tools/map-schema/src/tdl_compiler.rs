@@ -456,8 +456,20 @@ fn lower_r6_descriptor_holon(descriptor: &TdlDescriptor, schema_name: &str) -> R
     })?;
     let mut holon = R6Holon::new(key.clone(), descriptor_type);
 
-    if !descriptor.is_generic_instance {
-        holon.property("TypeName", json!(local_type_name(descriptor, &key)))?;
+    let explicit_name = descriptor
+        .literal_properties
+        .iter()
+        .find(|(name, _)| canonical_property_name(name) == "TypeName")
+        .map(|(_, value)| value);
+    if let Some(value) = explicit_name {
+        let TdlLiteralValue::String(name) = value else {
+            return Err(anyhow!("TypeName on `{key}` must be a string"));
+        };
+        validate_local_type_name(name, &key)?;
+    } else if !descriptor.is_generic_instance {
+        let name = local_type_name(descriptor, &key);
+        validate_local_type_name(&name, &key)?;
+        holon.property("TypeName", json!(name))?;
     }
     if descriptor.is_abstract {
         holon.property("IsAbstractType", json!(true))?;
@@ -660,13 +672,38 @@ fn descriptor_key_r6(descriptor: &TdlDescriptor) -> Result<String> {
 }
 
 fn local_type_name(descriptor: &TdlDescriptor, key: &str) -> String {
-    if descriptor.kind == DescriptorKind::RelationshipType {
-        return relationship_name_from_key(key).unwrap_or(key).to_string();
+    match descriptor.kind {
+        DescriptorKind::RelationshipType => {
+            relationship_name_from_key(key).unwrap_or(key).to_string()
+        }
+        DescriptorKind::EnumVariant if descriptor.variant_of.is_some() => descriptor.name.clone(),
+        DescriptorKind::EnumVariant if !descriptor.is_abstract => {
+            key.rsplit_once('.').map(|(_, local)| local).unwrap_or(key).to_string()
+        }
+        _ => key.split('.').next().unwrap_or(key).to_string(),
     }
-    if descriptor.kind == DescriptorKind::EnumVariant {
-        return key.rsplit_once('.').map(|(_, local)| local).unwrap_or(key).to_string();
+}
+
+fn validate_local_type_name(name: &str, key: &str) -> Result<()> {
+    if name.is_empty() || name.contains('.') || name.chars().any(char::is_whitespace) {
+        return Err(anyhow!("invalid local TypeName `{name}` on `{key}`: names must be non-empty and contain no dots or whitespace"));
     }
-    key.split('.').next().unwrap_or(key).to_string()
+    Ok(())
+}
+
+// Check before inserting so repeated clauses cannot silently replace an authored name.
+fn insert_literal_property(
+    properties: &mut TdlLiteralObject,
+    name: String,
+    value: TdlLiteralValue,
+) -> Result<()> {
+    if canonical_property_name(&name) == "TypeName"
+        && properties.iter().any(|(existing, _)| canonical_property_name(existing) == "TypeName")
+    {
+        return Err(anyhow!("conflicting explicit TypeName declarations"));
+    }
+    properties.insert(name, value);
+    Ok(())
 }
 
 fn relationship_name_from_key(key: &str) -> Option<&str> {
@@ -683,13 +720,25 @@ fn relationship_source_target_from_key(key: &str) -> Option<(&str, &str)> {
 }
 
 fn assert_relationship_key_consistency(descriptor: &TdlDescriptor) -> Result<()> {
-    if descriptor.kind != DescriptorKind::RelationshipType || !descriptor.name.starts_with('(') {
+    if descriptor.kind != DescriptorKind::RelationshipType {
         return Ok(());
     }
-    let Some((key_source, key_target)) = relationship_source_target_from_key(&descriptor.name)
-    else {
+    let key = descriptor_key_r6(descriptor)?;
+    let Some((key_source, key_target)) = relationship_source_target_from_key(&key) else {
         return Err(anyhow!("invalid relationship key `{}`", descriptor.name));
     };
+    if let Some((_, TdlLiteralValue::String(name))) = descriptor
+        .literal_properties
+        .iter()
+        .find(|(name, _)| canonical_property_name(name) == "TypeName")
+    {
+        if Some(name.as_str()) != relationship_name_from_key(&key) {
+            return Err(anyhow!(
+                "relationship `{}` TypeName `{name}` does not match key relationship name",
+                descriptor.name
+            ));
+        }
+    }
     if descriptor.source_type.as_deref() != Some(key_source) {
         return Err(anyhow!(
             "relationship `{}` source clause does not match key source `{key_source}`",
@@ -1224,11 +1273,13 @@ impl<'a> Parser<'a> {
                         self.consume_trimmed();
                         let (literal_properties, instance_properties) =
                             self.parse_properties_block()?;
-                        descriptor.literal_properties.extend(
-                            literal_properties
-                                .iter()
-                                .map(|(key, value)| (key.clone(), value.clone())),
-                        );
+                        for (name, value) in literal_properties.iter() {
+                            insert_literal_property(
+                                &mut descriptor.literal_properties,
+                                name.clone(),
+                                value.clone(),
+                            )?;
+                        }
                         descriptor.instance_properties.extend(instance_properties);
                     }
                     "relationships {" => {
@@ -1267,7 +1318,11 @@ impl<'a> Parser<'a> {
                                 return Err(anyhow!("unexpected descriptor clause: {}", other));
                             };
                             self.record_property(&name);
-                            descriptor.literal_properties.insert(name, value);
+                            insert_literal_property(
+                                &mut descriptor.literal_properties,
+                                name,
+                                value,
+                            )?;
                             self.consume_trimmed();
                         }
                     }
@@ -1345,9 +1400,13 @@ impl<'a> Parser<'a> {
                     self.consume_trimmed();
                     let (literal_properties, instance_properties) =
                         self.parse_properties_block()?;
-                    descriptor.literal_properties.extend(
-                        literal_properties.iter().map(|(key, value)| (key.clone(), value.clone())),
-                    );
+                    for (name, value) in literal_properties.iter() {
+                        insert_literal_property(
+                            &mut descriptor.literal_properties,
+                            name.clone(),
+                            value.clone(),
+                        )?;
+                    }
                     descriptor.instance_properties.extend(instance_properties);
                 } else if current == "relationships {" {
                     self.consume_trimmed();
@@ -1361,6 +1420,10 @@ impl<'a> Parser<'a> {
                     clauses.mark("extends", &declaration_name)?;
                     descriptor.extends =
                         Some(self.parse_reference(current["extends ".len()..].trim(), "Extends")?);
+                    self.consume_trimmed();
+                } else if let Some((name, value)) = parse_fixed_property_clause(&current)? {
+                    self.record_property(&name);
+                    insert_literal_property(&mut descriptor.literal_properties, name, value)?;
                     self.consume_trimmed();
                 } else {
                     return Err(anyhow!("unexpected variant clause: {}", current));
@@ -1501,7 +1564,7 @@ impl<'a> Parser<'a> {
             }
             if let Some((name, value)) = parse_literal_property_line(&current)? {
                 self.record_property(&name);
-                properties.insert(name, value);
+                insert_literal_property(&mut properties, name, value)?;
             } else {
                 refs.push(self.parse_reference(&current, "InstanceProperties")?);
             }
@@ -2060,6 +2123,163 @@ mod tests {
     }
 
     #[test]
+    fn explicit_local_names_override_shorthand_for_descriptor_forms() -> Result<()> {
+        for form in ["holon", "value", "enum", "property", "variant"] {
+            let compiled = compile_input_string(&format!(
+                "schema Example\n{form} Shorthand.Type {{\n  type Meta.Type\n  TypeName \"Authored\"\n}}\n"
+            ), "names.tdl")?;
+            let value: Value = serde_json::from_str(&compiled)?;
+            let holon = value["holons"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|holon| holon["key"] == "Shorthand.Type")
+                .unwrap();
+            assert_eq!(holon["properties"]["TypeName"], "Authored", "{form}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn local_names_reject_invalid_values_and_conflicting_assignments() {
+        for name in ["", "Has.Dot", "Has Space", "Has\tTab", "Has\u{2003}Space"] {
+            let name = serde_json::to_string(name).unwrap();
+            let source = format!(
+                "schema Example\nholon Valid.Type {{\n type Meta.Type\n TypeName {name}\n}}\n"
+            );
+            assert!(compile_input_string(&source, "names.tdl")
+                .unwrap_err()
+                .to_string()
+                .contains("invalid local TypeName"));
+        }
+        for clauses in [
+            "TypeName \"First\"\n TypeName \"Second\"",
+            "TypeName \"First\"\n properties {\n TypeName: \"Second\"\n }",
+            "properties {\n TypeName: \"First\"\n type_name: \"Second\"\n }",
+        ] {
+            let source =
+                format!("schema Example\nholon Valid.Type {{\n type Meta.Type\n {clauses}\n}}\n");
+            assert!(compile_input_string(&source, "names.tdl")
+                .unwrap_err()
+                .to_string()
+                .contains("conflicting explicit TypeName"));
+        }
+        for key in [".Type", "\"Has Space.Type\""] {
+            let source = format!("schema Example\nholon {key} {{\n type Meta.Type\n}}\n");
+            let error = compile_input_string(&source, "names.tdl").unwrap_err();
+            assert!(error.to_string().contains("invalid local TypeName"), "{error:#}");
+        }
+    }
+
+    #[test]
+    fn literal_property_insertion_preserves_authored_names() -> Result<()> {
+        let source = r#"schema Example
+variant Anchor.ValueType {
+ type Meta.Variant
+ properties {
+  is_abstract_type: true
+  description: "An abstract anchor"
+ }
+}
+"#;
+        // Parser-only: lowering this lowercase form still rejects duplicate IsAbstractType.
+        let parsed = parse_tdl_file(source, Path::new("names.tdl"))?;
+        let descriptor = &parsed.descriptors[0];
+        assert!(descriptor.literal_properties.contains_key("is_abstract_type"));
+        assert!(descriptor.is_abstract);
+        assert_eq!(local_type_name(descriptor, "Anchor.ValueType"), "Anchor");
+        assert_eq!(
+            descriptor.header.as_ref().unwrap().description.as_deref(),
+            Some("An abstract anchor")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn property_aliases_do_not_silently_overwrite_canonical_properties() {
+        for clauses in [
+            "DisplayName: \"One\"\n display_name: \"Two\"",
+            "display_name: \"One\"\n DisplayName: \"Two\"",
+        ] {
+            let source = format!("schema Example\nholon Named.Type {{\n type Meta.Type\n properties {{\n {clauses}\n }}\n}}\n");
+            let error = compile_input_string(&source, "names.tdl").unwrap_err();
+            assert!(error.to_string().contains("duplicate property `DisplayName`"), "{error:#}");
+        }
+    }
+
+    #[test]
+    fn variant_shorthand_uses_inline_label_or_standalone_local_name() -> Result<()> {
+        let source = r#"schema Example
+ enum Choice.ValueType {
+  type Meta.Type
+  variants {
+   variant Inline {
+    type Meta.Variant
+   }
+  }
+ }
+ variant Choice.ValueType.Standalone {
+  type Meta.Variant
+ }
+ abstract variant Anchor.ValueType {
+  type Meta.Variant
+ }
+"#;
+        let compiled = compile_input_string(source, "variants.tdl")?;
+        let value: Value = serde_json::from_str(&compiled)?;
+        for (key, name) in [
+            ("Choice.ValueType.Inline", "Inline"),
+            ("Choice.ValueType.Standalone", "Standalone"),
+            ("Anchor.ValueType", "Anchor"),
+        ] {
+            let holon = value["holons"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|holon| holon["key"] == key)
+                .unwrap();
+            assert_eq!(holon["properties"]["TypeName"], name);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn relationship_local_name_matches_both_qualified_and_short_forms() -> Result<()> {
+        for declaration in ["Links", "(Source)-[Links]->(Target)"] {
+            for (name, valid) in [("Links", true), ("Other", false)] {
+                let source = format!("schema Example\nrelationship {declaration} {{\n type Meta.Type\n source Source\n target Target\n TypeName \"{name}\"\n}}\n");
+                let result = compile_input_string(&source, "relationships.tdl");
+                if valid {
+                    let value: Value = serde_json::from_str(&result?)?;
+                    let relationship = value["holons"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|holon| holon["key"] == "(Source)-[Links]->(Target)")
+                        .unwrap();
+                    assert_eq!(relationship["properties"]["TypeName"], "Links");
+                } else {
+                    assert!(result.unwrap_err().to_string().contains("key relationship name"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn qualified_relationship_name_and_endpoints_must_match() {
+        for (name, source, target, expected) in [
+            ("Other", "Source", "Target", "key relationship name"),
+            ("Links", "Other", "Target", "key source"),
+            ("Links", "Source", "Other", "key target"),
+        ] {
+            let input = format!("schema Example\nrelationship (Source)-[Links]->(Target) {{\n type Meta.Type\n source {source}\n target {target}\n TypeName \"{name}\"\n}}\n");
+            let error = compile_input_string(&input, "relationships.tdl").unwrap_err();
+            assert!(error.to_string().contains(expected), "{error:#}");
+        }
+    }
+
+    #[test]
     fn check_rejects_duplicate_descriptor_singleton_clauses() {
         let cases = [
             (
@@ -2158,8 +2378,8 @@ relationship Knows {
 
 holon Person.HolonType {
   type A.Type
-  instance_keyrule RuleA.KeyRuleType
-  keyrule RuleB.KeyRuleType
+  instance_keyrule Canonical.TypeNameRule
+  keyrule Canonical.SchemaNameRule
 }
 "#,
             ),

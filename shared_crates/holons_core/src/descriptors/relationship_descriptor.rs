@@ -36,10 +36,37 @@ pub struct EffectiveCardinality {
     pub maximum: Option<i64>,
 }
 
+enum CardinalityError {
+    Invalid(String),
+    Read(HolonError),
+}
+
+impl From<HolonError> for CardinalityError {
+    fn from(error: HolonError) -> Self {
+        Self::Read(error)
+    }
+}
+
 impl RelationshipDescriptor {
     /// Combines direct cardinality bounds without resolving inheritance or applicability.
     /// Reads only configured constraints, never the relationship's target population.
     pub fn effective_cardinality(&self) -> Result<EffectiveCardinality, HolonError> {
+        self.read_cardinality().map_err(|error| match error {
+            CardinalityError::Invalid(message) => HolonError::InvalidParameter(message),
+            CardinalityError::Read(error) => error,
+        })
+    }
+
+    /// Tests the singular contract while leaving unreadable constraints as errors.
+    pub(super) fn is_declared_singular(&self) -> Result<bool, HolonError> {
+        match self.read_cardinality() {
+            Ok(bounds) => Ok(bounds.maximum == Some(1)),
+            Err(CardinalityError::Invalid(_)) => Ok(false),
+            Err(CardinalityError::Read(error)) => Err(error),
+        }
+    }
+
+    fn read_cardinality(&self) -> Result<EffectiveCardinality, CardinalityError> {
         let reference = self.holon();
         // Snapshot members before resolving their descriptors to avoid re-entrant locks.
         let constraints = reference
@@ -569,15 +596,18 @@ mod tests {
     }
 }
 
-fn cardinality_bound(reference: &HolonReference, name: &str) -> Result<Option<i64>, HolonError> {
+fn cardinality_bound(
+    reference: &HolonReference,
+    name: &str,
+) -> Result<Option<i64>, CardinalityError> {
     match reference.property_value(name)? {
         None => Ok(None),
         Some(BaseValue::IntegerValue(value)) if value.0 >= 0 => Ok(Some(value.0)),
         _ => Err(invalid_cardinality(&format!("{name} must be a non-negative integer"))),
     }
 }
-fn invalid_cardinality(message: &str) -> HolonError {
-    HolonError::InvalidParameter(format!("Invalid cardinality: {message}"))
+fn invalid_cardinality(message: &str) -> CardinalityError {
+    CardinalityError::Invalid(format!("Invalid cardinality: {message}"))
 }
 
 #[cfg(test)]

@@ -652,7 +652,8 @@ fn enum_default_commit_consumes_preparation_without_reads_or_derivation() -> Res
         let reads = (fixture.backend_node_reads(), fixture.backend_relationship_reads());
         let probe =
             holons_core::core_shared_objects::read_observations::DerivationProbe::start(true);
-        constructed.assess(|_| {})?;
+        let (_, observations) = constructed.assess(|_| {})?;
+        assert!(observations.declaring_owners.observations.is_empty());
         assert_eq!(reads, (fixture.backend_node_reads(), fixture.backend_relationship_reads()));
         assert!(probe.finish().0.values().all(|count| *count == 0));
     }

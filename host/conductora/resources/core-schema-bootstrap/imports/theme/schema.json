@@ -124,46 +124,12 @@
       ]
     },
     {
-      "key": "RelationshipPairRule.KeyRuleType",
-      "type": "MetaHolonType.MetaTypeDescriptor",
-      "properties": {
-        "TypeName": "RelationshipPairRule",
-        "TypeNamePlural": "RelationshipPairRules",
-        "DisplayName": "Relationship Pair Key Rule",
-        "DisplayNamePlural": "Relationship Pair Key Rules",
-        "Description": "A MAP-specific key-rule strategy for intersection holons whose semantic identity is an ordered pair of relationship targets. It gives such a holon a stable derived identity without requiring an independently authored identifier. It has no DTCG counterpart."
-      },
-      "relationships": [
-        {
-          "name": "Extends",
-          "target": [
-            {
-              "$ref": "KeyRuleType.HolonType"
-            }
-          ]
-        },
-        {
-          "name": "ComponentOf",
-          "target": [
-            {
-              "$ref": "MAP Theme Schema-v0.1.4"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
-        }
-      ]
-    },
-    {
       "key": "ThemeTokenAssignmentPairRule.RelationshipPairRule",
       "type": "RelationshipPairRule.KeyRuleType",
-      "properties": {},
+      "properties": {
+        "TypeName": "ThemeTokenAssignmentPairRule",
+        "TemplateString": "{0}.{1}.ThemeTokenAssignment"
+      },
       "relationships": [
         {
           "name": "RuleOf",

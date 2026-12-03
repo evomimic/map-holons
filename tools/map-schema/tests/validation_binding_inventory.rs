@@ -439,6 +439,8 @@ fn key_uniqueness_is_holon_contextual_and_key_inputs_are_definitional() -> Resul
     for key in [
         "(HolonType.TypeDescriptor)-[InstanceKeyRule]->(KeyRuleType.HolonType)",
         "(FormatRule.KeyRuleType)-[TemplateParameters]->(PropertyType.TypeDescriptor)",
+        "(RelationshipPairRule.KeyRuleType)-[FirstKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor)",
+        "(RelationshipPairRule.KeyRuleType)-[SecondKeyRelationship]->(MetaRelationshipType.MetaTypeDescriptor)",
         "(TypeDescriptor)-[Extends]->(TypeDescriptor)",
         "(HolonType.TypeDescriptor)-[DescribedBy]->(TypeDescriptor)",
         "(RelationshipType.TypeDescriptor)-[SourceType]->(HolonType.TypeDescriptor)",
@@ -598,6 +600,7 @@ fn enum_variant_anchors_select_the_variant_meta_type() -> Result<()> {
         assert!(anchors.next().is_none(), "duplicate variant anchor {key}");
         assert_eq!(anchor["type"], "MetaEnumVariantValueType.MetaValueType", "{key}");
         assert_eq!(anchor["properties"]["IsAbstractType"], true, "{key}");
+        assert_eq!(anchor["properties"]["TypeName"], key.split('.').next().unwrap(), "{key}");
     }
     Ok(())
 }
@@ -687,5 +690,172 @@ fn bootstrap_holons_have_concrete_describing_types() -> Result<()> {
         }
     }
     ensure!(abstract_describers.is_empty(), "{}", abstract_describers.join("\n"));
+    Ok(())
+}
+
+/// Reads authored forward occurrences without inventing inverse or inherited facts.
+fn relationship_targets<'a>(holon: &'a Value, name: &str) -> Vec<&'a str> {
+    holon["relationships"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|edge| edge["name"] == name)
+        .flat_map(|edge| edge["target"].as_array().unwrap())
+        .map(|target| target["$ref"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn canonical_key_rule_instances_have_core_provenance_and_inherit_described_type_keys() -> Result<()>
+{
+    let documents = canonical_documents()?;
+    let all: BTreeMap<_, _> = holons(&documents).map(|h| (h["key"].as_str().unwrap(), h)).collect();
+    let strategies = [
+        "NoneRule",
+        "TypeNameRule",
+        "SchemaNameRule",
+        "EnumVariantRule",
+        "RelationshipRule",
+        "ExtendedTypeRule",
+        "DescribedTypeRule",
+        "ConstraintInstanceRule",
+    ];
+    assert_eq!(all.keys().filter(|key| key.starts_with("Canonical.")).count(), strategies.len());
+    for strategy in strategies {
+        let key = format!("Canonical.{strategy}");
+        let instance = all.get(key.as_str()).with_context(|| key.clone())?;
+        assert_eq!(instance["type"], format!("{strategy}.KeyRuleType"));
+        assert_eq!(instance["properties"]["TypeName"], "Canonical");
+        assert_eq!(relationship_targets(instance, "RuleOf"), ["MAP Core Schema-v0.0.12"]);
+        assert!(relationship_targets(instance, "ComponentOf").is_empty());
+        assert_eq!(
+            relationship_targets(all[format!("{strategy}.KeyRuleType").as_str()], "Extends"),
+            ["KeyRuleType.HolonType"]
+        );
+    }
+    let anchor = all["KeyRuleType.HolonType"];
+    assert_eq!(relationship_targets(anchor, "InstanceKeyRule"), ["Canonical.DescribedTypeRule"]);
+    assert_eq!(relationship_targets(anchor, "InstanceProperties"), ["TypeName.PropertyType"]);
+    assert_eq!(all["TypeName.PropertyType"]["properties"]["IsValueRequired"], true);
+    let format = all["FormatRule.KeyRuleType"];
+    assert!(relationship_targets(format, "InstanceKeyRule").is_empty());
+    assert_eq!(relationship_targets(format, "InstanceProperties"), ["TemplateString.PropertyType"]);
+    assert_eq!(relationship_targets(format, "Extends"), ["KeyRuleType.HolonType"]);
+    Ok(())
+}
+
+#[test]
+fn authored_key_rule_selections_use_instances_and_preserve_configured_selections() -> Result<()> {
+    let mut documents = canonical_documents()?;
+    let tests = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../generated/json-imports/test");
+    for entry in fs::read_dir(tests)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|extension| extension == "json") {
+            documents.push(serde_json::from_slice(&fs::read(path)?)?);
+        }
+    }
+    let all: BTreeMap<_, _> = holons(&documents).map(|h| (h["key"].as_str().unwrap(), h)).collect();
+    let configured = BTreeMap::from([
+        ("HolonSpace.HolonType", "HolonSpaceNameRule.FormatRule"),
+        ("PersonAgent.BioSocialAgent", "PersonAgentName.FormatRule"),
+        ("DanceImplementation.HolonType", "ImplementationName.FormatRule"),
+        ("ThemeTokenAssignment.HolonType", "ThemeTokenAssignmentPairRule.RelationshipPairRule"),
+    ]);
+    let mut selected = BTreeMap::new();
+    let mut canonical_selections = 0;
+    for (key, subject) in &all {
+        let targets = relationship_targets(subject, "InstanceKeyRule");
+        if targets.is_empty() {
+            continue;
+        }
+        assert_eq!(targets.len(), 1, "{key}");
+        let target = targets[0];
+        if let Some(expected) = configured.get(key) {
+            assert_eq!(target, *expected, "{key}");
+            selected.insert(*key, target);
+        } else {
+            assert!(target.starts_with("Canonical."), "{key} selects {target}");
+            canonical_selections += 1;
+        }
+        let instance =
+            all.get(target).with_context(|| format!("missing selected instance {target}"))?;
+        assert!(
+            relationship_targets(instance, "Extends").is_empty(),
+            "{target} must be an instance"
+        );
+        assert!(instance["type"].as_str().unwrap().ends_with(".KeyRuleType"), "{target}");
+    }
+    assert_eq!(selected, configured);
+    assert_eq!(canonical_selections, 16);
+    Ok(())
+}
+
+#[test]
+fn relationship_pair_vocabulary_is_core_owned_and_theme_configuration_stays_bounded() -> Result<()>
+{
+    let documents = canonical_documents()?;
+    let all: BTreeMap<_, _> = holons(&documents).map(|h| (h["key"].as_str().unwrap(), h)).collect();
+    let pair = all["RelationshipPairRule.KeyRuleType"];
+    assert_eq!(relationship_targets(pair, "ComponentOf"), ["MAP Core Schema-v0.0.12"]);
+    assert_eq!(relationship_targets(pair, "Extends"), ["KeyRuleType.HolonType"]);
+    assert_eq!(relationship_targets(pair, "InstanceProperties"), ["TemplateString.PropertyType"]);
+    let mut selectors = Vec::new();
+    for name in ["FirstKeyRelationship", "SecondKeyRelationship"] {
+        let key = format!("(RelationshipPairRule.KeyRuleType)-[{name}]->(MetaRelationshipType.MetaTypeDescriptor)");
+        let selector = all[key.as_str()];
+        assert_eq!(selector["type"], "MetaDeclaredRelationshipType.MetaRelationshipType");
+        assert_eq!(selector["properties"]["IsDefinitional"], true);
+        assert!(selector["properties"]["DisplayName"]
+            .as_str()
+            .is_some_and(|name| !name.is_empty()));
+        assert_eq!(
+            selector["properties"]["TargetBinding"].as_str().unwrap_or("Version"),
+            "Version"
+        );
+        assert_eq!(selector["properties"]["DeletionSemantic"], "Block");
+        assert_eq!(
+            relationship_targets(selector, "Constraints"),
+            ["ExactlyOne.CardinalityConstraint"]
+        );
+        assert_eq!(
+            relationship_targets(selector, "SourceType"),
+            ["RelationshipPairRule.KeyRuleType"]
+        );
+        assert_eq!(
+            relationship_targets(selector, "TargetType"),
+            ["MetaRelationshipType.MetaTypeDescriptor"]
+        );
+        assert_eq!(relationship_targets(selector, "ComponentOf"), ["MAP Core Schema-v0.0.12"]);
+        let inverse_key = format!("(MetaRelationshipType.MetaTypeDescriptor)-[{name}For]->(RelationshipPairRule.KeyRuleType)");
+        assert_eq!(relationship_targets(selector, "HasInverse"), [inverse_key.as_str()]);
+        let inverse = all[inverse_key.as_str()];
+        assert_eq!(inverse["type"], "MetaInverseRelationshipType.MetaRelationshipType");
+        assert!(inverse["properties"]["DisplayName"].as_str().is_some_and(|name| !name.is_empty()));
+        assert_eq!(inverse["properties"]["DeletionSemantic"], "Block");
+        assert_eq!(
+            relationship_targets(inverse, "SourceType"),
+            ["MetaRelationshipType.MetaTypeDescriptor"]
+        );
+        assert_eq!(
+            relationship_targets(inverse, "TargetType"),
+            ["RelationshipPairRule.KeyRuleType"]
+        );
+        assert_eq!(relationship_targets(inverse, "ComponentOf"), ["MAP Core Schema-v0.0.12"]);
+        assert_eq!(
+            relationship_targets(inverse, "Constraints"),
+            ["ZeroOrMore.CardinalityConstraint"]
+        );
+        assert!(relationship_targets(inverse, "InverseOf").is_empty());
+        selectors.push(key);
+    }
+    assert_eq!(relationship_targets(pair, "InstanceRelationships"), selectors);
+    let theme = all["ThemeTokenAssignmentPairRule.RelationshipPairRule"];
+    assert_eq!(theme["type"], "RelationshipPairRule.KeyRuleType");
+    assert_eq!(theme["properties"]["TypeName"], "ThemeTokenAssignmentPairRule");
+    assert_eq!(theme["properties"]["TemplateString"], "{0}.{1}.ThemeTokenAssignment");
+    assert_eq!(relationship_targets(theme, "RuleOf"), ["MAP Theme Schema-v0.1.4"]);
+    for name in ["FirstKeyRelationship", "SecondKeyRelationship"] {
+        assert!(relationship_targets(theme, name).is_empty());
+    }
     Ok(())
 }

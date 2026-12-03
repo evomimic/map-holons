@@ -335,29 +335,10 @@ impl HolonDescriptor {
     pub(crate) fn effective_key_rule(&self) -> Result<KeyRuleDescriptor, HolonError> {
         let members =
             effective_relationship_targets(&self.holon, CoreRelationshipTypeName::InstanceKeyRule)?;
-        let rule = match members.as_slice() {
-            [] => {
-                return Err(HolonError::NoEffectiveKeyRule {
-                    descriptor: accessor_helpers::descriptor_label(&self.holon),
-                });
-            }
-            [member] => member.member.clone(),
-            many => {
-                return Err(HolonError::DuplicateError(
-                    "InstanceKeyRule".into(),
-                    format!(
-                        "Expected one effective key rule for {}, found {}",
-                        accessor_helpers::descriptor_label(&self.holon),
-                        many.len()
-                    ),
-                ));
-            }
-        };
-
-        let rule_descriptor = KeyRuleDescriptor::from_holon(rule);
-        rule_descriptor.require_concrete_strategy()?;
-
-        Ok(rule_descriptor)
+        KeyRuleDescriptor::select(
+            &members.into_iter().map(|entry| entry.member).collect::<Vec<_>>(),
+        )
+        .map_err(|error| error.for_descriptor(&self.holon))
     }
 
     fn flatten_property_descriptors(
@@ -904,23 +885,21 @@ mod tests {
         Ok(())
     }
 
-    fn new_key_rule_descriptor(
+    fn new_key_rule_instance(
         context: &Arc<TransactionContext>,
         key: &str,
         type_name: &str,
     ) -> Result<TransientReference, HolonError> {
-        let parent_key =
-            if type_name == "NoneRule" { "NoneRule.KeyRuleType" } else { "KeyRuleType.HolonType" };
-        let key_rule_type = resolve_core_descriptor(context, parent_key)?;
+        let strategy = resolve_core_descriptor(context, &format!("{type_name}.KeyRuleType"))?;
         let mut rule = new_descriptor_holon(context, key, type_name)?;
-        rule.add_related_holons(CoreRelationshipTypeName::Extends, vec![key_rule_type.into()])?;
+        rule.with_descriptor(strategy)?;
         Ok(rule)
     }
 
     #[test]
     fn effective_key_rule_returns_direct_rule() -> Result<(), HolonError> {
         let context = build_key_rule_context()?;
-        let rule = new_key_rule_descriptor(&context, "type-name-rule", "TypeNameRule")?;
+        let rule = new_key_rule_instance(&context, "type-name-rule", "TypeNameRule")?;
         let mut holon_type = new_descriptor_holon(&context, "key-rule-owner", "BookType")?;
         holon_type
             .add_related_holons(CoreRelationshipTypeName::InstanceKeyRule, vec![rule.into()])?;
@@ -938,11 +917,7 @@ mod tests {
     #[test]
     fn effective_key_rule_preserves_and_inherits_configured_instance() -> Result<(), HolonError> {
         let context = build_key_rule_context()?;
-        let strategy = new_key_rule_descriptor(
-            &context,
-            "RelationshipPairRule.KeyRuleType",
-            "RelationshipPairRule",
-        )?;
+        let strategy = resolve_core_descriptor(&context, "RelationshipPairRule.KeyRuleType")?;
         let mut configured =
             new_test_holon(&context, "ThemeTokenAssignmentPairRule.RelationshipPairRule")?;
         configured.with_descriptor(strategy.into())?;
@@ -972,7 +947,7 @@ mod tests {
             assert!(!rule.is_keyless()?);
         }
 
-        let none_rule = new_key_rule_descriptor(&context, "keyless-override", "NoneRule")?;
+        let none_rule = new_key_rule_instance(&context, "keyless-override", "NoneRule")?;
         child.add_related_holons(
             CoreRelationshipTypeName::InstanceKeyRule,
             vec![none_rule.into()],
@@ -984,7 +959,7 @@ mod tests {
     #[test]
     fn effective_key_rule_resolves_configured_keylessness() -> Result<(), HolonError> {
         let context = build_key_rule_context()?;
-        let strategy = new_key_rule_descriptor(&context, "none-rule", "NoneRule")?;
+        let strategy = resolve_core_descriptor(&context, "NoneRule.KeyRuleType")?;
         let mut instance = new_test_holon(&context, "configured-none")?;
         instance.with_descriptor(strategy.into())?;
         let mut owner = new_descriptor_holon(&context, "owner", "Owner")?;
@@ -995,10 +970,14 @@ mod tests {
     }
 
     #[test]
-    fn effective_key_rule_rejects_abstract_strategies_in_both_target_forms(
+    fn effective_key_rule_distinguishes_descriptor_selection_from_abstract_strategy(
     ) -> Result<(), HolonError> {
         let context = build_key_rule_context()?;
-        let mut strategy = new_key_rule_descriptor(&context, "abstract-rule", "AbstractRule")?;
+        let mut strategy = new_descriptor_holon(&context, "abstract-rule", "AbstractRule")?;
+        strategy.add_related_holons(
+            CoreRelationshipTypeName::Extends,
+            vec![resolve_core_descriptor(&context, "KeyRuleType.HolonType")?],
+        )?;
         strategy.with_property_value(CorePropertyTypeName::IsAbstractType, true)?;
         let mut instance = new_test_holon(&context, "invalid-instance")?;
         instance.with_descriptor(strategy.clone().into())?;
@@ -1009,8 +988,9 @@ mod tests {
             owner.add_related_holons(CoreRelationshipTypeName::InstanceKeyRule, vec![target])?;
             assert!(matches!(
                 HolonDescriptor::from_holon(owner.into()).effective_key_rule(),
-                Err(HolonError::WrongDescriptorKind { expected, found, .. })
-                    if expected == "concrete KeyRuleType" && found == "AbstractRule"
+                Err(HolonError::WrongDescriptorKind { found, descriptor, .. })
+                    if found == if index == 0 { "StrategyDescriptorSelected" } else { "AbstractStrategy" }
+                        && descriptor.contains(&format!("owner-{index}"))
             ));
         }
         Ok(())
@@ -1021,7 +1001,7 @@ mod tests {
     ) -> Result<(), HolonError> {
         let context = build_key_rule_context()?;
         let unrelated = new_descriptor_holon(&context, "unrelated", "NotAKeyRule")?;
-        let strategy = new_key_rule_descriptor(&context, "valid-rule", "FormatRule")?;
+        let strategy = new_key_rule_instance(&context, "valid-rule", "FormatRule")?;
         let mut instance = new_test_holon(&context, "configured-rule")?;
         instance.with_descriptor(unrelated.into())?;
         let mut owner = new_descriptor_holon(&context, "owner", "Owner")?;
@@ -1031,7 +1011,7 @@ mod tests {
         )?;
         let descriptor = HolonDescriptor::from_holon(owner.into());
         assert!(
-            matches!(descriptor.effective_key_rule(), Err(HolonError::WrongDescriptorKind { expected, .. }) if expected == "KeyRuleType")
+            matches!(descriptor.effective_key_rule(), Err(HolonError::WrongDescriptorKind { found, descriptor, .. }) if found == "NotAKeyRule" && descriptor.contains("owner"))
         );
 
         instance
@@ -1046,8 +1026,8 @@ mod tests {
     #[test]
     fn effective_key_rule_inherits_nearest_rule() -> Result<(), HolonError> {
         let context = build_key_rule_context()?;
-        let root_rule = new_key_rule_descriptor(&context, "root-rule", "SchemaNameRule")?;
-        let parent_rule = new_key_rule_descriptor(&context, "parent-rule", "TypeNameRule")?;
+        let root_rule = new_key_rule_instance(&context, "root-rule", "SchemaNameRule")?;
+        let parent_rule = new_key_rule_instance(&context, "parent-rule", "TypeNameRule")?;
         let mut root = new_descriptor_holon(&context, "key-rule-root", "RootType")?;
         let mut parent = new_descriptor_holon(&context, "key-rule-parent", "ParentType")?;
         let mut child = new_descriptor_holon(&context, "key-rule-child", "ChildType")?;
@@ -1073,7 +1053,7 @@ mod tests {
     #[test]
     fn effective_key_rule_resolves_none_rule_as_keyless() -> Result<(), HolonError> {
         let context = build_key_rule_context()?;
-        let none_rule = new_key_rule_descriptor(&context, "none-rule", "NoneRule")?;
+        let none_rule = new_key_rule_instance(&context, "none-rule", "NoneRule")?;
         let mut holon_type = new_descriptor_holon(&context, "keyless-owner", "KeylessType")?;
         holon_type.add_related_holons(
             CoreRelationshipTypeName::InstanceKeyRule,
@@ -1096,10 +1076,9 @@ mod tests {
 
         let descriptor = HolonDescriptor::from_holon(holon_type.into());
 
-        assert!(matches!(
-            descriptor.effective_key_rule(),
-            Err(HolonError::NoEffectiveKeyRule { .. })
-        ));
+        assert!(
+            matches!(descriptor.effective_key_rule(), Err(HolonError::NoEffectiveKeyRule { descriptor }) if descriptor.contains("missing-key-rule"))
+        );
 
         Ok(())
     }
@@ -1116,27 +1095,29 @@ mod tests {
 
         let descriptor = HolonDescriptor::from_holon(holon_type.into());
 
-        assert!(matches!(
-            descriptor.effective_key_rule(),
-            Err(HolonError::WrongDescriptorKind { expected, found, .. })
-                if expected == "KeyRuleType" && found == "NotAKeyRule"
-        ));
+        assert!(
+            matches!(descriptor.effective_key_rule(), Err(HolonError::WrongDescriptorKind { found, descriptor, .. }) if found == "NotAKeyRule" && descriptor.contains("invalid-key-rule-owner"))
+        );
 
         Ok(())
     }
 
     #[test]
-    fn effective_key_rule_supports_user_defined_rule_descriptor() -> Result<(), HolonError> {
+    fn effective_key_rule_supports_user_defined_strategy_instance() -> Result<(), HolonError> {
         let context = build_key_rule_context()?;
-        let key_rule_type = resolve_core_descriptor(&context, "KeyRuleType.HolonType")?;
         let mut custom_rule = new_descriptor_holon(&context, "custom-key-rule", "CustomKeyRule")?;
         let mut holon_type = new_descriptor_holon(&context, "custom-key-rule-owner", "BookType")?;
 
-        custom_rule
-            .add_related_holons(CoreRelationshipTypeName::Extends, vec![key_rule_type.into()])?;
+        custom_rule.add_related_holons(
+            CoreRelationshipTypeName::Extends,
+            vec![resolve_core_descriptor(&context, "TypeNameRule.KeyRuleType")?],
+        )?;
+        let mut custom_instance =
+            new_descriptor_holon(&context, "custom-instance", "CustomKeyRule")?;
+        custom_instance.with_descriptor(custom_rule.into())?;
         holon_type.add_related_holons(
             CoreRelationshipTypeName::InstanceKeyRule,
-            vec![custom_rule.into()],
+            vec![custom_instance.into()],
         )?;
 
         let descriptor = HolonDescriptor::from_holon(holon_type.into());

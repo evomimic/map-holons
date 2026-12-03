@@ -36,4 +36,7 @@ path = "../type_system/base_types"
 [dependencies.type_names]
 path = "../type_system/type_names"
 
+[dependencies.pvl_validation]
+path = "../pvl_validation"
+
 [dev-dependencies]

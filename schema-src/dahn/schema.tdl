@@ -3517,7 +3517,7 @@ holon LoadHolons.NodeVisualizerType {
 holon VisualizerPreference.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   header {
     description: "An accepted personal Visualizer choice with optional Slot scope and optional configuration."
     display_name: "VisualizerPreference"
@@ -3532,7 +3532,7 @@ holon VisualizerPreference.HolonType {
 holon VisualizerSlotDefault.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
-  instance_keyrule NoneRule.KeyRuleType
+  instance_keyrule Canonical.NoneRule
   header {
     description: "A Slot steward recommendation, optionally conditioned on a subject descriptor."
     display_name: "VisualizerSlotDefault"

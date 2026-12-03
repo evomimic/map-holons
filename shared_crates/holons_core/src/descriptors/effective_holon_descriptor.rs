@@ -612,11 +612,35 @@ impl EffectiveHolonDescriptor {
     }
 
     pub fn effective_key_rule(&self) -> Result<KeyRuleDescriptor, HolonError> {
-        self.derived.read(|| {
-            Ok(KeyRuleDescriptor::from_holon(
-                self.single(CoreRelationshipTypeName::EffectiveInstanceKeyRule)?,
-            ))
+        self.assess_effective_key_rule().map_err(|error| {
+            error.into_holon_error(|| {
+                let target = self.described_holon_type();
+                super::accessor_helpers::descriptor_label(
+                    target.as_ref().map_or_else(|_| self.holon(), |target| target.holon()),
+                )
+            })
         })
+    }
+
+    /// Reads the effective Override selection while retaining typed selection defects.
+    pub fn assess_effective_key_rule(
+        &self,
+    ) -> Result<KeyRuleDescriptor, super::KeyRuleResolutionError> {
+        let (members, prepared) = self.derived.read(|| {
+            Ok((
+                self.targets(CoreRelationshipTypeName::EffectiveInstanceKeyRule)?,
+                self.prepared_schema()?.key_rule_strategy,
+            ))
+        })?;
+        if let Some(strategy) = prepared {
+            let member = match members.as_slice() {
+                [member] => member.clone(),
+                _ => return KeyRuleDescriptor::select(&members),
+            };
+            let strategy = strategy.map_err(super::KeyRuleResolutionError::Selection)?;
+            return Ok(KeyRuleDescriptor::from_holon(member).with_prepared_strategy(strategy));
+        }
+        KeyRuleDescriptor::select(&members)
     }
 
     /// Explicitly validates contribution sequences against their projected result products.
@@ -773,7 +797,8 @@ impl EffectiveSchemaContribution {
             require_descriptor_category(&contribution.member, &category.0)?;
         } else if name == CoreRelationshipTypeName::InstanceKeyRule.as_relationship_name() {
             KeyRuleDescriptor::from_holon(contribution.member.clone())
-                .require_concrete_strategy()?;
+                .resolve()
+                .map_err(|error| error.for_descriptor(&contribution.declared_on))?;
         } else {
             if !has_type(
                 &contribution.member,
@@ -1429,7 +1454,7 @@ mod tests {
         parent.add_related_holons(CoreRelationshipTypeName::Extends, vec![root])?;
         parent.add_related_holons(
             CoreRelationshipTypeName::InstanceKeyRule,
-            vec![resolve_core_descriptor(&context, "NoneRule.KeyRuleType")?],
+            vec![resolve_core_descriptor(&context, "Canonical.NoneRule")?],
         )?;
         let parent: HolonReference = context.mutation().stage_new_holon(parent)?.into();
         let mut child = new_test_holon(&context, "child")?;
@@ -1644,7 +1669,7 @@ mod tests {
         }
         child.add_related_holons(
             CoreRelationshipTypeName::InstanceKeyRule,
-            vec![resolve_core_descriptor(&context, "NoneRule.KeyRuleType")?],
+            vec![resolve_core_descriptor(&context, "Canonical.NoneRule")?],
         )?;
         let direct = HolonDescriptor::from_holon(child.clone());
         let computed = ComputedEffectiveSchema::resolve(&child)?;
@@ -1731,22 +1756,39 @@ mod tests {
         child.add_related_holons(
             CoreRelationshipTypeName::InstanceKeyRule,
             vec![
-                resolve_core_descriptor(&context, "NoneRule.KeyRuleType")?,
-                canonical(&context, "OtherRule.KeyRuleType", "OtherRule")?,
+                resolve_core_descriptor(&context, "Canonical.NoneRule")?,
+                resolve_core_descriptor(&context, "Canonical.TypeNameRule")?,
             ],
         )?;
+        let computed = ComputedEffectiveSchema::resolve(&child)?;
+        assert!(matches!(
+            computed.assess_effective_key_rule(),
+            Err(super::super::KeyRuleResolutionError::Selection(
+                super::super::KeyRuleSelectionDefect::MultipleSelections { count: 2 }
+            ))
+        ));
         let result = construct_effective_holon_descriptor(&context, child)?;
         assert_eq!(
             targets(result.holon(), CoreRelationshipTypeName::EffectiveInstanceKeyRule)?.len(),
             2
         );
-        assert!(result.effective_key_rule().is_err());
+        assert!(matches!(
+            result.assess_effective_key_rule(),
+            Err(super::super::KeyRuleResolutionError::Selection(
+                super::super::KeyRuleSelectionDefect::MultipleSelections { count: 2 }
+            ))
+        ));
         let root = resolve_core_descriptor(&context, "HolonType.TypeDescriptor")?;
         let result = construct_effective_holon_descriptor(&context, root)?;
         assert!(
             targets(result.holon(), CoreRelationshipTypeName::EffectiveInstanceKeyRule)?.is_empty()
         );
-        assert!(result.effective_key_rule().is_err());
+        assert!(matches!(
+            result.assess_effective_key_rule(),
+            Err(super::super::KeyRuleResolutionError::Selection(
+                super::super::KeyRuleSelectionDefect::MissingSelection
+            ))
+        ));
         Ok(())
     }
 }

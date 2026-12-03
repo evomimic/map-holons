@@ -26,6 +26,8 @@ pub struct EffectiveContribution {
 pub enum EffectiveVocabulary {
     Properties,
     Relationships,
+    /// The effective InstanceRelationships declarations used to license authored inputs.
+    DeclaredRelationships,
     Dances,
     Commands,
 }
@@ -34,7 +36,7 @@ impl EffectiveVocabulary {
     pub fn label(self) -> &'static str {
         match self {
             Self::Properties => "property",
-            Self::Relationships => "relationship",
+            Self::Relationships | Self::DeclaredRelationships => "relationship",
             Self::Dances => "dance",
             Self::Commands => "command",
         }
@@ -64,6 +66,7 @@ pub struct ComputedEffectiveSchema {
     navigation: OnceLock<Result<Vec<EffectiveContribution>, HolonError>>,
     properties: OnceLock<Result<EffectiveNameIndex, HolonError>>,
     relationships: OnceLock<Result<EffectiveNameIndex, HolonError>>,
+    declared_relationships: OnceLock<Result<EffectiveNameIndex, HolonError>>,
     dances: OnceLock<Result<EffectiveNameIndex, HolonError>>,
     commands: OnceLock<Result<EffectiveNameIndex, HolonError>>,
 }
@@ -146,6 +149,7 @@ impl ComputedEffectiveSchema {
             navigation,
             properties: OnceLock::new(),
             relationships: OnceLock::new(),
+            declared_relationships: OnceLock::new(),
             dances: OnceLock::new(),
             commands: OnceLock::new(),
         })
@@ -187,16 +191,28 @@ impl ComputedEffectiveSchema {
             .collect()
     }
     pub fn effective_key_rule(&self) -> Result<super::KeyRuleDescriptor, HolonError> {
-        let entries = self.contributions(CoreRelationshipTypeName::InstanceKeyRule);
-        if entries.len() != 1 {
-            return Err(HolonError::InvalidParameter(format!(
-                "Expected one effective key rule, got {}",
-                entries.len()
-            )));
-        }
-        let rule = super::KeyRuleDescriptor::from_holon(entries[0].member.clone());
-        rule.require_concrete_strategy()?;
-        Ok(rule)
+        self.assess_effective_key_rule().map_err(|error| error.for_descriptor(&self.target))
+    }
+
+    /// Resolves the effective selection without erasing readable selection defects.
+    pub fn assess_effective_key_rule(
+        &self,
+    ) -> Result<super::KeyRuleDescriptor, super::KeyRuleResolutionError> {
+        super::KeyRuleDescriptor::select(&self.effective_key_rule_members())
+    }
+
+    /// Prepares the strategy family while retaining readable selection defects.
+    pub fn classify_effective_key_rule(
+        &self,
+    ) -> Result<Result<super::KeyRuleStrategy, super::KeyRuleSelectionDefect>, HolonError> {
+        super::KeyRuleDescriptor::classify(&self.effective_key_rule_members())
+    }
+
+    fn effective_key_rule_members(&self) -> Vec<HolonReference> {
+        self.contributions(CoreRelationshipTypeName::InstanceKeyRule)
+            .iter()
+            .map(|entry| entry.member.clone())
+            .collect()
     }
 
     /// Materializes the result Holon; occurrence provenance stays in this computed projection.
@@ -316,6 +332,7 @@ impl ComputedEffectiveSchema {
             navigation: OnceLock::new(),
             properties: OnceLock::new(),
             relationships: OnceLock::new(),
+            declared_relationships: OnceLock::new(),
             dances: OnceLock::new(),
             commands: OnceLock::new(),
         })
@@ -381,6 +398,7 @@ impl ComputedEffectiveSchema {
         let cache = match vocabulary {
             EffectiveVocabulary::Properties => &self.properties,
             EffectiveVocabulary::Relationships => &self.relationships,
+            EffectiveVocabulary::DeclaredRelationships => &self.declared_relationships,
             EffectiveVocabulary::Dances => &self.dances,
             EffectiveVocabulary::Commands => &self.commands,
         };
@@ -395,6 +413,9 @@ impl ComputedEffectiveSchema {
                         self.contributions(CoreRelationshipTypeName::InstanceProperties)
                     }
                     EffectiveVocabulary::Relationships => self.navigable_relationships()?,
+                    EffectiveVocabulary::DeclaredRelationships => {
+                        self.contributions(CoreRelationshipTypeName::InstanceRelationships)
+                    }
                     EffectiveVocabulary::Dances => {
                         self.contributions(CoreRelationshipTypeName::AffordsDance)
                     }
@@ -585,6 +606,7 @@ mod tests {
         for vocabulary in [
             EffectiveVocabulary::Properties,
             EffectiveVocabulary::Relationships,
+            EffectiveVocabulary::DeclaredRelationships,
             EffectiveVocabulary::Dances,
             EffectiveVocabulary::Commands,
         ] {

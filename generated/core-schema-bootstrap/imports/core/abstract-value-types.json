@@ -91,7 +91,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "EnumVariantRule.KeyRuleType"
+              "$ref": "Canonical.EnumVariantRule"
             }
           ]
         },
@@ -699,7 +699,7 @@
       "key": "EnumVariantValueType.ValueType",
       "type": "MetaEnumVariantValueType.MetaValueType",
       "properties": {
-        "TypeName": "ValueType",
+        "TypeName": "EnumVariantValueType",
         "TypeNamePlural": "EnumVariantValueTypes",
         "DisplayName": "Enum Variant Value Type",
         "DisplayNamePlural": "Enum Variant Value Types",
@@ -738,7 +738,7 @@
       "key": "MapEnumVariantValueType.EnumVariantValueType",
       "type": "MetaEnumVariantValueType.MetaValueType",
       "properties": {
-        "TypeName": "EnumVariantValueType",
+        "TypeName": "MapEnumVariantValueType",
         "TypeNamePlural": "MapEnumVariantValueTypes",
         "DisplayName": "MapEnumVariant Value Type",
         "DisplayNamePlural": "MapEnumVariant Value Types",

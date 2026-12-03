@@ -121,7 +121,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "NoneRule.KeyRuleType"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },

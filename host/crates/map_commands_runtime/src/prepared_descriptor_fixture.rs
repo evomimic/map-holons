@@ -66,7 +66,8 @@ pub(crate) fn construct(
             })
         })
         .collect::<Result<_, HolonError>>()?;
-    let prepared = PreparedSchema { relationships, ..Default::default() };
+    let key_rule_strategy = Some(schema.classify_effective_key_rule()?);
+    let prepared = PreparedSchema { relationships, key_rule_strategy, ..Default::default() };
     result.with_property_value(
         CorePropertyTypeName::PreparedSchema,
         base_types::MapString(serde_json::to_string(&prepared).unwrap()),

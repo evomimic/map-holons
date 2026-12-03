@@ -3382,6 +3382,7 @@ dependencies = [
  "base_types",
  "core_types",
  "derive-new",
+ "pvl_validation",
  "quick_cache",
  "serde",
  "serde_json",

@@ -76,7 +76,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "NoneRule.KeyRuleType"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },
@@ -294,7 +294,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "ExtendedTypeRule.KeyRuleType"
+              "$ref": "Canonical.ExtendedTypeRule"
             }
           ]
         },
@@ -532,7 +532,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "RelationshipRule.KeyRuleType"
+              "$ref": "Canonical.RelationshipRule"
             }
           ]
         },
@@ -669,7 +669,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "SchemaNameRule.KeyRuleType"
+              "$ref": "Canonical.SchemaNameRule"
             }
           ]
         },
@@ -995,7 +995,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "ConstraintInstanceRule.KeyRuleType"
+              "$ref": "Canonical.ConstraintInstanceRule"
             }
           ]
         },

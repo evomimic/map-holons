@@ -16,6 +16,9 @@ pub struct PreparedRelationship {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct PreparedSchema {
+    /// Strategy classification acquired during construction, including readable defects.
+    #[serde(default)]
+    pub key_rule_strategy: Option<Result<super::KeyRuleStrategy, super::KeyRuleSelectionDefect>>,
     /// Restrictive HolonType lifecycle permission, computed from the same lineage.
     /// Readable malformed declarations retain their error; storage failures abort preparation.
     #[serde(default)]
@@ -36,6 +39,7 @@ impl PreparedSchema {
             )?),
             ..Self::default()
         };
+        prepared.key_rule_strategy = Some(computed.classify_effective_key_rule()?);
         let mut policies = std::collections::HashSet::new();
         // A meta-type's explicit declared contract licenses its descriptor
         // instances even when endpoint filtering omits it from that meta-type's
@@ -139,6 +143,34 @@ mod tests {
     };
     use crate::WritableHolon;
     use type_names::CoreRelationshipTypeName as R;
+
+    #[test]
+    fn preparation_records_key_rule_strategies_and_selection_defects() -> Result<(), HolonError> {
+        use crate::descriptors::test_support::build_key_rule_context;
+        use crate::descriptors::{
+            resolve_core_descriptor, KeyRuleSelectionDefect, KeyRuleStrategy,
+        };
+
+        let context = build_key_rule_context()?;
+        for (selection, expected) in [
+            (Some("Canonical.NoneRule"), Ok(KeyRuleStrategy::None)),
+            (Some("Canonical.TypeNameRule"), Ok(KeyRuleStrategy::TypeName)),
+            (Some("NoneRule.KeyRuleType"), Err(KeyRuleSelectionDefect::StrategyDescriptorSelected)),
+            (None, Err(KeyRuleSelectionDefect::MissingSelection)),
+        ] {
+            let mut target = new_holon_type_descriptor(&context, "subject", "Subject")?;
+            if let Some(key) = selection {
+                target.add_related_holons(
+                    R::InstanceKeyRule,
+                    vec![resolve_core_descriptor(&context, key)?],
+                )?;
+            }
+            let computed = ComputedEffectiveSchema::resolve(&target.into())?;
+            let prepared = PreparedSchema::compute(&computed)?;
+            assert_eq!(prepared.key_rule_strategy, Some(expected), "selection {selection:?}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn deletion_projection_preserves_restriction_and_field_errors() -> Result<(), HolonError> {

@@ -628,7 +628,12 @@ fn profiling_observes_preparation_without_changing_the_validation_report() -> Re
         metrics.constructed_schema_products, 4,
         "governor, two properties and shared value type"
     );
-    assert_eq!(edges, 21, "declared discovery membership requests");
+    assert_eq!(edges, 22, "discovery requests including the effective key-rule selection");
+    assert!(events.iter().any(|event| matches!(
+        event,
+        crate::AssessmentEvent::PreparationEdge { role: "KeyRuleSelection", edge, requests: 1, members: 0 }
+            if edge == "EffectiveInstanceKeyRule"
+    )));
     assert_eq!(metrics.identity_role_visits, 20);
     assert_eq!(metrics.contract_consumers, 1);
     assert!(!events.iter().any(|event| matches!(
@@ -883,5 +888,65 @@ fn length16k_validates_its_own_constraint_name_with_one_prepared_parameter_fact(
         finding.descriptor_identity.as_deref(),
         Some(fixture.nodes["MapStringValueType.StringValueType"].reference_id_string().as_str())
     );
+    Ok(())
+}
+
+#[test]
+fn transient_key_presence_uses_instance_selected_strategy() -> Result<(), HolonError> {
+    use super::support::Fixture;
+    use crate::transient_contract::validate_transient_contract;
+    use holons_core::WritableHolon;
+    use type_names::CoreRelationshipTypeName as R;
+    let mut fixture = Fixture::empty()?;
+    fixture.node("KeyRuleType.HolonType")?;
+    fixture.node("DerivedDescriptor.HolonType")?;
+    let mut key_property = fixture.node("Key.PropertyType")?;
+    key_property.with_property_value("TypeName", "Key")?;
+    fixture.node("StringValueType.ValueType")?;
+    fixture.link("Key.PropertyType", R::ValueType, "StringValueType.ValueType")?;
+    let meta = fixture.node("TransientMeta")?;
+    let mut cardinality_type = fixture.node("TransientCardinalityType")?;
+    cardinality_type.with_property_value("TypeName", "CardinalityConstraint")?;
+    let mut cardinality = fixture.node("TransientExactlyOne")?;
+    cardinality.with_property_value("Minimum", 1_i64)?.with_property_value("Maximum", 1_i64)?;
+    fixture.link("TransientExactlyOne", R::DescribedBy, "TransientCardinalityType")?;
+
+    for (strategy, keyless) in [("NoneRule", true), ("TypeNameRule", false)] {
+        let strategy_key = format!("{strategy}.KeyRuleType");
+        let instance_key = format!("Canonical.{strategy}");
+        let mut descriptor = fixture.node(&strategy_key)?;
+        descriptor.with_property_value("TypeName", strategy)?;
+        fixture.node(&instance_key)?;
+        fixture.link(&strategy_key, R::Extends, "KeyRuleType.HolonType")?;
+        fixture.link(&instance_key, R::DescribedBy, &strategy_key)?;
+        let owner = format!("{strategy}Owner");
+        let owner_reference = fixture.node(&owner)?;
+        fixture.link(&owner, R::InstanceKeyRule, &instance_key)?;
+        let relationship_key = format!("{owner}DescribedBy");
+        let mut relationship = fixture.node(&relationship_key)?;
+        relationship
+            .with_property_value("TypeName", "DescribedBy")?
+            .with_property_value("AllowsDuplicates", false)?;
+        fixture.link(&relationship_key, R::SourceType, &owner)?;
+        relationship.add_related_holons(R::TargetType, vec![meta.clone()])?;
+        fixture.link(&relationship_key, R::Constraints, "TransientExactlyOne")?;
+        fixture.link(&owner, R::InstanceRelationships, &relationship_key)?;
+        fixture.link(&owner, R::InstanceProperties, "Key.PropertyType")?;
+        fixture.link(&owner, R::DescribedBy, "TransientMeta")?;
+
+        for has_key in [false, true] {
+            let mut subject =
+                fixture.context.mutation().new_holon(has_key.then(|| "authored".into()))?;
+            subject.with_descriptor(owner_reference.clone())?;
+            let result = validate_transient_contract(&fixture.context, &subject.into());
+            if has_key != keyless {
+                result?;
+            } else {
+                assert!(
+                    matches!(result, Err(HolonError::InvalidParameter(message)) if message.contains("Transient key does not conform"))
+                );
+            }
+        }
+    }
     Ok(())
 }
