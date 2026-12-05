@@ -136,6 +136,7 @@ async fn verify_definitions(
                 let targets: Vec<_> = related
                     .read()
                     .map_err(|e| anyhow::anyhow!(e.to_string()))?
+                    .get_members()
                     .clone()
                     .into_iter()
                     .collect();

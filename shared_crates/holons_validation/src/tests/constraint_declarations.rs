@@ -10,7 +10,6 @@ use holons_core::core_shared_objects::Holon;
 use holons_core::{HolonReference, WritableHolon};
 use type_names::{CoreRelationshipTypeName, CoreValidationRuleName};
 
-use holons_core::HolonCollectionApi;
 use holons_core::{
     descriptors::{same_definition, ConstraintContributions},
     ExtendsLineageDiagnosis, ReadableHolon,
@@ -643,10 +642,11 @@ fn parameter_membership_uses_explicit_staged_constraint_type() -> Result<(), Hol
     let configured = fixture.stage_update_of_with("Configured", |model| {
         let mut members = holons_core::HolonCollection::new_transient();
         members.add_references(vec![replacement.into()])?;
-        model.relationships.as_mut().unwrap().insert(
+        super::support::replace_relationship(
+            model.relationships.as_mut().unwrap(),
             CoreRelationshipTypeName::DescribedBy.as_relationship_name(),
-            std::sync::Arc::new(std::sync::RwLock::new(members)),
-        );
+            members,
+        )?;
         Ok(())
     })?;
     fixture.nodes.insert("Replacement".into(), configured.clone().into());

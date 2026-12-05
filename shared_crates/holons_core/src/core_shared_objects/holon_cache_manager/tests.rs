@@ -1,7 +1,7 @@
 use super::*;
 use crate::core_shared_objects::{holon::SavedHolon, space_manager::HolonSpaceManager};
-use crate::{HolonCollectionApi, ServiceRoutingPolicy, StagedReference, TransientReference};
 use crate::{ReadableHolon, RelationshipCachePolicy};
+use crate::{ServiceRoutingPolicy, StagedReference, TransientReference};
 use base_types::{BaseValue, MapBoolean, MapInteger, MapString};
 use core_types::{LocalId, PropertyMap, PropertyName};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -566,7 +566,7 @@ fn prepared_bindings_avoid_schema_reads_and_preserve_membership_freshness() -> R
     for name in ["Frozen", "Moving", "Empty", "Incoming", "Bounded"] {
         let first = manager.get_related_holons(&source, &name.to_relationship_name())?;
         let second = manager.get_related_holons(&source, &name.to_relationship_name())?;
-        assert_eq!(Arc::ptr_eq(&first, &second), name != "Moving");
+        assert_eq!(same_collection(&first, &second), name != "Moving");
         memberships.insert(name, second);
     }
     assert_eq!(service.policy_calls.load(Ordering::Relaxed), before_policy);
@@ -578,13 +578,13 @@ fn prepared_bindings_avoid_schema_reads_and_preserve_membership_freshness() -> R
         &"Empty".to_relationship_name(),
         crate::RelationshipReadHint::RequireFresh,
     )?;
-    assert!(!Arc::ptr_eq(&fresh, &memberships["Empty"]));
+    assert!(!same_collection(&fresh, &memberships["Empty"]));
     service.clock.store(10, Ordering::Relaxed);
     let expired = manager.get_related_holons(&source, &"Bounded".to_relationship_name())?;
-    assert!(!Arc::ptr_eq(&expired, &memberships["Bounded"]));
+    assert!(!same_collection(&expired, &memberships["Bounded"]));
     assert_eq!(service.count("Bounded"), 2);
     space.reset_session()?;
-    assert!(Arc::ptr_eq(
+    assert!(same_collection(
         &fresh,
         &manager.get_related_holons(&source, &"Empty".to_relationship_name())?
     ));
@@ -619,7 +619,7 @@ fn prepared_bulk_vocabulary_uses_declared_and_filtered_navigation_without_warmin
     assert!(service.hydration_requests.read().unwrap().is_empty());
     let empty = all.get_collection_for_relationship(&"Empty".to_relationship_name()).unwrap();
     assert_eq!(empty.read().unwrap().get_members().len(), 0);
-    assert!(Arc::ptr_eq(
+    assert!(same_collection(
         &empty,
         &manager.get_related_holons(&source, &"Empty".to_relationship_name())?
     ));
@@ -802,9 +802,9 @@ fn named_and_all_reads_share_definitional_cache_and_keep_mutable_membership_fres
             let all = source.all_related_holons()?;
             let frozen =
                 all.get_collection_for_relationship(&"Frozen".to_relationship_name()).unwrap();
-            assert!(Arc::ptr_eq(&frozen, &source.related_holons("Frozen")?));
+            assert!(same_collection(&frozen, &source.related_holons("Frozen")?));
             if let Some(before) = frozen_before {
-                assert!(Arc::ptr_eq(&before, &frozen));
+                assert!(same_collection(&before, &frozen));
             }
             assert_eq!(service.count("Frozen"), usize::from(named_first));
             assert_eq!(service.count("Moving"), 0);
@@ -813,7 +813,7 @@ fn named_and_all_reads_share_definitional_cache_and_keep_mutable_membership_fres
             for (_, collection) in all.iter() {
                 assert!(
                     collection
-                        .write()
+                        .snapshot()
                         .unwrap()
                         .add_references(vec![CountingService::reference(&context, 11)])
                         .is_err(),
@@ -826,7 +826,7 @@ fn named_and_all_reads_share_definitional_cache_and_keep_mutable_membership_fres
             let next = space.get_transaction_manager().open_public_transaction(space.clone())?;
             let source = CountingService::reference(&next, 1);
             let all = source.all_related_holons()?;
-            assert!(Arc::ptr_eq(
+            assert!(same_collection(
                 &frozen,
                 &all.get_collection_for_relationship(&"Frozen".to_relationship_name()).unwrap()
             ));
@@ -844,7 +844,7 @@ fn named_and_all_reads_share_definitional_cache_and_keep_mutable_membership_fres
                     named.read().unwrap().get_members(),
                     collection.read().unwrap().get_members()
                 );
-                assert!(!Arc::ptr_eq(&named, &collection));
+                assert!(!same_collection(&named, &collection));
                 assert_eq!(service.count(name), 1);
             }
             assert_eq!(service.bulk_calls.load(Ordering::Relaxed), 2);
@@ -882,7 +882,7 @@ fn cached_membership_bypasses_classification() -> Result<(), HolonError> {
             let first = manager.get_related_holons(&id, &name)?;
             let before = service.calls.read().unwrap().clone();
             let again = manager.get_related_holons(&id, &name)?;
-            assert!(Arc::ptr_eq(&first, &again));
+            assert!(same_collection(&first, &again));
             let cache = manager.relationship_cache.read().unwrap().clone();
             let hit = cache.related_holons(
                 &CacheReadTransactions { space: Arc::downgrade(&context.space_manager()) },
@@ -891,7 +891,7 @@ fn cached_membership_bypasses_classification() -> Result<(), HolonError> {
                 &name,
                 |_| panic!("cache hits must not resolve descriptors"),
             )?;
-            assert!(Arc::ptr_eq(&first, &hit));
+            assert!(same_collection(&first, &hit));
             assert_eq!(*service.calls.read().unwrap(), before);
             let observations = probe.finish();
             let requests = |outcome| {
@@ -909,7 +909,7 @@ fn cached_membership_bypasses_classification() -> Result<(), HolonError> {
             assert_eq!(requests("hit"), 2, "known-empty sets also produce cache hits");
             let moving = manager.get_related_holons(&id, &"Moving".to_relationship_name())?;
             let again = manager.get_related_holons(&id, &"Moving".to_relationship_name())?;
-            assert!(!Arc::ptr_eq(&moving, &again));
+            assert!(!same_collection(&moving, &again));
         }
     }
     Ok(())
@@ -1076,7 +1076,7 @@ fn bounded_cache_expires_and_fresh_reads_replace_even_empty_membership() -> Resu
     let empty = read(RelationshipReadHint::SchemaDefault)?;
     service.edges.write().unwrap().insert((1, "Moving".into()), vec![11]);
     service.clock.store(29_999, Ordering::Relaxed);
-    assert!(Arc::ptr_eq(&empty, &read(RelationshipReadHint::SchemaDefault)?));
+    assert!(same_collection(&empty, &read(RelationshipReadHint::SchemaDefault)?));
     assert_eq!(service.count("Moving"), 1);
     service.clock.store(30_000, Ordering::Relaxed);
     let refreshed = read(RelationshipReadHint::SchemaDefault)?;
@@ -1085,7 +1085,7 @@ fn bounded_cache_expires_and_fresh_reads_replace_even_empty_membership() -> Resu
     service.edges.write().unwrap().insert((1, "Moving".into()), vec![]);
     let forced = read(RelationshipReadHint::RequireFresh)?;
     assert!(forced.read().unwrap().get_members().is_empty());
-    assert!(Arc::ptr_eq(&forced, &read(RelationshipReadHint::SchemaDefault)?));
+    assert!(same_collection(&forced, &read(RelationshipReadHint::SchemaDefault)?));
     assert_eq!(service.count("Moving"), 3);
     assert_eq!(policy_calls.load(Ordering::Relaxed), 1);
     Ok(())
@@ -1122,7 +1122,7 @@ fn guest_default_reuses_declared_definitional_membership() -> Result<(), HolonEr
             1,
             "guest must retain declared definitional membership"
         );
-        assert!(Arc::ptr_eq(&first, &second));
+        assert!(same_collection(&first, &second));
         for name in ["Moving", "Incoming", "Unknown"] {
             source.related_holons(name)?;
             source.related_holons(name)?;
@@ -1131,7 +1131,7 @@ fn guest_default_reuses_declared_definitional_membership() -> Result<(), HolonEr
         let fresh =
             source.related_holons_with_hint("Frozen", crate::RelationshipReadHint::RequireFresh)?;
         assert_eq!(service.0.count("Frozen"), 2);
-        assert!(Arc::ptr_eq(&fresh, &source.related_holons("Frozen")?));
+        assert!(same_collection(&fresh, &source.related_holons("Frozen")?));
     }
     Ok(())
 }
@@ -1171,7 +1171,7 @@ fn guest_reuses_all_membership_without_descriptors_and_honors_explicit_fresh(
         let first = source.related_holons(name)?;
         service.0.edges.write().unwrap().insert((1, name.into()), vec![11]);
         let second = source.related_holons(name)?;
-        assert!(Arc::ptr_eq(&first, &second));
+        assert!(same_collection(&first, &second));
         assert_eq!(
             service.0.calls.read().unwrap().values().sum::<usize>(),
             1,
@@ -1179,14 +1179,14 @@ fn guest_reuses_all_membership_without_descriptors_and_honors_explicit_fresh(
         );
         let second =
             source.related_holons_with_hint(name, crate::RelationshipReadHint::RequireFresh)?;
-        assert!(!Arc::ptr_eq(&first, &second));
+        assert!(!same_collection(&first, &second));
         assert_eq!(
             second.read().unwrap().get_members(),
             &vec![CountingService::reference(&context, 11)]
         );
         assert_eq!(service.0.count(name), 2, "explicit fresh fetches again");
         service.0.edges.write().unwrap().insert((1, name.into()), vec![]);
-        assert!(Arc::ptr_eq(&second, &source.related_holons(name)?));
+        assert!(same_collection(&second, &source.related_holons(name)?));
         let next_request = HolonSpaceManager::new_with_managers(
             None,
             service.clone(),
@@ -1518,7 +1518,7 @@ fn derived_reset_preserves_reuse_membership_saved_content_and_staged_work() -> R
     let node_fetches = service.content_reads.load(Ordering::Relaxed);
     let old = reference.related_holons("Frozen")?;
     service.edges.write().unwrap().insert((1, "Frozen".into()), vec![11]);
-    assert!(Arc::ptr_eq(&old, &reference.related_holons("Frozen")?));
+    assert!(same_collection(&old, &reference.related_holons("Frozen")?));
     let mut transient = context.mutation().new_holon(Some("session-staged".into()))?;
     transient.with_property_value("Title", "preserved")?;
     let staged = context.mutation().stage_new_holon(transient)?;
@@ -1530,7 +1530,7 @@ fn derived_reset_preserves_reuse_membership_saved_content_and_staged_work() -> R
     reference.property_value("Key")?;
     assert_eq!(service.content_reads.load(Ordering::Relaxed), node_fetches);
     let new = reference.related_holons("Frozen")?;
-    assert!(Arc::ptr_eq(&old, &new));
+    assert!(same_collection(&old, &new));
     assert_eq!(new.read().unwrap().get_members(), &vec![CountingService::reference(&context, 10)]);
     // A fresh caller hint, rather than derived retirement, overrides membership reuse.
     let fresh =
@@ -1564,7 +1564,7 @@ fn in_flight_relationship_fetch_keeps_its_policy_across_derived_reset() -> Resul
     resume.wait();
     let fetched = worker.join().unwrap()?;
     let fresh = reference.related_holons("Frozen")?;
-    assert!(Arc::ptr_eq(&fetched, &fresh));
+    assert!(same_collection(&fetched, &fresh));
     assert_eq!(
         fresh.read().unwrap().get_members(),
         &vec![CountingService::reference(&context, 10)]
@@ -1592,7 +1592,7 @@ fn derived_reset_does_not_override_fresh_or_bounded_membership_policies() -> Res
         space.reset_session()?;
         let after = reference.related_holons(name)?;
         if name == "Bounded" {
-            assert!(Arc::ptr_eq(&before, &after));
+            assert!(same_collection(&before, &after));
             service.clock.store(11, Ordering::Relaxed);
             let expired = reference.related_holons(name)?;
             assert_eq!(
@@ -1600,7 +1600,7 @@ fn derived_reset_does_not_override_fresh_or_bounded_membership_policies() -> Res
                 &vec![CountingService::reference(&context, 11)]
             );
         } else {
-            assert!(!Arc::ptr_eq(&before, &after));
+            assert!(!same_collection(&before, &after));
             assert_eq!(
                 after.read().unwrap().get_members(),
                 &vec![CountingService::reference(&context, 11)]
@@ -1638,7 +1638,7 @@ fn bulk_cache_coverage_includes_known_empty_and_obeys_expiry() -> Result<(), Hol
     service.edges.write().unwrap().insert((1, "Bounded".into()), vec![11]);
     service.clock.store(9, Ordering::Relaxed);
     let hit = cache.all_related_holons(&transactions, service.as_ref(), &id, &names, &[])?;
-    assert!(Arc::ptr_eq(&empty, &hit.get_collection_for_relationship(&names[0]).unwrap()));
+    assert!(same_collection(&empty, &hit.get_collection_for_relationship(&names[0]).unwrap()));
     assert!(hit
         .get_collection_for_relationship(&names[2])
         .unwrap()
@@ -1649,7 +1649,7 @@ fn bulk_cache_coverage_includes_known_empty_and_obeys_expiry() -> Result<(), Hol
     assert_eq!(service.bulk_calls.load(Ordering::Relaxed), 1);
     service.clock.store(10, Ordering::Relaxed);
     let expired = cache.all_related_holons(&transactions, service.as_ref(), &id, &names, &[])?;
-    assert!(Arc::ptr_eq(&empty, &expired.get_collection_for_relationship(&names[0]).unwrap()));
+    assert!(same_collection(&empty, &expired.get_collection_for_relationship(&names[0]).unwrap()));
     assert_eq!(
         expired.get_collection_for_relationship(&names[2]).unwrap().read().unwrap().get_members(),
         &vec![CountingService::reference(&context, 11)]
@@ -1751,4 +1751,22 @@ fn bulk_dance_fetches_one_source_snapshot_and_completes_empty_names() -> Result<
     assert_eq!(service.bulk_calls.load(Ordering::Relaxed), 1);
     assert!(service.calls.read().unwrap().is_empty(), "bulk transport must avoid named retrieval and descriptor discovery when policies are retained");
     Ok(())
+}
+
+// Compare cache sharing without exposing a handle's source write lock.
+trait CollectionStorageIdentity {
+    fn storage_identity(&self) -> usize;
+}
+impl<T> CollectionStorageIdentity for Arc<T> {
+    fn storage_identity(&self) -> usize {
+        Arc::as_ptr(self) as usize
+    }
+}
+impl CollectionStorageIdentity for crate::HolonCollectionHandle {
+    fn storage_identity(&self) -> usize {
+        self.storage_identity()
+    }
+}
+fn same_collection(a: &impl CollectionStorageIdentity, b: &impl CollectionStorageIdentity) -> bool {
+    a.storage_identity() == b.storage_identity()
 }

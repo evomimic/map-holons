@@ -775,8 +775,7 @@ impl UsageTransactions {
         // populate defaults and perform descriptor reads on the rendering path.
         let mut model = source.holon_clone_model()?;
         if let Some(relationships) = model.relationships.take() {
-            model.relationships =
-                Some(RelationshipMap::from(relationships.clone_for_new_source()?));
+            model.relationships = Some(RelationshipMap::from(relationships.clone_for_transient()?));
         }
         let mut active = self.active.lock().map_err(lock_error)?;
         let batch = active.get_mut(&caller.tx_id()).ok_or_else(|| {

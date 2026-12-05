@@ -7,7 +7,7 @@ use crate::core_shared_objects::{
 use crate::reference_layer::readable_impl::ReadableHolonImpl;
 use crate::reference_layer::writable_impl::WritableHolonImpl;
 use crate::{
-    core_shared_objects::{holon::state::AccessType, HolonCollection},
+    core_shared_objects::holon::state::AccessType,
     reference_layer::{ReadableHolon, SmartReference, StagedReference, TransientReference},
     RelationshipMap,
 };
@@ -17,7 +17,7 @@ use core_types::{
 };
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use type_names::CorePropertyTypeName;
 
 #[derive(Debug, Clone)]
@@ -53,7 +53,7 @@ impl HolonReference {
 
         // Locally Scoped Helper: extract a single DESCRIBED_BY reference (cardinality <= 1)
         fn from_collection_arc(
-            collection_arc: Arc<RwLock<HolonCollection>>,
+            collection_arc: crate::HolonCollectionHandle,
         ) -> Result<Option<HolonReference>, HolonError> {
             let collection = collection_arc.read().map_err(|e| {
                 HolonError::FailedToAcquireLock(format!(
@@ -370,7 +370,7 @@ impl ReadableHolonImpl for HolonReference {
         &self,
         name: &RelationshipName,
         hint: crate::RelationshipReadHint,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         match self {
             Self::Smart(reference) => reference.related_holons_with_hint_impl(name, hint),
             Self::Staged(reference) => reference.related_holons_with_hint_impl(name, hint),
@@ -381,7 +381,7 @@ impl ReadableHolonImpl for HolonReference {
     fn related_holons_impl(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         match self {
             HolonReference::Transient(transient_reference) => {
                 transient_reference.related_holons_impl(relationship_name)

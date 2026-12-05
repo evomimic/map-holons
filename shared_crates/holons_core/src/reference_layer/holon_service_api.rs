@@ -240,7 +240,7 @@ pub trait HolonServiceApi: Debug + Any + Send + Sync {
                     Some(collection) => collection
                         .read()
                         .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
-                        .clone(),
+                        .snapshot(),
                     None => HolonCollection::new_existing(),
                 };
                 Ok((

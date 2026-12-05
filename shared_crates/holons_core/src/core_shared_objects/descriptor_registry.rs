@@ -517,6 +517,7 @@ mod tests {
     use super::*;
     use crate::descriptors::test_support::build_context_with_saved_holons;
     use core_types::LocalId;
+    use type_names::ToRelationshipName;
 
     fn fixture() -> Result<
         (
@@ -564,6 +565,35 @@ mod tests {
             EffectiveHolonDescriptor::from_constructed_holon(descriptor.into()),
             target,
         ))
+    }
+
+    #[test]
+    fn returned_registry_metadata_retains_occurrence_ids() -> Result<(), HolonError> {
+        let (registry, caller, descriptor, _) = fixture()?;
+        let owner = registry.context()?;
+        let root_id = registry.state.lock().unwrap().root.clone().unwrap();
+        let mut root = TransientReference::from_temporary_id(owner.context_handle(), &root_id);
+        let saved = descriptor
+            .holon()
+            .related_holons(CoreRelationshipTypeName::DescribedHolonType)?
+            .read()?
+            .get_by_index(0)?;
+        let name = "Metadata".to_relationship_name();
+        root.prepare_relationship_occurrence_identity(&name)?;
+        root.add_related_holons("Metadata", vec![saved])?;
+        let ids = root.related_holons("Metadata")?.snapshot()?.occurrence_ids().unwrap().to_vec();
+        let returned = registry.returned_products()?.unwrap();
+        let space = caller.space_manager();
+        // Exercise initial metadata import, then a return into an existing root.
+        registry.state.lock().unwrap().root = None;
+        registry.merge_returned_products(returned, &space.session()?)?;
+        let returned = registry.returned_products()?.unwrap();
+        registry.merge_returned_products(returned, &space.session()?)?;
+        let owner = registry.context()?;
+        let root_id = registry.state.lock().unwrap().root.clone().unwrap();
+        let root = TransientReference::from_temporary_id(owner.context_handle(), &root_id);
+        assert_eq!(root.related_holons("Metadata")?.read()?.occurrence_ids(), Some(ids.as_slice()));
+        Ok(())
     }
 
     #[test]

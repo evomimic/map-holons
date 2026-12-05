@@ -797,10 +797,7 @@ mod tests {
         fn related_holons_impl(
             &self,
             relationship_name: &core_types::RelationshipName,
-        ) -> Result<
-            std::sync::Arc<std::sync::RwLock<crate::core_shared_objects::HolonCollection>>,
-            HolonError,
-        > {
+        ) -> Result<crate::HolonCollectionHandle, HolonError> {
             self.inner.related_holons_impl(relationship_name)
         }
 

@@ -1078,7 +1078,7 @@ mod tests {
     use crate::descriptors::test_support::{
         build_key_rule_context, new_descriptor_holon, new_test_holon,
     };
-    use crate::{HolonCollectionApi, WritableHolon};
+    use crate::WritableHolon;
 
     fn canonical(
         context: &Arc<TransactionContext>,
@@ -1518,7 +1518,7 @@ mod tests {
         let mut reference = result.holon().clone();
         assert!(reference.with_property_value("Corrupt", true).is_err());
         let collection = reference.related_holons("EffectiveContributions")?;
-        assert!(collection.write().unwrap().add_references(vec![target.clone()]).is_err());
+        assert!(collection.snapshot().unwrap().add_references(vec![target.clone()]).is_err());
         let second = construct_effective_holon_descriptor(&context, target)?;
         assert!(!same_definition(result.holon(), second.holon())?);
         context.dispose()?;

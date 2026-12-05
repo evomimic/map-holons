@@ -10,7 +10,6 @@ use crate::reference_layer::{
     HolonReference, HolonServiceApi, ReadableHolon, StagedReference, TransientReference,
     WritableHolon,
 };
-use crate::HolonCollectionApi;
 use base_types::MapString;
 use core_types::{HolonError, HolonId, LocalId, RelationshipName};
 use std::any::Any;

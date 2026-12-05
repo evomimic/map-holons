@@ -1,10 +1,8 @@
-use std::sync::{Arc, RwLock};
-
 use serde::{Deserialize, Serialize};
 
 use crate::{
     core_shared_objects::{holon::HolonCloneModel, holon_behavior::ReadableHolonState},
-    HolonCollection, RelationshipMap,
+    RelationshipMap,
 };
 use base_types::{BaseValue, MapInteger, MapString};
 use core_types::{
@@ -132,7 +130,7 @@ impl ReadableHolonState for SavedHolon {
     fn related_holons(
         &self,
         _relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         Err(HolonError::NotImplemented(
             "Must go through reference layer for getting relationships".to_string(),
         ))

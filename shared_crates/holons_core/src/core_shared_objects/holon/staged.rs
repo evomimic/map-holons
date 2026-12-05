@@ -9,10 +9,9 @@ use std::{
 use crate::{
     core_shared_objects::{
         holon::{AccessType, HolonCloneModel, HolonState, StagedState, ValidationState},
-        ReadableHolonState, ReadableRelationship, WritableRelationship, WriteableHolonState,
+        ReadableHolonState, WritableRelationship, WriteableHolonState,
     },
-    HolonCollection, HolonCollectionApi, HolonReference, RelationshipMap, SmartReference,
-    StagedRelationshipMap,
+    HolonCollection, HolonReference, RelationshipMap, SmartReference, StagedRelationshipMap,
 };
 use base_types::{BaseValue, MapInteger, MapString};
 use core_types::{
@@ -200,13 +199,32 @@ impl StagedHolon {
         }
     }
 
+    pub(crate) fn prepare_relationship_occurrence_identity(
+        &mut self,
+        name: &RelationshipName,
+    ) -> Result<(), HolonError> {
+        self.is_accessible(AccessType::Write)?;
+        let collection = self
+            .staged_relationships
+            .map
+            .entry(name.clone())
+            .or_insert_with(|| Arc::new(RwLock::new(HolonCollection::new_staged())));
+        collection
+            .write()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
+            .require_occurrence_ids();
+        Ok(())
+    }
+
     pub fn get_staged_relationship(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         self.is_accessible(AccessType::Read)?;
 
-        Ok(self.staged_relationships.get_related_holons(relationship_name))
+        Ok(crate::HolonCollectionHandle::from_shared(
+            self.staged_relationships.get_related_holons_internal(relationship_name),
+        ))
     }
 
     pub fn get_staged_relationship_map(&self) -> Result<StagedRelationshipMap, HolonError> {
@@ -217,7 +235,7 @@ impl StagedHolon {
 
     pub fn relationship_collections_for_commit(
         &self,
-    ) -> Result<Vec<(RelationshipName, Arc<RwLock<HolonCollection>>)>, HolonError> {
+    ) -> Result<Vec<(RelationshipName, crate::HolonCollectionHandle)>, HolonError> {
         self.is_accessible(AccessType::Read)?;
 
         let pairs = match self.relationship_commit_scope {
@@ -225,17 +243,21 @@ impl StagedHolon {
                 .touched_relationship_names
                 .iter()
                 .filter_map(|name| {
-                    self.staged_relationships
-                        .map
-                        .get(name)
-                        .map(|collection| (name.clone(), collection.clone()))
+                    self.staged_relationships.map.get(name).map(|collection| {
+                        (
+                            name.clone(),
+                            crate::HolonCollectionHandle::from_shared(collection.clone()),
+                        )
+                    })
                 })
                 .collect(),
             RelationshipCommitScope::Full => self
                 .staged_relationships
                 .map
                 .iter()
-                .map(|(name, collection)| (name.clone(), collection.clone()))
+                .map(|(name, collection)| {
+                    (name.clone(), crate::HolonCollectionHandle::from_shared(collection.clone()))
+                })
                 .collect(),
         };
 
@@ -613,8 +635,10 @@ impl ReadableHolonState for StagedHolon {
     fn related_holons(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
-        Ok(self.staged_relationships.get_related_holons(relationship_name))
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
+        Ok(crate::HolonCollectionHandle::from_shared(
+            self.staged_relationships.get_related_holons_internal(relationship_name),
+        ))
     }
 
     fn versioned_key(&self) -> Result<MapString, HolonError> {

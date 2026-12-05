@@ -249,7 +249,10 @@ fn staged_enum_successors_do_not_redirect_saved_value_contracts() -> Result<(), 
     })?;
     let successor = fixture.stage_update_of_with("Color", |model| {
         let mut relationships = model.relationships.as_ref().unwrap().clone_for_staged()?;
-        relationships.map.remove(&R::Variants.as_relationship_name());
+        relationships = super::support::without_relationship(
+            &relationships,
+            &R::Variants.as_relationship_name(),
+        )?;
         relationships.add_related_holons_with_keys(
             R::Variants.as_relationship_name(),
             vec![(variant.clone().into(), None)],
@@ -270,7 +273,10 @@ fn staged_enum_successors_do_not_redirect_saved_value_contracts() -> Result<(), 
 
     let property = fixture.stage_update_of_with("Title.PropertyType", |model| {
         let mut relationships = model.relationships.as_ref().unwrap().clone_for_staged()?;
-        relationships.map.remove(&R::ValueType.as_relationship_name());
+        relationships = super::support::without_relationship(
+            &relationships,
+            &R::ValueType.as_relationship_name(),
+        )?;
         relationships.add_related_holons_with_keys(
             R::ValueType.as_relationship_name(),
             vec![(successor.clone().into(), None)],
@@ -281,7 +287,10 @@ fn staged_enum_successors_do_not_redirect_saved_value_contracts() -> Result<(), 
     let contract = fixture.stage_update_of_with("Contract", |model| {
         let mut relationships = model.relationships.as_ref().unwrap().clone_for_staged()?;
         // Preserve Key while explicitly adopting the successor property definition.
-        relationships.map.remove(&R::InstanceProperties.as_relationship_name());
+        relationships = super::support::without_relationship(
+            &relationships,
+            &R::InstanceProperties.as_relationship_name(),
+        )?;
         relationships.add_related_holons_with_keys(
             R::InstanceProperties.as_relationship_name(),
             vec![

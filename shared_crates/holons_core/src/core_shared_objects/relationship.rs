@@ -1,4 +1,3 @@
-use derive_new::new;
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{Arc, RwLock},
@@ -12,14 +11,49 @@ use core_types::{HolonError, RelationshipName};
 ///
 /// This type is **never serialized** and exists solely to support
 /// in-memory relationship caching and traversal during execution.
-#[derive(new, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct RelationshipMap {
     map: HashMap<RelationshipName, Arc<RwLock<HolonCollection>>>,
 }
 impl RelationshipMap {
+    pub(crate) fn new(map: HashMap<RelationshipName, Arc<RwLock<HolonCollection>>>) -> Self {
+        Self { map }
+    }
+
+    /// Checked detached construction; no caller-owned mutable lock is retained.
+    pub fn from_collections(
+        collections: HashMap<RelationshipName, HolonCollection>,
+    ) -> Result<Self, HolonError> {
+        let mut map = HashMap::new();
+        for (name, collection) in collections {
+            let collection = HolonCollection::try_from_parts(
+                collection.get_state(),
+                collection.get_members().clone(),
+                collection.occurrence_ids().map(<[_]>::to_vec),
+                collection.keyed_index(),
+            )?;
+            map.insert(name, Arc::new(RwLock::new(collection)));
+        }
+        Ok(Self { map })
+    }
+
     /// Creates a new, empty `RelationshipMap`.
     pub fn new_empty() -> Self {
         Self { map: HashMap::new() }
+    }
+
+    /// Copies the same memberships into detached transient storage, preserving IDs.
+    /// Use independent-source cloning only when creating new memberships.
+    pub fn clone_for_transient(&self) -> Result<TransientRelationshipMap, HolonError> {
+        let mut map = BTreeMap::new();
+        for (name, collection) in &self.map {
+            let collection = collection
+                .read()
+                .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
+                .clone_for_transient()?;
+            map.insert(name.clone(), Arc::new(RwLock::new(collection)));
+        }
+        Ok(TransientRelationshipMap::new(map))
     }
 
     /// Converts to a StagedRelationshipMap.
@@ -42,16 +76,16 @@ impl RelationshipMap {
         Ok(StagedRelationshipMap::new(cloned_map))
     }
 
-    /// Returns a shared reference (`Arc<RwLock<HolonCollection>>`) for the given `relationship_name`.
+    /// Returns a restricted shared read handle for the given relationship.
     /// Returns `None` if the relationship is not found.
     pub fn get_collection_for_relationship(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Option<Arc<RwLock<HolonCollection>>> {
-        self.map.get(relationship_name).cloned()
+    ) -> Option<crate::HolonCollectionHandle> {
+        self.map.get(relationship_name).cloned().map(crate::HolonCollectionHandle::from_shared)
     }
     /// Inserts a `HolonCollection` into the `RelationshipMap` for the given `relationship_name`.
-    pub fn insert(
+    pub(crate) fn insert(
         &mut self,
         relationship_name: RelationshipName,
         collection: Arc<RwLock<HolonCollection>>,
@@ -65,9 +99,12 @@ impl RelationshipMap {
     }
 
     /// Iterates over all relationships in the `RelationshipMap`.
-    /// Returns a vector of `(RelationshipName, Arc<RwLock<HolonCollection>>)` pairs for read-only access.
-    pub fn iter(&self) -> Vec<(RelationshipName, Arc<RwLock<HolonCollection>>)> {
-        self.map.iter().map(|(k, v)| (k.clone(), Arc::clone(v))).collect()
+    /// Returns owned name/read-handle pairs; reordering them does not change the map.
+    pub fn iter(&self) -> Vec<(RelationshipName, crate::HolonCollectionHandle)> {
+        self.map
+            .iter()
+            .map(|(k, v)| (k.clone(), crate::HolonCollectionHandle::from_shared(Arc::clone(v))))
+            .collect()
     }
 }
 
@@ -101,12 +138,14 @@ impl ReadableRelationship for RelationshipMap {
     fn get_related_holons(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Arc<RwLock<HolonCollection>> {
-        if let Some(arc_lock) = self.map.get(relationship_name) {
-            Arc::clone(arc_lock)
-        } else {
-            Arc::new(RwLock::new(HolonCollection::new_staged()))
-        }
+    ) -> crate::HolonCollectionHandle {
+        crate::HolonCollectionHandle::from_shared(
+            if let Some(arc_lock) = self.map.get(relationship_name) {
+                Arc::clone(arc_lock)
+            } else {
+                Arc::new(RwLock::new(HolonCollection::new_staged()))
+            },
+        )
     }
 }
 
@@ -150,28 +189,13 @@ impl ReadableRelationship for RelationshipMap {
 
 impl From<StagedRelationshipMap> for RelationshipMap {
     fn from(staged: StagedRelationshipMap) -> Self {
-        let mut new_map = HashMap::new();
-
-        for (name, arc_lock) in staged.map {
-            let cloned_collection =
-                arc_lock.read().expect("Failed to acquire read lock on holon collection").clone();
-            new_map.insert(name, Arc::new(RwLock::new(cloned_collection)));
-        }
-
-        RelationshipMap::new(new_map)
+        // Ownership is transferred; cloning the staged map has already detached its values.
+        Self::new(staged.map.into_iter().collect())
     }
 }
 
 impl From<TransientRelationshipMap> for RelationshipMap {
     fn from(transient: TransientRelationshipMap) -> Self {
-        let mut new_map = HashMap::new();
-
-        for (name, arc_lock) in transient.map {
-            let cloned_collection =
-                arc_lock.read().expect("Failed to acquire read lock on holon collection").clone();
-            new_map.insert(name, Arc::new(RwLock::new(cloned_collection)));
-        }
-
-        RelationshipMap::new(new_map)
+        Self::new(transient.map.into_iter().collect())
     }
 }

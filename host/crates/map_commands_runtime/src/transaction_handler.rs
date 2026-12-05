@@ -324,7 +324,7 @@ pub async fn handle_transaction(
                 holons_core::CollectionState::Fetched,
                 members,
                 Default::default(),
-            )))
+            )?))
         }
         TransactionAction::GetAllHolons => {
             let collection = context.lookup().get_all_holons()?;

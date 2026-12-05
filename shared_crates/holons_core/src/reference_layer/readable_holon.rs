@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::sync::{Arc, RwLock};
 
 use super::HolonReference;
 use crate::descriptors::HolonDescriptor;
@@ -7,10 +6,7 @@ use crate::reference_layer::definitional_equivalence::{
     self, EquivalenceOutcome, EquivalenceResolver, NoOpResolver,
 };
 use crate::reference_layer::readable_impl::ReadableHolonImpl;
-use crate::{
-    core_shared_objects::{holon::state::AccessType, HolonCollection},
-    RelationshipMap,
-};
+use crate::{core_shared_objects::holon::state::AccessType, RelationshipMap};
 use base_types::MapString;
 use core_types::{HolonError, HolonId, HolonNodeModel, PropertyMap, PropertyName, PropertyValue};
 use type_names::relationship_names::{CoreRelationshipTypeName, ToRelationshipName};
@@ -254,7 +250,7 @@ pub trait ReadableHolon: ReadableHolonImpl {
     fn related_holons<T: ToRelationshipName>(
         &self,
         name: T,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         let rel = name.to_relationship_name();
         ReadableHolonImpl::related_holons_impl(self, &rel)
     }
@@ -264,7 +260,7 @@ pub trait ReadableHolon: ReadableHolonImpl {
         &self,
         name: T,
         hint: crate::RelationshipReadHint,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         ReadableHolonImpl::related_holons_with_hint_impl(self, &name.to_relationship_name(), hint)
     }
 

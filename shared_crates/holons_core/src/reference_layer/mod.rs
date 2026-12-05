@@ -1,7 +1,6 @@
 pub(crate) mod available_relationships;
 mod definition_identity;
 pub(crate) mod definitional_equivalence;
-pub mod holon_collection_api;
 pub mod holon_reference;
 pub mod holon_service_api;
 mod holon_staging_behavior;
@@ -25,7 +24,6 @@ pub use definition_identity::DefinitionIdentity;
 pub use definitional_equivalence::{
     Divergence, EquivalenceOutcome, EquivalenceResolver, NoOpResolver, NodeResolution,
 };
-pub use holon_collection_api::HolonCollectionApi;
 pub use holon_reference::HolonReference;
 pub use holon_service_api::HolonServiceApi;
 pub use holon_staging_behavior::HolonStagingBehavior;

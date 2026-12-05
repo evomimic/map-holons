@@ -13,6 +13,12 @@ use map_commands_contract::{
 use map_commands_runtime::{ExecutionPolicy, Runtime};
 use std::sync::Arc;
 
+fn same_collection(left: &HolonCollectionHandle, right: &HolonCollectionHandle) -> bool {
+    let left = left.read().expect("collection readable");
+    let right = right.read().expect("collection readable");
+    std::ptr::eq(left.get_members(), right.get_members())
+}
+
 /// Models the guest ingress boundary without borrowing the host registry's ownership.
 fn restore_registry_request(
     agent: &std::sync::Arc<holons_core::core_shared_objects::transactions::TransactionContext>,
@@ -206,7 +212,7 @@ async fn guest_construction_returns_a_retained_sealed_schema_graph(runtime: Runt
     let constraints =
         relationship.holon().related_holons(CoreRelationshipTypeName::Constraints).unwrap();
     assert!(
-        std::sync::Arc::ptr_eq(
+        same_collection(
             &constraints,
             &relationship.holon().related_holons(CoreRelationshipTypeName::Constraints).unwrap()
         ),
@@ -456,7 +462,7 @@ async fn value_and_property_wrappers_reuse_guest_derived_products(runtime: Runti
     let probe = holons_core::core_shared_objects::read_observations::CacheReadProbe::start(true);
     let repeated = saved_property.related_holons(CoreRelationshipTypeName::ValueType).unwrap();
     let observations = probe.finish();
-    assert!(std::sync::Arc::ptr_eq(&first, &repeated));
+    assert!(same_collection(&first, &repeated));
     assert!(observations.iter().any(|entry| entry.source == saved_property.holon_id().unwrap()
         && entry.relationship == Some(CoreRelationshipTypeName::ValueType.to_relationship_name())
         && entry.outcome == "hit"));
@@ -475,10 +481,7 @@ async fn value_and_property_wrappers_reuse_guest_derived_products(runtime: Runti
         holons_core::RelationshipCachePolicy::Reuse
     );
     let incoming = saved_value.related_holons("ValueTypeFor").unwrap();
-    assert!(!std::sync::Arc::ptr_eq(
-        &incoming,
-        &saved_value.related_holons("ValueTypeFor").unwrap()
-    ));
+    assert!(!same_collection(&incoming, &saved_value.related_holons("ValueTypeFor").unwrap()));
     assert!(matches!(
         saved_property.related_holons("NoSuchRelationship"),
         Err(HolonError::DescriptorDeclarationNotFound { .. })

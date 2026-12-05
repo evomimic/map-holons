@@ -1769,18 +1769,19 @@ fn split_saved_schema_and_staged_binding_definitions_are_compatible() -> Result<
 
 #[test]
 fn binding_family_follows_explicit_references() -> Result<(), HolonError> {
-    use holons_core::{HolonCollection, HolonCollectionApi};
-    use std::sync::{Arc, RwLock};
+    use holons_core::HolonCollection;
+
     let fixture = readiness_fixture()?.saved_snapshot()?;
     let rule_key = CoreValidationRuleName::NoUndescribedProperties.as_str();
     let wrong_family = fixture.nodes["PropertyValidationRule.HolonType"].clone();
     let update = fixture.stage_update_of_with(rule_key, |model| {
         let mut members = HolonCollection::new_transient();
         members.add_references(vec![wrong_family.clone()])?;
-        model.relationships.as_mut().unwrap().insert(
+        super::support::replace_relationship(
+            model.relationships.as_mut().unwrap(),
             CoreRelationshipTypeName::DescribedBy.as_relationship_name(),
-            Arc::new(RwLock::new(members)),
-        );
+            members,
+        )?;
         Ok(())
     })?;
     let context = ValueValidationContext::new(&fixture.context);
@@ -1928,8 +1929,8 @@ fn generic_predecessor_edit_promotes_and_is_rejected_by_both_assessment_modes(
 #[test]
 fn saved_predecessor_and_staged_successor_consumers_are_assessed_independently(
 ) -> Result<(), HolonError> {
-    use holons_core::{HolonCollection, HolonCollectionApi};
-    use std::sync::{Arc, RwLock};
+    use holons_core::HolonCollection;
+
     let fixture = readiness_fixture()?.saved_snapshot()?;
     let title = fixture.stage_update_of_with("Title.PropertyType", |model| {
         use type_names::ToPropertyName;
@@ -1945,10 +1946,11 @@ fn saved_predecessor_and_staged_successor_consumers_are_assessed_independently(
             title.clone().into(),
             fixture.nodes["Key.PropertyType"].clone(),
         ])?;
-        model.relationships.as_mut().unwrap().insert(
+        super::support::replace_relationship(
+            model.relationships.as_mut().unwrap(),
             CoreRelationshipTypeName::InstanceProperties.as_relationship_name(),
-            Arc::new(RwLock::new(members)),
-        );
+            members,
+        )?;
         Ok(())
     })?;
     let mut saved_consumer = fixture.staged_subject("saved-book-consumer")?;
@@ -2503,8 +2505,8 @@ fn direct_descriptor_dispatch_preserves_binding_provenance_and_diagnostic_kinds(
 
 #[test]
 fn equal_dispatch_keys_keep_exact_family_versions_in_the_role_memo() -> Result<(), HolonError> {
-    use holons_core::{EffectiveRelationshipMember, HolonCollection, HolonCollectionApi};
-    use std::sync::{Arc, RwLock};
+    use holons_core::{EffectiveRelationshipMember, HolonCollection};
+
     let mut fixture = readiness_fixture()?;
     let name = CoreValidationRuleName::NoUndescribedProperties;
     let key = name.as_str();
@@ -2527,10 +2529,11 @@ fn equal_dispatch_keys_keep_exact_family_versions_in_the_role_memo() -> Result<(
         .stage_update_of_with("RuleFamilySubtype", |model| {
             let mut members = HolonCollection::new_transient();
             members.add_references(vec![wrong_parent])?;
-            model.relationships.as_mut().unwrap().insert(
+            super::support::replace_relationship(
+                model.relationships.as_mut().unwrap(),
                 CoreRelationshipTypeName::Extends.as_relationship_name(),
-                Arc::new(RwLock::new(members)),
-            );
+                members,
+            )?;
             Ok(())
         })?
         .into();
@@ -2540,10 +2543,11 @@ fn equal_dispatch_keys_keep_exact_family_versions_in_the_role_memo() -> Result<(
         .stage_update_of_with(key, |model| {
             let mut members = HolonCollection::new_transient();
             members.add_references(vec![family_successor.clone()])?;
-            model.relationships.as_mut().unwrap().insert(
+            super::support::replace_relationship(
+                model.relationships.as_mut().unwrap(),
                 CoreRelationshipTypeName::DescribedBy.as_relationship_name(),
-                Arc::new(RwLock::new(members)),
-            );
+                members,
+            )?;
             Ok(())
         })?
         .into();
@@ -3097,7 +3101,10 @@ fn mixed_meta_type_definitions_keep_separate_universal_contracts() -> Result<(),
     // occur in the second governing lineage; the nearest role member must win.
     let successor = fixture.stage_update_of_with("MetaTypeDescriptor.HolonType", |model| {
         let mut relationships = model.relationships.as_ref().unwrap().clone_for_staged()?;
-        relationships.map.remove(&CoreRelationshipTypeName::Extends.as_relationship_name());
+        relationships = super::support::without_relationship(
+            &relationships,
+            &CoreRelationshipTypeName::Extends.as_relationship_name(),
+        )?;
         relationships.add_related_holons_with_keys(
             CoreRelationshipTypeName::Extends.as_relationship_name(),
             vec![(fixture.nodes["AbstractMetaType"].clone(), None)],

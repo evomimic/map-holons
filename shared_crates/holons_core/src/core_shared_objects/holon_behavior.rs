@@ -1,5 +1,3 @@
-use std::sync::{Arc, RwLock};
-
 use base_types::{BaseValue, MapString};
 use core_types::{
     HolonError, HolonId, HolonNodeModel, LocalId, PropertyName, PropertyValue, RelationshipName,
@@ -7,7 +5,7 @@ use core_types::{
 
 use crate::{
     core_shared_objects::holon::{state::AccessType, HolonCloneModel},
-    HolonCollection, HolonReference, RelationshipMap,
+    HolonReference, RelationshipMap,
 };
 
 /// The `ReadableHolonState` trait mirrors ReadableHolon, so that references can simply delegate without having to match Holon variant.
@@ -74,7 +72,7 @@ pub trait ReadableHolonState {
     fn related_holons(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError>;
+    ) -> Result<crate::HolonCollectionHandle, HolonError>;
 
     /// Retrieves the unique versioned key (key + versioned_sequence_count suffix)
     ///

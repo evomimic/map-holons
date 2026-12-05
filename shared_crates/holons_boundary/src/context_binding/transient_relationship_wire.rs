@@ -4,7 +4,7 @@ use holons_core::core_shared_objects::transactions::TransactionContext;
 use holons_core::core_shared_objects::TransientRelationshipMap;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 // This wire type is required because dance RequestBody and ResponseBody may be of type Holon(Holon)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -21,10 +21,10 @@ impl TransientRelationshipMapWire {
 
         for (name, collection_wire) in self.map {
             let collection = collection_wire.bind(context)?;
-            map.insert(name, Arc::new(RwLock::new(collection)));
+            map.insert(name, collection);
         }
 
-        Ok(TransientRelationshipMap::new(map))
+        TransientRelationshipMap::from_collections(map)
     }
 
     /// Rebinds all nested collection references to a different transaction
@@ -37,10 +37,10 @@ impl TransientRelationshipMapWire {
 
         for (name, collection_wire) in self.map {
             let collection = collection_wire.rebind(context)?;
-            map.insert(name, Arc::new(RwLock::new(collection)));
+            map.insert(name, collection);
         }
 
-        Ok(TransientRelationshipMap::new(map))
+        TransientRelationshipMap::from_collections(map)
     }
 }
 
@@ -48,9 +48,9 @@ impl From<&TransientRelationshipMap> for TransientRelationshipMapWire {
     fn from(map: &TransientRelationshipMap) -> Self {
         let mut wire_map = BTreeMap::new();
 
-        for (name, lock) in map.map.iter() {
+        for (name, lock) in map.iter() {
             let collection = lock.read().expect("Failed to acquire read lock on holon collection");
-            wire_map.insert(name.clone(), HolonCollectionWire::from(&*collection));
+            wire_map.insert(name.clone(), HolonCollectionWire::from(&collection));
         }
 
         Self { map: wire_map }

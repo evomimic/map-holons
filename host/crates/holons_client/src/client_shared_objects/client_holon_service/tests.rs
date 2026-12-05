@@ -86,7 +86,7 @@ impl HolonServiceApi for CountingService {
             holons_core::core_shared_objects::CollectionState::Fetched,
             vec![],
             Default::default(),
-        ))
+        )?)
     }
     fn fetch_related_holons_with_descriptor_internal(
         &self,

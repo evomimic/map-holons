@@ -2,7 +2,7 @@ use crate::HolonReferenceWire;
 use base_types::MapString;
 use core_types::HolonError;
 use holons_core::core_shared_objects::transactions::TransactionContext;
-use holons_core::{CollectionState, HolonCollection};
+use holons_core::{CollectionState, HolonCollection, HolonCollectionReadGuard, OccurrenceId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -11,6 +11,8 @@ use std::sync::Arc;
 pub struct HolonCollectionWire {
     pub state: CollectionState,
     pub members: Vec<HolonReferenceWire>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurrence_ids: Option<Vec<OccurrenceId>>,
     pub keyed_index: BTreeMap<MapString, usize>,
 }
 
@@ -44,7 +46,7 @@ impl HolonCollectionWire {
             members.push(member_wire.bind(context)?);
         }
 
-        Ok(HolonCollection::from_parts(self.state, members, self.keyed_index))
+        HolonCollection::try_from_parts(self.state, members, self.occurrence_ids, self.keyed_index)
     }
 
     /// Rebinds all collection members to a different transaction context,
@@ -71,7 +73,7 @@ impl HolonCollectionWire {
             members.push(member_wire.rebind(context)?);
         }
 
-        Ok(HolonCollection::from_parts(self.state, members, self.keyed_index))
+        HolonCollection::try_from_parts(self.state, members, self.occurrence_ids, self.keyed_index)
     }
 
     /// Summarizes this wire collection without context_binding.
@@ -89,7 +91,24 @@ impl From<&HolonCollection> for HolonCollectionWire {
     fn from(collection: &HolonCollection) -> Self {
         let members = collection.get_members().iter().map(HolonReferenceWire::from).collect();
 
-        Self { state: collection.get_state(), members, keyed_index: collection.keyed_index() }
+        Self {
+            state: collection.get_state(),
+            members,
+            occurrence_ids: collection.occurrence_ids().map(<[_]>::to_vec),
+            keyed_index: collection.keyed_index(),
+        }
+    }
+}
+
+/// Projects through the restricted surface without first cloning a runtime collection.
+impl From<&HolonCollectionReadGuard<'_>> for HolonCollectionWire {
+    fn from(collection: &HolonCollectionReadGuard<'_>) -> Self {
+        Self {
+            state: collection.get_state(),
+            members: collection.get_members().iter().map(HolonReferenceWire::from).collect(),
+            occurrence_ids: collection.occurrence_ids().map(<[_]>::to_vec),
+            keyed_index: collection.keyed_index(),
+        }
     }
 }
 

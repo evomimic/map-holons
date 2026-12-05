@@ -350,7 +350,7 @@ mod tests {
             RelationshipMap, ServiceRoutingPolicy,
         },
         reference_layer::{HolonServiceApi, ReadableHolon},
-        HolonCollection, HolonCollectionApi,
+        HolonCollection,
     };
     use base_types::{BaseValue, MapInteger, MapString};
     use core_types::{LocalId, PropertyMap, PropertyName, RelationshipName};

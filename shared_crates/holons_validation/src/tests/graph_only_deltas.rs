@@ -44,7 +44,8 @@ fn graph_fixture_with_ambiguity(
         .get_mut("R.Relationship")
         .unwrap()
         .with_property_value("IsDefinitional", false)?
-        .with_property_value("AllowsDuplicates", true)?;
+        .with_property_value("AllowsDuplicates", true)?
+        .with_property_value("IsOrdered", false)?;
     f.link("R.Relationship", CoreRelationshipTypeName::SourceType, "Contract")?;
     f.link("R.Relationship", CoreRelationshipTypeName::TargetType, "HolonType.TypeDescriptor")?;
     f.nodes

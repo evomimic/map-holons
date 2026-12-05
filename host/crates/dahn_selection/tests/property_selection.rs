@@ -6,10 +6,9 @@ use holons_core::core_shared_objects::{
     transactions::TransactionContext,
 };
 use holons_core::{
-    ComputedEffectiveSchema, Descriptor, EffectiveHolonDescriptor, HolonCollection,
-    HolonCollectionApi, HolonReference, HolonServiceApi, ReadableHolon, RelationshipCachePolicy,
-    RelationshipMap, ServiceRoutingPolicy, SmartReference, StagedReference, TransientReference,
-    WritableHolon,
+    ComputedEffectiveSchema, Descriptor, EffectiveHolonDescriptor, HolonCollection, HolonReference,
+    HolonServiceApi, ReadableHolon, RelationshipCachePolicy, RelationshipMap, ServiceRoutingPolicy,
+    SmartReference, StagedReference, TransientReference, WritableHolon,
 };
 use map_commands_contract::{VisualizerKind, VisualizerOwner, VisualizerSelectionRequest};
 use std::{any::Any, collections::HashMap, sync::Arc};
@@ -353,7 +352,7 @@ fn select_collection(
             holons_core::CollectionState::Fetched,
             (0..count).map(|_| Graph::reference(&context, 5)).collect(),
             Default::default(),
-        ),
+        )?,
         element_type: Graph::reference(&context, 4),
     };
     dahn_selection::select_collection_visualizer(
