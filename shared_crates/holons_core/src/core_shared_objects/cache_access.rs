@@ -5,7 +5,8 @@ use crate::core_shared_objects::Holon;
 use crate::{HolonCollection, RelationshipMap};
 use core_types::{HolonError, HolonId, RelationshipName};
 
-pub trait HolonCacheAccess: Debug + Send + Sync {
+/// Internal cache capability; raw locks stay behind bound reference operations.
+pub(crate) trait HolonCacheAccess: Debug + Send + Sync {
     /// Populates explicit saved IDs, returning errors only. Entries remain evictable.
     /// Cache misses run in a private restricted context owned by the cache manager.
     fn ensure_cached(&self, ids: &[HolonId]) -> Vec<super::cache_population::CachePopulationError> {

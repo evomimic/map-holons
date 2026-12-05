@@ -6,7 +6,7 @@ use crate::{HolonCacheAccess, HolonCacheManager, HolonCollection, RelationshipMa
 use core_types::{HolonError, HolonId, RelationshipName};
 
 #[derive(Debug)]
-pub struct CacheRequestRouter {
+pub(crate) struct CacheRequestRouter {
     local_cache_manager: Arc<RwLock<HolonCacheManager>>, // Thread-safe local cache manager
     cache_routing_policy: ServiceRoutingPolicy,          // Determines how requests are routed
                                                          //outbound_proxies: Option<Arc<BTreeMap<String, Box<dyn HolonCacheAccess>>>>, // Optional external proxies for remote spaces

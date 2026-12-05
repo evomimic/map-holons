@@ -14,13 +14,12 @@ pub mod reference_layer;
 pub mod dances;
 pub mod utils;
 
-// pub use core_shared_objects::*;
 pub use core_shared_objects::{
-    CollectionState, HolonCache, HolonCacheAccess, HolonCacheManager, HolonCollection,
-    HolonCollectionHandle, HolonCollectionReadGuard, HolonPool, Nursery, NurseryAccess,
-    OccurrenceId, RelationshipCache, RelationshipCachePolicy, RelationshipMap,
-    RelationshipReadHint, ServiceRoutingPolicy, StagedRelationshipMap,
+    CollectionState, HolonCache, HolonCollection, HolonCollectionHandle, HolonCollectionReadGuard,
+    HolonPool, Nursery, NurseryAccess, OccurrenceId, RelationshipCache, RelationshipCachePolicy,
+    RelationshipMap, RelationshipReadHint, ServiceRoutingPolicy, StagedRelationshipMap,
 };
+pub(crate) use core_shared_objects::{HolonCacheAccess, HolonCacheManager};
 pub use core_types::HolonError;
 pub use descriptors::{
     ancestors, applicable_descriptor_types, classify_relationship_direction, constraint_applies_to,
