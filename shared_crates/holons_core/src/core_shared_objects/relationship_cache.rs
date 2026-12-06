@@ -459,7 +459,12 @@ fn seal_saved_collection(fetched: HolonCollection) -> Result<HolonCollection, Ho
             keyed_index.insert(key, index);
         }
     }
-    Ok(HolonCollection::from_parts(CollectionState::Saved, members, keyed_index))
+    HolonCollection::try_from_parts(
+        CollectionState::Saved,
+        members,
+        fetched.occurrence_ids().map(<[_]>::to_vec),
+        keyed_index,
+    )
 }
 
 #[cfg(test)]
@@ -467,6 +472,29 @@ mod tests {
     use super::*;
 
     fn assert_thread_safe<T: Send + Sync>() {}
+
+    #[test]
+    fn sealing_saved_membership_preserves_aligned_ids() -> Result<(), HolonError> {
+        let context = crate::descriptors::test_support::build_context();
+        let reference = HolonReference::smart_with_key(
+            context.space_read_handle(),
+            HolonId::Local(core_types::LocalId(vec![42])),
+            "target".into(),
+        );
+        let mut collection = HolonCollection::new_transient();
+        collection.require_occurrence_ids();
+        collection.add_references_with_keys(vec![
+            (reference.clone(), Some("target".into())),
+            (reference.clone(), Some("target".into())),
+        ])?;
+        let ids = collection.occurrence_ids().unwrap().to_vec();
+        let sealed = seal_saved_collection(collection)?;
+        assert_eq!(sealed.occurrence_ids(), Some(ids.as_slice()));
+        assert_eq!(sealed.get_members(), &vec![reference.clone(), reference]);
+        assert_eq!(sealed.get_state(), CollectionState::Saved);
+        assert!(sealed.is_accessible(super::super::holon::state::AccessType::Write).is_err());
+        Ok(())
+    }
 
     #[test]
     fn relationship_cache_is_thread_safe() {

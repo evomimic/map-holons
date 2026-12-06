@@ -6,9 +6,8 @@ use holons_core::core_shared_objects::{
     transactions::TransactionContext,
 };
 use holons_core::{
-    HolonCollection, HolonCollectionApi, HolonReference, HolonServiceApi, ReadableHolon,
-    RelationshipCachePolicy, RelationshipMap, ServiceRoutingPolicy, SmartReference,
-    StagedReference, TransientReference,
+    HolonCollection, HolonReference, HolonServiceApi, ReadableHolon, RelationshipCachePolicy,
+    RelationshipMap, ServiceRoutingPolicy, SmartReference, StagedReference, TransientReference,
 };
 use map_commands_contract::{HolonAction, HolonCommand, MapResult, ReadableHolonAction};
 use std::{any::Any, collections::HashMap, sync::Arc};

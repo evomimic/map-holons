@@ -58,16 +58,17 @@ fn core_successors_and_rekeys_preserve_independent_findings_and_retry() -> Resul
 #[test]
 fn exact_core_predecessor_and_successor_consumers_keep_separate_contracts() -> Result<(), HolonError>
 {
-    use holons_core::{HolonCollection, HolonCollectionApi};
-    use std::sync::{Arc, RwLock};
+    use holons_core::HolonCollection;
+
     let fixture = described_core_fixture()?;
     let successor = fixture.stage_update_of_with("HolonType.TypeDescriptor", |model| {
         let mut members = HolonCollection::new_transient();
         members.add_references(vec![fixture.nodes["Title.PropertyType"].clone()])?;
-        model.relationships.as_mut().unwrap().insert(
+        super::support::replace_relationship(
+            model.relationships.as_mut().unwrap(),
             CoreRelationshipTypeName::InstanceProperties.as_relationship_name(),
-            Arc::new(RwLock::new(members)),
-        );
+            members,
+        )?;
         Ok(())
     })?;
     assert_eq!(successor.key()?, fixture.nodes["HolonType.TypeDescriptor"].key()?);

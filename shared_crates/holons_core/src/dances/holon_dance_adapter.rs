@@ -256,7 +256,7 @@ pub fn query_relationships_dance(
                     .related_holons(&expression.relationship_name)?
                     .read()
                     .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
-                    .clone();
+                    .snapshot();
                 Ok(ResponseBody::SavedRelationship(
                     crate::core_shared_objects::relationship_fetch::FetchedRelationship {
                         collection,
@@ -337,6 +337,13 @@ pub fn fetch_all_related_holons_dance(
                         ))
                     })?;
 
+                    // This legacy response is a target-only graph, not a collection
+                    // transfer. Refuse instead of silently losing membership identity.
+                    if collection.occurrence_ids().is_some() {
+                        return Err(HolonError::NotImplemented(
+                            "NodeCollection cannot transfer occurrence identity; use the collection relationship-set response".into(),
+                        ));
+                    }
                     let mut related_nodes = NodeCollection::new_empty();
                     for reference in collection.get_members() {
                         related_nodes.members.push(Node::new(reference.clone(), None));
@@ -385,4 +392,42 @@ pub fn resolve_visualizer_usage_dance(
         .resolve_visualizer_usage(visualizer, subject_type, slot)?
         .into_projection(context)
         .map(ResponseBody::HolonReference)
+}
+
+#[cfg(test)]
+mod collection_transfer_tests {
+    use super::*;
+    use crate::descriptors::test_support::build_context;
+    use crate::WritableHolon;
+    use type_names::ToRelationshipName;
+
+    #[test]
+    fn legacy_all_related_refuses_occurrence_identity() -> Result<(), HolonError> {
+        let context = build_context();
+        for populated in [false, true] {
+            let mut source = context.mutation().new_holon(None)?;
+            let members = if populated {
+                vec![context.mutation().new_holon(None)?.into()]
+            } else {
+                Vec::new()
+            };
+            source.add_related_holons("Members", members)?;
+            let request = DanceRequest::new(
+                "fetch_all_related_holons".into(),
+                DanceType::QueryMethod(NodeCollection {
+                    members: vec![Node::new(source.clone().into(), None)],
+                    query_spec: None,
+                }),
+                RequestBody::None,
+            );
+            assert!(matches!(
+                fetch_all_related_holons_dance(&context, request.clone())?,
+                ResponseBody::NodeCollection(_)
+            ));
+            source.prepare_relationship_occurrence_identity(&"Members".to_relationship_name())?;
+            assert!(matches!(fetch_all_related_holons_dance(&context, request),
+                Err(HolonError::NotImplemented(message)) if message.contains("occurrence identity")));
+        }
+        Ok(())
+    }
 }

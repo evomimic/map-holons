@@ -44,13 +44,13 @@ use holons_core::reference_layer::TransientReference;
 use holons_core::{
     core_shared_objects::{Holon, HolonCollection},
     reference_layer::{HolonServiceApi, SmartReference},
-    HolonCollectionApi, HolonReference, RelationshipMap, StagedReference,
+    HolonReference, RelationshipMap, StagedReference,
 };
 use integrity_core_types::{LocalId, RelationshipName};
 use std::any::Any;
 use std::fmt::Debug;
 use std::future::Future;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use tokio::runtime::Handle;
 use tokio::task::block_in_place;
 
@@ -150,7 +150,8 @@ impl HolonServiceApi for ClientHolonService {
 
         match response.body {
             ResponseBody::NodeCollection(node_collection) => {
-                let mut result = RelationshipMap::new_empty();
+                let mut result: std::collections::HashMap<RelationshipName, HolonCollection> =
+                    std::collections::HashMap::new();
 
                 for node in node_collection.members {
                     if let Some(relationships) = node.relationships {
@@ -161,27 +162,15 @@ impl HolonServiceApi for ClientHolonService {
                                 .map(|related| related.source_holon.clone())
                                 .collect::<Vec<_>>();
 
-                            if let Some(existing_collection_arc) =
-                                result.get_collection_for_relationship(&relationship_name)
-                            {
-                                let mut existing_collection =
-                                    existing_collection_arc.write().map_err(|e| {
-                                        HolonError::FailedToAcquireLock(format!(
-                                            "Failed to acquire write lock on relationship collection: {}",
-                                            e
-                                        ))
-                                    })?;
-                                existing_collection.add_references(references)?;
-                            } else {
-                                let mut collection = HolonCollection::new_existing();
-                                collection.add_references(references)?;
-                                result.insert(relationship_name, Arc::new(RwLock::new(collection)));
-                            }
+                            result
+                                .entry(relationship_name)
+                                .or_insert_with(HolonCollection::new_existing)
+                                .add_references(references)?;
                         }
                     }
                 }
 
-                Ok(result)
+                RelationshipMap::from_collections(result)
             }
             other => Err(HolonError::InvalidParameter(format!(
                 "FetchAllRelatedHolons: expected ResponseBody::NodeCollection, got {:?}",

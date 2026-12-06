@@ -12,11 +12,39 @@ use holons_core::core_shared_objects::{
     space_manager::HolonSpaceManager, transactions::TransactionContext, Holon, WritableRelationship,
 };
 use holons_core::{
-    HolonCollection, HolonCollectionApi, HolonReference, HolonServiceApi, ReadableHolon,
-    RelationshipMap, ServiceRoutingPolicy, StagedReference, TransientReference, WritableHolon,
+    HolonCollection, HolonReference, HolonServiceApi, ReadableHolon, RelationshipMap,
+    ServiceRoutingPolicy, StagedReference, TransientReference, WritableHolon,
 };
 use type_names::CoreRelationshipTypeName as R;
 use type_names::{CoreRelationshipTypeName, CoreValidationRuleName};
+
+/// Reconstruct a detached fixture map through the checked owned boundary.
+pub(super) fn replace_relationship(
+    relationships: &mut RelationshipMap,
+    name: RelationshipName,
+    collection: HolonCollection,
+) -> Result<(), HolonError> {
+    let mut owned = relationships
+        .iter()
+        .into_iter()
+        .map(|(name, handle)| Ok((name, handle.snapshot()?)))
+        .collect::<Result<HashMap<_, _>, HolonError>>()?;
+    owned.insert(name, collection);
+    *relationships = RelationshipMap::from_collections(owned)?;
+    Ok(())
+}
+
+pub(super) fn without_relationship(
+    relationships: &holons_core::StagedRelationshipMap,
+    omitted: &RelationshipName,
+) -> Result<holons_core::StagedRelationshipMap, HolonError> {
+    let owned = relationships
+        .iter()
+        .filter(|(name, _)| name != omitted)
+        .map(|(name, handle)| Ok((name, handle.snapshot()?)))
+        .collect::<Result<BTreeMap<_, _>, HolonError>>()?;
+    holons_core::StagedRelationshipMap::from_collections(owned)
+}
 
 /// Explicit saved snapshots only; unexpected writes and unbounded reads fail tests.
 #[derive(Debug, Default)]
@@ -156,14 +184,14 @@ impl HolonServiceApi for FixtureStorage {
         context: &Arc<TransactionContext>,
         source: &HolonId,
     ) -> Result<RelationshipMap, HolonError> {
-        let mut result = RelationshipMap::new_empty();
+        let mut result = HashMap::new();
         for (id, name) in self.relationships.keys() {
             if id == source {
                 let collection = self.fetch_related_holons_internal(context, source, name)?;
-                result.insert(name.clone(), Arc::new(std::sync::RwLock::new(collection)));
+                result.insert(name.clone(), collection);
             }
         }
-        Ok(result)
+        RelationshipMap::from_collections(result)
     }
     fn fetch_holon_internal(
         &self,
@@ -701,7 +729,10 @@ impl Fixture {
         };
         // Match staging's constructor-owned ancestry without marking it as an authored edit.
         let mut relationships = model.relationships.as_ref().unwrap().clone_for_staged()?;
-        relationships.map.remove(&CoreRelationshipTypeName::Predecessor.as_relationship_name());
+        relationships = without_relationship(
+            &relationships,
+            &CoreRelationshipTypeName::Predecessor.as_relationship_name(),
+        )?;
         relationships.add_related_holons_with_keys(
             CoreRelationshipTypeName::Predecessor.as_relationship_name(),
             vec![(saved.clone(), None)],

@@ -14,7 +14,7 @@ use crate::{
         },
         holon_pool::{HolonPool, TransientHolonPool},
         transient_manager_access_internal::TransientManagerAccessInternal,
-        ReadableRelationship, TransientManagerAccess, TransientRelationshipMap,
+        TransientManagerAccess, TransientRelationshipMap,
     },
     reference_layer::{TransientHolonBehavior, TransientReference, WritableHolon},
 };
@@ -171,7 +171,7 @@ impl TransientHolonBehavior for TransientHolonManager {
     ) -> Result<TransientReference, HolonError> {
         let transient_relationships = {
             if let Some(relationship_map) = holon_clone_model.relationships {
-                relationship_map.clone_for_new_source()?
+                relationship_map.clone_for_transient()?
             } else {
                 TransientRelationshipMap::new_empty()
             }

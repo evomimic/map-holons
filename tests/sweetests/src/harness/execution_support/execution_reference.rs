@@ -19,7 +19,6 @@ use crate::{
 };
 use holons_prelude::prelude::*;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, RwLock};
 
 #[derive(Clone, Debug)]
 struct DefinitionalRelationshipPolicy {
@@ -664,7 +663,7 @@ impl ExecutionReference {
     /// with current persistence behavior.
     fn relationship_entries_with_members(
         relationship_map: &RelationshipMap,
-    ) -> Result<Vec<(RelationshipName, Arc<RwLock<HolonCollection>>)>, String> {
+    ) -> Result<Vec<(RelationshipName, holons_core::HolonCollectionHandle)>, String> {
         let mut entries = Vec::new();
 
         for (relationship_name, collection_arc) in relationship_map.iter() {

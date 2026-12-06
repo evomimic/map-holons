@@ -286,6 +286,7 @@ fn generate_fixtures() {
     );
     let described = map_commands_wire::DescribedHolonCollectionWire {
         members: HolonCollectionWire {
+            occurrence_ids: None,
             state: CollectionState::Fetched,
             members: vec![],
             keyed_index: BTreeMap::new(),
@@ -908,6 +909,7 @@ fn sample_property_map() -> PropertyMap {
 
 fn sample_collection() -> HolonCollectionWire {
     HolonCollectionWire {
+        occurrence_ids: None,
         state: CollectionState::Staged,
         members: vec![
             staged_reference(41, uuid_b()),

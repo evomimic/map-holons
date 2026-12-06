@@ -1,11 +1,9 @@
-use std::sync::{Arc, RwLock};
-
 use base_types::MapString;
 use core_types::{CommitValidationViolationKind, HolonError};
 use holons_core::{
     core_shared_objects::holon::ValidationState, DefinitionIdentity, HolonCollection,
-    HolonCollectionApi, HolonReference, ReadableHolon, SchemaOwnershipKind, StagedReference,
-    ValueDescriptor, WritableHolon,
+    HolonReference, ReadableHolon, SchemaOwnershipKind, StagedReference, ValueDescriptor,
+    WritableHolon,
 };
 use type_names::{CoreRelationshipTypeName, CoreValidationRuleName, ToRelationshipName};
 
@@ -61,11 +59,11 @@ fn replace_edge(
     fixture.stage_update_of_with(key, |model| {
         let mut members = HolonCollection::new_transient();
         members.add_references(vec![fixture.nodes[target].clone()])?;
-        model
-            .relationships
-            .as_mut()
-            .unwrap()
-            .insert(edge.to_relationship_name(), Arc::new(RwLock::new(members)));
+        super::support::replace_relationship(
+            model.relationships.as_mut().unwrap(),
+            edge.to_relationship_name(),
+            members,
+        )?;
         Ok(())
     })
 }

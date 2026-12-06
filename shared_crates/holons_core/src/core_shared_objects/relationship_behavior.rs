@@ -1,8 +1,7 @@
-use super::{HolonCollection, TransientRelationshipMap};
+use super::TransientRelationshipMap;
 use crate::HolonReference;
 use base_types::MapString;
 use core_types::{HolonError, RelationshipName};
-use std::sync::{Arc, RwLock};
 
 pub trait ReadableRelationship {
     // =====================
@@ -23,21 +22,12 @@ pub trait ReadableRelationship {
 
     /// Retrieves the `HolonCollection` for the given relationship name.
     ///
-    /// If the relationship exists, returns its collection wrapped in
-    /// `Arc<RwLock<HolonCollection>>`. If it does not exist, returns an
-    /// empty staged `HolonCollection`.
-    ///
-    /// This method never returns `None`; absence is represented as an
-    /// empty collection.
-    // TODO(PERF): This clones the inner HolonCollection, which may be costly in time/space.
-    // Ideally, the trait method would return an associated type (e.g., `type Output: Clone`) to allow
-    // different implementations to return shared ownership types like `Rc<RefCell<_>>`.
-    // For now, we’re preserving this behavior to avoid destabilizing the long-lived feature branch;
-    // revisit after merge for a more efficient and idiomatic design.
+    /// Existing membership is exposed through a restricted read handle. Absence
+    /// retains the existing empty staged-collection behavior.
     fn get_related_holons(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Arc<RwLock<HolonCollection>>;
+    ) -> crate::HolonCollectionHandle;
 }
 
 pub trait WritableRelationship {

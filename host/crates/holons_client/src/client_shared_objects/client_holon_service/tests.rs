@@ -1,10 +1,21 @@
 use super::*;
 use holons_core::core_shared_objects::space_manager::HolonSpaceManager;
-use holons_core::{HolonCacheAccess, HolonCacheManager, ServiceRoutingPolicy};
+use holons_core::core_shared_objects::SpaceReadHandle;
+use holons_core::{HolonCollectionHandle, ServiceRoutingPolicy, SmartReference};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::RwLock;
 use type_names::ToRelationshipName;
+
+fn saved(reads: &SpaceReadHandle, id: HolonId) -> SmartReference {
+    SmartReference::new_from_id(reads.clone(), id)
+}
+
+fn same_collection(left: &HolonCollectionHandle, right: &HolonCollectionHandle) -> bool {
+    let left = left.read().unwrap();
+    let right = right.read().unwrap();
+    std::ptr::eq(left.get_members(), right.get_members())
+}
 
 #[derive(Debug)]
 struct CountingService {
@@ -86,7 +97,7 @@ impl HolonServiceApi for CountingService {
             holons_core::core_shared_objects::CollectionState::Fetched,
             vec![],
             Default::default(),
-        ))
+        )?)
     }
     fn fetch_related_holons_with_descriptor_internal(
         &self,
@@ -152,7 +163,7 @@ impl HolonServiceApi for CountingService {
 }
 fn fixture(
     service: &Arc<CountingService>,
-) -> Result<(Arc<TransactionContext>, HolonCacheManager), HolonError> {
+) -> Result<(Arc<TransactionContext>, SpaceReadHandle), HolonError> {
     let space = HolonSpaceManager::new_with_managers(
         None,
         service.clone(),
@@ -160,8 +171,8 @@ fn fixture(
         ServiceRoutingPolicy::BlockExternal,
     );
     let context = space.get_transaction_manager().open_public_transaction(space.clone())?;
-    let cache = HolonCacheManager::new(service.clone(), Arc::downgrade(&space));
-    Ok((context, cache))
+    let reads = context.space_read_handle();
+    Ok((context, reads))
 }
 
 #[test]
@@ -256,17 +267,14 @@ fn client_cache_binds_policy_in_one_membership_request_and_reuses_it_for_fresh_r
         ServiceRoutingPolicy::BlockExternal,
     );
     let _context = space.get_transaction_manager().open_public_transaction(space.clone())?;
-    let cache = HolonCacheManager::new(service, Arc::downgrade(&space));
+    let reads = _context.space_read_handle();
     let name = "ValueType".to_relationship_name();
-    let first = cache.get_related_holons(&id(1), &name)?;
-    assert!(Arc::ptr_eq(&first, &cache.get_related_holons(&id(1), &name)?));
-    let fresh = cache.get_related_holons_with_hint(
-        &id(1),
-        &name,
-        holons_core::RelationshipReadHint::RequireFresh,
-    )?;
-    assert!(!Arc::ptr_eq(&first, &fresh));
-    assert!(Arc::ptr_eq(&fresh, &cache.get_related_holons(&id(1), &name)?));
+    let first = saved(&reads, id(1)).related_holons(name.clone())?;
+    assert!(same_collection(&first, &saved(&reads, id(1)).related_holons(name.clone())?));
+    let fresh = saved(&reads, id(1))
+        .related_holons_with_hint(name.clone(), holons_core::RelationshipReadHint::RequireFresh)?;
+    assert!(!same_collection(&first, &fresh));
+    assert!(same_collection(&fresh, &saved(&reads, id(1)).related_holons(name.clone())?));
     assert_eq!(*transport.descriptor_requests.lock().unwrap(), vec![true, false]);
     Ok(())
 }
@@ -283,11 +291,11 @@ fn bulk_preparation_keeps_descriptor_binding_for_fresh_membership() -> Result<()
         ServiceRoutingPolicy::BlockExternal,
     );
     let _context = space.get_transaction_manager().open_public_transaction(space.clone())?;
-    let cache = HolonCacheManager::new(service, Arc::downgrade(&space));
+    let reads = _context.space_read_handle();
     let name = "ValueType".to_relationship_name();
-    cache.prepare_relationships(&id(1), &[name.clone()])?;
-    cache.prepare_relationships(&id(1), &[name.clone()])?;
-    cache.get_related_holons(&id(1), &name)?;
+    saved(&reads, id(1)).prepare_relationships(&[name.clone()])?;
+    saved(&reads, id(1)).prepare_relationships(&[name.clone()])?;
+    saved(&reads, id(1)).related_holons(name.clone())?;
     assert_eq!(*transport.descriptor_requests.lock().unwrap(), vec![true, false, false]);
     Ok(())
 }
@@ -303,12 +311,12 @@ fn fetched_descriptor_policy_needs_no_local_schema_discovery_and_survives_expiry
         let service = Arc::new(CountingService::new());
         service.bind_on_fetch.store(true, Ordering::Relaxed);
         service.prepare(1, "ValueType", policy);
-        let (_context, cache) = fixture(&service)?;
+        let (_context, reads) = fixture(&service)?;
         let name = "ValueType".to_relationship_name();
-        cache.get_related_holons(&id(1), &name)?;
-        cache.get_related_holons(&id(1), &name)?;
+        saved(&reads, id(1)).related_holons(name.clone())?;
+        saved(&reads, id(1)).related_holons(name.clone())?;
         service.now.store(200, Ordering::Relaxed);
-        cache.get_related_holons(&id(1), &name)?;
+        saved(&reads, id(1)).related_holons(name.clone())?;
         assert_eq!(service.binding_calls.load(Ordering::Relaxed), 1);
         assert_eq!(service.policy_calls.load(Ordering::Relaxed), 0);
         assert_eq!(service.metadata_reads.load(Ordering::Relaxed), 0);
@@ -332,14 +340,14 @@ fn first_and_expired_reads_resolve_policy_locally_and_retain_empty_membership(
     ] {
         let service = Arc::new(CountingService::new());
         service.prepare(1, "Incoming", policy);
-        let (context, cache) = fixture(&service)?;
+        let (context, reads) = fixture(&service)?;
         let name = "Incoming".to_relationship_name();
-        let first = cache.get_related_holons(&id(1), &name)?;
-        let again = cache.get_related_holons(&id(1), &name)?;
-        assert_eq!(Arc::ptr_eq(&first, &again), policy != RelationshipCachePolicy::Fresh);
+        let first = saved(&reads, id(1)).related_holons(name.clone())?;
+        let again = saved(&reads, id(1)).related_holons(name.clone())?;
+        assert_eq!(same_collection(&first, &again), policy != RelationshipCachePolicy::Fresh);
         service.now.store(200, Ordering::Relaxed);
-        let expired = cache.get_related_holons(&id(1), &name)?;
-        assert_eq!(Arc::ptr_eq(&first, &expired), policy == RelationshipCachePolicy::Reuse);
+        let expired = saved(&reads, id(1)).related_holons(name.clone())?;
+        assert_eq!(same_collection(&first, &expired), policy == RelationshipCachePolicy::Reuse);
         assert_eq!(service.policy_calls.load(Ordering::Relaxed), 1);
         assert_eq!(service.metadata_reads.load(Ordering::Relaxed), 0);
     }
@@ -350,16 +358,13 @@ fn first_and_expired_reads_resolve_policy_locally_and_retain_empty_membership(
 fn fresh_hint_bypasses_membership_without_recomputing_policy() -> Result<(), HolonError> {
     let service = Arc::new(CountingService::new());
     service.prepare(1, "Incoming", RelationshipCachePolicy::MaxAgeMillis(100));
-    let (context, cache) = fixture(&service)?;
+    let (context, reads) = fixture(&service)?;
     let name = "Incoming".to_relationship_name();
-    let first = cache.get_related_holons(&id(1), &name)?;
-    let fresh = cache.get_related_holons_with_hint(
-        &id(1),
-        &name,
-        holons_core::RelationshipReadHint::RequireFresh,
-    )?;
-    assert!(!Arc::ptr_eq(&first, &fresh));
-    assert!(Arc::ptr_eq(&fresh, &cache.get_related_holons(&id(1), &name)?));
+    let first = saved(&reads, id(1)).related_holons(name.clone())?;
+    let fresh = saved(&reads, id(1))
+        .related_holons_with_hint(name.clone(), holons_core::RelationshipReadHint::RequireFresh)?;
+    assert!(!same_collection(&first, &fresh));
+    assert!(same_collection(&fresh, &saved(&reads, id(1)).related_holons(name.clone())?));
     assert_eq!(service.policy_calls.load(Ordering::Relaxed), 1);
     assert_eq!(service.metadata_reads.load(Ordering::Relaxed), 0);
     Ok(())
@@ -369,13 +374,13 @@ fn fresh_hint_bypasses_membership_without_recomputing_policy() -> Result<(), Hol
 fn missing_preparation_is_retryable_and_never_retained_as_authoritative_fresh(
 ) -> Result<(), HolonError> {
     let service = Arc::new(CountingService::new());
-    let (context, cache) = fixture(&service)?;
+    let (context, reads) = fixture(&service)?;
     let name = "Incoming".to_relationship_name();
-    let unresolved = cache.get_related_holons(&id(1), &name)?;
+    let unresolved = saved(&reads, id(1)).related_holons(name.clone())?;
     service.prepare(1, "Incoming", RelationshipCachePolicy::Reuse);
-    let prepared = cache.get_related_holons(&id(1), &name)?;
-    assert!(!Arc::ptr_eq(&unresolved, &prepared));
-    assert!(Arc::ptr_eq(&prepared, &cache.get_related_holons(&id(1), &name)?));
+    let prepared = saved(&reads, id(1)).related_holons(name.clone())?;
+    assert!(!same_collection(&unresolved, &prepared));
+    assert!(same_collection(&prepared, &saved(&reads, id(1)).related_holons(name.clone())?));
     assert_eq!(service.policy_calls.load(Ordering::Relaxed), 2);
     assert_eq!(service.metadata_reads.load(Ordering::Relaxed), 0);
     Ok(())
@@ -387,12 +392,12 @@ fn cache_entries_preserve_source_specific_retention() -> Result<(), HolonError> 
     service.prepare(1, "Incoming", RelationshipCachePolicy::Reuse);
     service.prepare(3, "Incoming", RelationshipCachePolicy::Reuse);
     service.prepare(4, "Incoming", RelationshipCachePolicy::Fresh);
-    let (context, cache) = fixture(&service)?;
+    let (context, reads) = fixture(&service)?;
     let name = "Incoming".to_relationship_name();
     for source in [1, 3, 4] {
-        let first = cache.get_related_holons(&id(source), &name)?;
-        let again = cache.get_related_holons(&id(source), &name)?;
-        assert_eq!(Arc::ptr_eq(&first, &again), source != 4);
+        let first = saved(&reads, id(source)).related_holons(name.clone())?;
+        let again = saved(&reads, id(source)).related_holons(name.clone())?;
+        assert_eq!(same_collection(&first, &again), source != 4);
     }
     assert_eq!(service.metadata_reads.load(Ordering::Relaxed), 0);
     Ok(())
@@ -402,14 +407,14 @@ fn cache_entries_preserve_source_specific_retention() -> Result<(), HolonError> 
 fn explicit_policy_adoption_invalidates_membership_and_policy_together() -> Result<(), HolonError> {
     let service = Arc::new(CountingService::new());
     service.prepare(1, "Incoming", RelationshipCachePolicy::Reuse);
-    let (context, cache) = fixture(&service)?;
+    let (context, reads) = fixture(&service)?;
     let name = "Incoming".to_relationship_name();
-    let first = cache.get_related_holons(&id(1), &name)?;
+    let first = saved(&reads, id(1)).related_holons(name.clone())?;
     service.prepare(1, "Incoming", RelationshipCachePolicy::Fresh);
     service.client.prepared_generation.fetch_add(1, Ordering::AcqRel);
-    let changed = cache.get_related_holons(&id(1), &name)?;
-    assert!(!Arc::ptr_eq(&first, &changed));
-    assert!(!Arc::ptr_eq(&changed, &cache.get_related_holons(&id(1), &name)?));
+    let changed = saved(&reads, id(1)).related_holons(name.clone())?;
+    assert!(!same_collection(&first, &changed));
+    assert!(!same_collection(&changed, &saved(&reads, id(1)).related_holons(name.clone())?));
     assert_eq!(service.policy_calls.load(Ordering::Relaxed), 2);
     assert_eq!(service.metadata_reads.load(Ordering::Relaxed), 0);
     Ok(())
@@ -690,13 +695,13 @@ fn local_commit_resets_current_session_only_when_persistence_may_have_changed() 
 fn derived_reset_preserves_membership_and_its_retained_scalar_policy() -> Result<(), HolonError> {
     let service = Arc::new(CountingService::new());
     service.prepare(1, "Frozen", RelationshipCachePolicy::Reuse);
-    let (context, cache) = fixture(&service)?;
+    let (context, reads) = fixture(&service)?;
     let name = "Frozen".to_relationship_name();
-    let before = cache.get_related_holons(&id(1), &name)?;
+    let before = saved(&reads, id(1)).related_holons(name.clone())?;
     let old = context.space_read_handle().session()?;
     context.space_read_handle().reset_session()?;
     assert_eq!(old.check_active(), Err(HolonError::ObsoleteSession));
-    assert!(Arc::ptr_eq(&before, &cache.get_related_holons(&id(1), &name)?));
+    assert!(same_collection(&before, &saved(&reads, id(1)).related_holons(name.clone())?));
     assert_eq!(service.policy_calls.load(Ordering::Relaxed), 1);
     Ok(())
 }

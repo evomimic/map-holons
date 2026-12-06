@@ -433,8 +433,9 @@ impl TransactionContext {
 
     /// Materialize a retained runtime clone model in this transaction.
     ///
-    /// This performs ordinary default completion. Callers that capture a live
-    /// snapshot may defer this work until the destination transaction needs it.
+    /// Preserves membership IDs and performs ordinary default completion. Callers
+    /// capturing a live snapshot may defer this work until the destination needs it.
+    /// Independent source clones use `clone_holon`, which allocates fresh IDs.
     pub fn new_transient_from_clone_model(
         &self,
         holon_clone_model: HolonCloneModel,
@@ -461,7 +462,12 @@ impl TransactionContext {
         source: &HolonReference,
     ) -> Result<TransientReference, HolonError> {
         self.assert_allowed(TransactionOperation::CreateTransient)?;
-        self.new_transient_from_clone_model(source.holon_clone_model()?)
+        let mut model = source.holon_clone_model()?;
+        if let Some(relationships) = model.relationships.take() {
+            use crate::core_shared_objects::ReadableRelationship;
+            model.relationships = Some(relationships.clone_for_new_source()?.into());
+        }
+        self.new_transient_from_clone_model(model)
     }
 
     /// Reads the persisted local-space designation without creating state or adopting authority.

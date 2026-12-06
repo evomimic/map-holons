@@ -17,7 +17,7 @@ use crate::{
         transient_holon_manager::ToHolonCloneModel,
         Holon, HolonCollection, ReadableHolonState,
     },
-    reference_layer::{HolonCollectionApi, HolonReference, ReadableHolon},
+    reference_layer::{HolonReference, ReadableHolon},
     RelationshipMap,
 };
 use base_types::{BaseValue, MapString};
@@ -314,17 +314,21 @@ impl ReadableHolonImpl for SmartReference {
         &self,
         name: &RelationshipName,
         hint: crate::RelationshipReadHint,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         self.is_accessible(AccessType::Read)?;
-        self.space_read_handle.get_related_holons_with_hint(&self.holon_id, name, hint)
+        self.space_read_handle
+            .get_related_holons_with_hint(&self.holon_id, name, hint)
+            .map(crate::HolonCollectionHandle::from_shared)
     }
 
     fn related_holons_impl(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         self.is_accessible(AccessType::Read)?;
-        self.space_read_handle.get_related_holons(&self.holon_id, relationship_name)
+        self.space_read_handle
+            .get_related_holons(&self.holon_id, relationship_name)
+            .map(crate::HolonCollectionHandle::from_shared)
     }
 
     fn summarize_impl(&self) -> Result<String, HolonError> {

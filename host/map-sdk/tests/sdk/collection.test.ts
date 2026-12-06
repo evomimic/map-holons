@@ -82,3 +82,42 @@ describe('HolonCollection', () => {
     });
   });
 });
+
+
+describe('occurrence-aware collection reads', () => {
+  it('preserves aligned discriminators without treating them as standalone identities', () => {
+    const collection = new HolonCollection(txId, { ...collectionWire, occurrence_ids: ['same', 'same'] });
+    expect(collection.occurrenceIds).toEqual(['same', 'same']);
+    expect(Object.isFrozen(collection.occurrenceIds)).toBe(true);
+    expect(collection.length).toBe(2);
+  });
+
+  it('compares saved occurrence scope independently of cached properties', () => {
+    const first: HolonReferenceWire = {
+      Smart: { holon_id: { Local: [1] }, smart_property_values: null },
+    };
+    const cached: HolonReferenceWire = {
+      Smart: {
+        holon_id: { Local: [1] },
+        smart_property_values: { Key: { StringValue: 'cached hint' } },
+      },
+    };
+    const wire = {
+      ...collectionWire,
+      members: [first, cached],
+      occurrence_ids: ['same', 'same'],
+    };
+    expect(() => new HolonCollection(txId, wire)).toThrow(TypeError);
+    const different: HolonReferenceWire = {
+      Smart: { holon_id: { Local: [2] }, smart_property_values: null },
+    };
+    expect(new HolonCollection(txId, { ...wire, members: [first, different] }).length).toBe(2);
+  });
+
+  it('rejects misaligned identity and invalid key positions', () => {
+    expect(() => new HolonCollection(txId, { ...collectionWire, occurrence_ids: ['one'] })).toThrow(TypeError);
+    expect(() => new HolonCollection(txId, { ...collectionWire, members: [transientReference, transientReference], occurrence_ids: ['same', 'same'] })).toThrow(TypeError);
+    expect(() => new HolonCollection(txId, { ...collectionWire, keyed_index: { invalid: 2 } })).toThrow(TypeError);
+    expect(() => new HolonCollection(txId, { ...collectionWire, keyed_index: { invalid: 0.5 } })).toThrow(TypeError);
+  });
+});

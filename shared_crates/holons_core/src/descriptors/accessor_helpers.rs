@@ -1,6 +1,3 @@
-use std::sync::RwLockReadGuard;
-
-use crate::core_shared_objects::HolonCollection;
 use crate::descriptors::{walk_extends_chain, HolonDescriptor, TypeHeader};
 use crate::reference_layer::{HolonReference, ReadableHolon};
 use base_types::{BaseValue, MapString};
@@ -296,13 +293,7 @@ pub(crate) fn descriptor_label(holon: &HolonReference) -> String {
     }
 }
 
-/// Normalizes poisoned collection-lock errors into the crate's standard
-/// `FailedToAcquireLock` surface.
-pub(crate) fn lock_error(
-    error: std::sync::PoisonError<RwLockReadGuard<'_, HolonCollection>>,
-) -> HolonError {
-    HolonError::FailedToAcquireLock(format!(
-        "Failed to acquire read lock on holon collection: {}",
-        error
-    ))
+/// Descriptor readers propagate errors already normalized by collection handles.
+pub(crate) fn lock_error(error: HolonError) -> HolonError {
+    error
 }

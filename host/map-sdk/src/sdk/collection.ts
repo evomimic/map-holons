@@ -1,3 +1,4 @@
+import { isHolonCollectionWire } from '../internal/wire-types/references';
 import { readCollectionElementProperties } from '../internal/commands/holon';
 import { createHolonDescriptorHandle, createPropertyDescriptorHandle, type PropertyDescriptorHandle, type HolonDescriptorHandle } from './descriptors';
 import type { DescribedHolonCollectionWire } from '../internal/wire-types/results';
@@ -20,6 +21,8 @@ import {
  */
 export class HolonCollection implements Iterable<HolonReference> {
   readonly members: ReadonlyArray<HolonReference>;
+  /** Aligned membership discriminators, meaningful only with this collection and target. */
+  readonly occurrenceIds: ReadonlyArray<string> | undefined;
   readonly #keyedIndex: ReadonlyMap<string, number>;
 
   constructor(
@@ -27,6 +30,12 @@ export class HolonCollection implements Iterable<HolonReference> {
     collection: HolonCollectionWire,
     wrapReference: HolonReferenceFactory = wrapHolonReference,
   ) {
+    if (!isHolonCollectionWire(collection)) {
+      throw new TypeError('Invalid collection membership or identity');
+    }
+    this.occurrenceIds = collection.occurrence_ids == null
+      ? undefined
+      : Object.freeze([...collection.occurrence_ids]);
     this.members = Object.freeze(
       collection.members.map((member) => wrapReference(txId, member)),
     );

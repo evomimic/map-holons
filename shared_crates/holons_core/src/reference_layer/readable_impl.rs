@@ -1,10 +1,9 @@
 use crate::core_shared_objects::holon::state::AccessType;
-use crate::{HolonCollection, HolonReference, RelationshipMap};
+use crate::{HolonReference, RelationshipMap};
 use base_types::MapString;
 use core_types::{
     HolonError, HolonId, HolonNodeModel, PropertyMap, PropertyName, PropertyValue, RelationshipName,
 };
-use std::sync::{Arc, RwLock};
 
 pub trait ReadableHolonImpl {
     fn all_related_holons_impl(&self) -> Result<RelationshipMap, HolonError>;
@@ -23,13 +22,13 @@ pub trait ReadableHolonImpl {
     fn related_holons_impl(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError>;
+    ) -> Result<crate::HolonCollectionHandle, HolonError>;
 
     fn related_holons_with_hint_impl(
         &self,
         name: &RelationshipName,
         _hint: crate::RelationshipReadHint,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         // Transaction-local variants always expose their current local state.
         self.related_holons_impl(name)
     }

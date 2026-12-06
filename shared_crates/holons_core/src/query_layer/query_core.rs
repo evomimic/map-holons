@@ -689,6 +689,9 @@ fn new_collection_holon(
         CoreRelationshipTypeName::ElementType,
         vec![element_type.holon().clone()],
     )?;
+    collection.prepare_relationship_occurrence_identity(
+        &CoreRelationshipTypeName::CollectionMembers.to_relationship_name(),
+    )?;
     if !members.is_empty() {
         collection.add_related_holons(CoreRelationshipTypeName::CollectionMembers, members)?;
     }
@@ -813,6 +816,34 @@ mod tests {
                 if expected == "HolonCollection" && found == "NotACollection"),
             "unexpected error: {error:?}"
         );
+    }
+
+    #[test]
+    fn new_query_memberships_have_fresh_ids_including_empty_results() -> Result<(), HolonError> {
+        let context = build_context();
+        stage_canonical(&context, "HolonCollection", None);
+        let element_type = HolonDescriptor::from_holon(stage_canonical(&context, "Element", None));
+        let target: HolonReference = context.mutation().new_holon(None)?.into();
+        let members = vec![target.clone(), target];
+        let first = new_collection_holon(&context, "first", members.clone(), &element_type)?;
+        let second = new_collection_holon(&context, "second", members.clone(), &element_type)?;
+        let first =
+            first.related_holons(CoreRelationshipTypeName::CollectionMembers)?.snapshot()?;
+        let second =
+            second.related_holons(CoreRelationshipTypeName::CollectionMembers)?.snapshot()?;
+        assert_eq!(first.get_members(), &members);
+        assert_eq!(second.get_members(), &members);
+        assert_ne!(first.occurrence_ids(), second.occurrence_ids());
+        assert_ne!(first.occurrence_ids().unwrap()[0], first.occurrence_ids().unwrap()[1]);
+        let empty = new_collection_holon(&context, "empty", Vec::new(), &element_type)?;
+        assert_eq!(
+            empty
+                .related_holons(CoreRelationshipTypeName::CollectionMembers)?
+                .read()?
+                .occurrence_ids(),
+            Some([].as_slice())
+        );
+        Ok(())
     }
 
     #[test]

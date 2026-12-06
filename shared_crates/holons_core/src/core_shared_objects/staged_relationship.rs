@@ -49,7 +49,6 @@
 //! Together, they represent a consistent, phase-aware pattern for modeling holon relationships
 //! across different lifecycle states within the MAP.
 
-use derive_new::new;
 use std::{
     collections::BTreeMap,
     sync::{Arc, RwLock},
@@ -57,14 +56,31 @@ use std::{
 
 use super::{ReadableRelationship, TransientRelationshipMap, WritableRelationship};
 use crate::core_shared_objects::HolonCollection;
-use crate::{HolonCollectionApi, HolonReference};
+use crate::HolonReference;
 use base_types::MapString;
 use core_types::{HolonError, RelationshipName};
 
 /// Map of relationship names to `HolonCollection`s that are under construction.
-#[derive(new, Clone, Debug)]
+#[derive(Debug)]
 pub struct StagedRelationshipMap {
-    pub map: BTreeMap<RelationshipName, Arc<RwLock<HolonCollection>>>,
+    pub(crate) map: BTreeMap<RelationshipName, Arc<RwLock<HolonCollection>>>,
+}
+
+// Cloning a public map produces detached values, not another mutation path to its source.
+impl Clone for StagedRelationshipMap {
+    fn clone(&self) -> Self {
+        Self {
+            map: self
+                .map
+                .iter()
+                .map(|(name, collection)| {
+                    let collection =
+                        collection.read().expect("relationship collection lock poisoned").clone();
+                    (name.clone(), Arc::new(RwLock::new(collection)))
+                })
+                .collect(),
+        }
+    }
 }
 
 // Manual PartialEq implementation to compare underlying HolonCollection values in RwLocks
@@ -92,14 +108,54 @@ impl PartialEq for StagedRelationshipMap {
 impl Eq for StagedRelationshipMap {}
 
 impl StagedRelationshipMap {
+    pub(crate) fn new(map: BTreeMap<RelationshipName, Arc<RwLock<HolonCollection>>>) -> Self {
+        Self { map }
+    }
+
+    /// Checked detached construction; no caller-owned mutable lock is retained.
+    pub fn from_collections(
+        collections: BTreeMap<RelationshipName, HolonCollection>,
+    ) -> Result<Self, HolonError> {
+        let mut map = BTreeMap::new();
+        for (name, collection) in collections {
+            let collection = HolonCollection::try_from_parts(
+                collection.get_state(),
+                collection.get_members().clone(),
+                collection.occurrence_ids().map(<[_]>::to_vec),
+                collection.keyed_index(),
+            )?;
+            if collection.get_members().iter().any(|member| member.is_transient()) {
+                return Err(HolonError::InvalidParameter(
+                    "staged relationship contains transient target".into(),
+                ));
+            }
+            map.insert(name, Arc::new(RwLock::new(collection)));
+        }
+        Ok(Self { map })
+    }
+
+    pub(crate) fn get_related_holons_internal(
+        &self,
+        name: &RelationshipName,
+    ) -> Arc<RwLock<HolonCollection>> {
+        self.map
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| Arc::new(RwLock::new(HolonCollection::new_staged())))
+    }
+
     /// Creates a new, empty `StagedRelationshipMap`.
     pub fn new_empty() -> Self {
         Self { map: BTreeMap::new() }
     }
 
     /// Returns an iterator over all staged relationships.
-    pub fn iter(&self) -> impl Iterator<Item = (&RelationshipName, &Arc<RwLock<HolonCollection>>)> {
-        self.map.iter()
+    pub fn iter(
+        &self,
+    ) -> impl Iterator<Item = (RelationshipName, crate::HolonCollectionHandle)> + '_ {
+        self.map.iter().map(|(name, lock)| {
+            (name.clone(), crate::HolonCollectionHandle::from_shared(lock.clone()))
+        })
     }
 
     /// Checks if there are no staged relationships.
@@ -131,11 +187,13 @@ impl ReadableRelationship for StagedRelationshipMap {
     fn get_related_holons(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Arc<RwLock<HolonCollection>> {
-        self.map
-            .get(relationship_name)
-            .cloned()
-            .unwrap_or_else(|| Arc::new(RwLock::new(HolonCollection::new_staged())))
+    ) -> crate::HolonCollectionHandle {
+        crate::HolonCollectionHandle::from_shared(
+            self.map
+                .get(relationship_name)
+                .cloned()
+                .unwrap_or_else(|| Arc::new(RwLock::new(HolonCollection::new_staged()))),
+        )
     }
 }
 

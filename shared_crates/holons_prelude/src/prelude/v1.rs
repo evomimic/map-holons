@@ -51,19 +51,20 @@ pub use holons_core::dances::{
 };
 pub use holons_core::query_layer::{Node, NodeCollection, QueryExpression, QueryPathMap};
 pub use holons_core::reference_layer::{
-    Divergence, EquivalenceOutcome, EquivalenceResolver, HolonCollectionApi, HolonReference,
-    HolonSpaceBehavior, HolonStagingBehavior, NoOpResolver, NodeResolution, ReadableHolon,
-    SmartReference, StagedReference, TransientHolonBehavior, TransientReference, WritableHolon,
+    Divergence, EquivalenceOutcome, EquivalenceResolver, HolonReference, HolonSpaceBehavior,
+    HolonStagingBehavior, NoOpResolver, NodeResolution, ReadableHolon, SmartReference,
+    StagedReference, TransientHolonBehavior, TransientReference, WritableHolon,
 };
 pub use holons_core::{
     ComputedEffectiveSchema, ContractContributions, DefinitionIdentity, DescribingCompatibility,
     DescribingTypeResolution, Descriptor, DescriptorKindSemantics, EffectiveHolonDescriptor,
     EffectiveRelationshipMember, ExtendsIter, ExtendsLineageDefect, ExtendsLineageDiagnosis,
-    HolonDescriptor, HolonSpaceDescriptor, LineageIdentity, PropertyDescriptor,
-    RelationshipDescriptor, RelationshipDirection, RequiredCategory, SchemaOwnershipKind,
-    SchemaOwnershipResolution, StructuralPrerequisites, TransactionDescriptor, TypeHeader,
-    UniversalDescriptorContract, ValidExtendsLineage, ValueDescriptor, ValueDescriptorKind,
-    ancestors, applicable_descriptor_types, assert_reference_transaction_compatible,
+    HolonCollectionHandle, HolonCollectionReadGuard, HolonDescriptor, HolonSpaceDescriptor,
+    LineageIdentity, OccurrenceId, PropertyDescriptor, RelationshipDescriptor,
+    RelationshipDirection, RequiredCategory, SchemaOwnershipKind, SchemaOwnershipResolution,
+    StructuralPrerequisites, TransactionDescriptor, TypeHeader, UniversalDescriptorContract,
+    ValidExtendsLineage, ValueDescriptor, ValueDescriptorKind, ancestors,
+    applicable_descriptor_types, assert_reference_transaction_compatible,
     classify_relationship_direction, constraint_applies_to, effective_relationship_declaration,
     effective_relationship_targets, equals_or_extends, extends_role, has_role,
     resolve_core_descriptor, resolve_describing_type, resolve_schema_ownership, schema_components,

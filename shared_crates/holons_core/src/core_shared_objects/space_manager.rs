@@ -33,6 +33,11 @@ pub struct HolonSpaceManager {
 }
 
 impl HolonSpaceManager {
+    /// Provides access to the cache via a reference to an implementer of `HolonCacheAccess`.
+    pub(crate) fn get_cache_access(&self) -> Arc<dyn HolonCacheAccess + Send + Sync> {
+        self.cache_request_router.clone()
+    }
+
     /// Creates a new `HolonSpaceManager` from the given session_state data.
     ///
     /// This function initializes the `HolonSpaceManager` with:
@@ -155,11 +160,6 @@ impl HolonSpaceManager {
 }
 
 impl HolonSpaceBehavior for HolonSpaceManager {
-    /// Provides access to the cache via a reference to an implementer of `HolonCacheAccess`.
-    fn get_cache_access(&self) -> Arc<dyn HolonCacheAccess + Send + Sync> {
-        self.cache_request_router.clone()
-    }
-
     fn get_dance_initiator(&self) -> Result<Arc<dyn DanceInitiator>, HolonError> {
         self.dance_initiator
             .as_ref()

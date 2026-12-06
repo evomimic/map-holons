@@ -1,19 +1,34 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
-use derive_new::new;
-
 use super::{HolonCollection, ReadableRelationship, WritableRelationship};
-use crate::{HolonCollectionApi, HolonReference, StagedRelationshipMap};
+use crate::{HolonReference, StagedRelationshipMap};
 use base_types::MapString;
 use core_types::{HolonError, RelationshipName};
 
 /// Represents a map of transient relationships, where the keys are relationship names and the values
 /// are fully-loaded collections of holons for those relationships. Absence of an entry indicates
 /// that the relationship has no associated holons.
-#[derive(new, Debug, Clone)]
+#[derive(Debug)]
 pub struct TransientRelationshipMap {
-    pub map: BTreeMap<RelationshipName, Arc<RwLock<HolonCollection>>>,
+    pub(crate) map: BTreeMap<RelationshipName, Arc<RwLock<HolonCollection>>>,
+}
+
+// Cloning a public map produces detached values, not another mutation path to its source.
+impl Clone for TransientRelationshipMap {
+    fn clone(&self) -> Self {
+        Self {
+            map: self
+                .map
+                .iter()
+                .map(|(name, collection)| {
+                    let collection =
+                        collection.read().expect("relationship collection lock poisoned").clone();
+                    (name.clone(), Arc::new(RwLock::new(collection)))
+                })
+                .collect(),
+        }
+    }
 }
 
 // Manual PartialEq implementation to compare underlying HolonCollection values in RwLocks
@@ -41,6 +56,27 @@ impl PartialEq for TransientRelationshipMap {
 impl Eq for TransientRelationshipMap {}
 
 impl TransientRelationshipMap {
+    pub(crate) fn new(map: BTreeMap<RelationshipName, Arc<RwLock<HolonCollection>>>) -> Self {
+        Self { map }
+    }
+
+    /// Checked detached construction; no caller-owned mutable lock is retained.
+    pub fn from_collections(
+        collections: BTreeMap<RelationshipName, HolonCollection>,
+    ) -> Result<Self, HolonError> {
+        let mut map = BTreeMap::new();
+        for (name, collection) in collections {
+            let collection = HolonCollection::try_from_parts(
+                collection.get_state(),
+                collection.get_members().clone(),
+                collection.occurrence_ids().map(<[_]>::to_vec),
+                collection.keyed_index(),
+            )?;
+            map.insert(name, Arc::new(RwLock::new(collection)));
+        }
+        Ok(Self { map })
+    }
+
     /// Creates a new, empty `TransientRelationshipMap`.
     pub fn new_empty() -> Self {
         Self { map: BTreeMap::new() }
@@ -132,7 +168,7 @@ impl TransientRelationshipMap {
     /// If the `relationship_name` exists in the `TransientRelationshipMap`, this method returns the
     /// corresponding collection wrapped in an `Rc`. If the relationship is not found, an empty
     /// `HolonCollection` wrapped in an `Rc` is returned instead.
-    pub fn get_related_holons(
+    pub(crate) fn get_related_holons_internal(
         &self,
         relationship_name: &RelationshipName,
     ) -> Arc<RwLock<HolonCollection>> {
@@ -205,8 +241,12 @@ impl TransientRelationshipMap {
     /// Returns an iterator over the key-value pairs in the map. This is primarily intended for
     /// use by adapters that serialize TransientRelationshipMap into other representations
     /// (e.g., json adapter).
-    pub fn iter(&self) -> impl Iterator<Item = (&RelationshipName, &Arc<RwLock<HolonCollection>>)> {
-        self.map.iter()
+    pub fn iter(
+        &self,
+    ) -> impl Iterator<Item = (RelationshipName, crate::HolonCollectionHandle)> + '_ {
+        self.map.iter().map(|(name, lock)| {
+            (name.clone(), crate::HolonCollectionHandle::from_shared(lock.clone()))
+        })
     }
 
     /// Returns `true` if the map contains no relationships.
@@ -216,18 +256,15 @@ impl TransientRelationshipMap {
 
     /// Converts to a StagedRelationshipMap
     pub fn to_staged(self) -> Result<StagedRelationshipMap, HolonError> {
-        for (_name, collection) in self.map.iter() {
-            let mut staged_collection = collection.write().map_err(|e| {
-                HolonError::FailedToAcquireLock(format!(
-                    "Failed to acquire write lock on holon collection: {}",
-                    e
-                ))
-            })?;
-            staged_collection.mark_as_staged()?;
+        let mut staged = BTreeMap::new();
+        for (name, collection) in self.map {
+            let collection = collection
+                .read()
+                .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
+                .clone_for_staged()?;
+            staged.insert(name, Arc::new(RwLock::new(collection)));
         }
-        let staged = StagedRelationshipMap::new(self.map);
-
-        Ok(staged)
+        Ok(StagedRelationshipMap::new(staged))
     }
 }
 
@@ -240,8 +277,10 @@ impl ReadableRelationship for TransientRelationshipMap {
     fn get_related_holons(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Arc<RwLock<HolonCollection>> {
-        TransientRelationshipMap::get_related_holons(self, relationship_name)
+    ) -> crate::HolonCollectionHandle {
+        crate::HolonCollectionHandle::from_shared(
+            TransientRelationshipMap::get_related_holons_internal(self, relationship_name),
+        )
     }
 }
 

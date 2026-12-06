@@ -6,9 +6,8 @@ use holons_core::core_shared_objects::{
     RelationshipMap, SavedHolon,
 };
 use holons_core::{
-    HolonCollection, HolonCollectionApi, HolonReference, HolonServiceApi, ReadableHolon,
-    RelationshipCachePolicy, ServiceRoutingPolicy, StagedReference, TransientReference,
-    WritableHolon,
+    HolonCollection, HolonReference, HolonServiceApi, ReadableHolon, RelationshipCachePolicy,
+    ServiceRoutingPolicy, StagedReference, TransientReference, WritableHolon,
 };
 use map_commands_contract::{
     VisualizerChoiceOrigin, VisualizerKind, VisualizerOwner, VisualizerSelectionRequest,
@@ -194,17 +193,12 @@ impl HolonServiceApi for Store {
             .filter(|(n, _)| *n == number(source))
             .map(|(_, name)| name.clone())
             .collect();
-        let mut map = RelationshipMap::new(HashMap::new());
+        let mut map = HashMap::new();
         for name in names {
             let name = RelationshipName(name.into());
-            map.insert(
-                name.clone(),
-                Arc::new(std::sync::RwLock::new(
-                    self.fetch_related_holons_internal(context, source, &name)?,
-                )),
-            );
+            map.insert(name.clone(), self.fetch_related_holons_internal(context, source, &name)?);
         }
-        Ok(map)
+        RelationshipMap::from_collections(map)
     }
     fn get_all_holons_internal(
         &self,
@@ -381,6 +375,7 @@ fn setup() -> (Arc<Store>, Arc<HolonSpaceManager>, Arc<TransactionContext>) {
             store.property(n, "TypeName", BaseValue::StringValue(name.into()));
             store.property(n, "IsDefinitional", BaseValue::BooleanValue(false.into()));
             store.property(n, "AllowsDuplicates", BaseValue::BooleanValue(false.into()));
+            store.property(n, "IsOrdered", BaseValue::BooleanValue(false.into()));
             store.edge(n, "Extends", &[110]);
             store.edge(n, "SourceType", &[descriptor]);
             declarations.push(n);

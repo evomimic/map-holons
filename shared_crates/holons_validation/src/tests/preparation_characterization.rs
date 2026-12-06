@@ -735,7 +735,10 @@ fn staged_successors_do_not_redirect_saved_enum_or_default_contracts() -> Result
     let successor = fixture.stage_update_of_with("PreparedEnum", |model| {
         model.properties.insert("TypeName".to_property_name(), "ChangedEnum".to_base_value());
         let mut relationships = model.relationships.as_ref().unwrap().clone_for_staged()?;
-        relationships.map.remove(&R::Variants.as_relationship_name());
+        relationships = super::support::without_relationship(
+            &relationships,
+            &R::Variants.as_relationship_name(),
+        )?;
         relationships.add_related_holons_with_keys(
             R::Variants.as_relationship_name(),
             vec![(variant.clone().into(), None)],

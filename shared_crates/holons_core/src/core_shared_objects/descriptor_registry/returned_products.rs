@@ -44,8 +44,10 @@ impl EffectiveHolonDescriptorRegistry {
                             "Registry metadata must have saved dependencies".into(),
                         ));
                     }
-                    metadata
-                        .insert(name, Arc::new(RwLock::new(collection.clone_for_new_source()?)));
+                    metadata.insert(
+                        name,
+                        Arc::new(RwLock::new(collection.snapshot().clone_for_transient()?)),
+                    );
                 }
             }
             let root = Holon::Transient(TransientHolon::from_parts(
@@ -123,7 +125,8 @@ impl EffectiveHolonDescriptorRegistry {
                                     collection
                                         .read()
                                         .map_err(lock_error)?
-                                        .clone_for_new_source()?,
+                                        .snapshot()
+                                        .clone_for_transient()?,
                                 )),
                             );
                         }
@@ -145,7 +148,7 @@ impl EffectiveHolonDescriptorRegistry {
                             crate::CollectionState::Transient,
                             members,
                             Default::default(),
-                        ))),
+                        )?)),
                     );
                 }
                 let root = Holon::Transient(TransientHolon::from_parts(

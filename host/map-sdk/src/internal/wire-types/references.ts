@@ -81,6 +81,7 @@ export type CollectionState =
 export interface HolonCollectionWire {
   state: CollectionState;
   members: HolonReferenceWire[];
+  occurrence_ids?: string[] | null;
   keyed_index: Record<string, number>;
 }
 
@@ -791,14 +792,35 @@ export function isCollectionState(value: unknown): value is CollectionState {
   return typeof value === 'string' && COLLECTION_STATES.has(value as CollectionState);
 }
 
+// Ignore cached property payloads when comparing the target of membership identity.
+function collectionTargetIdentity(reference: HolonReferenceWire): string {
+  if ('Transient' in reference) return JSON.stringify(['Transient', reference.Transient.tx_id, reference.Transient.id]);
+  if ('Staged' in reference) return JSON.stringify(['Staged', reference.Staged.tx_id, reference.Staged.id]);
+  const id = reference.Smart.holon_id;
+  return 'Local' in id ? JSON.stringify(['Local', id.Local]) : JSON.stringify(['External', id.External.space_id, id.External.local_id]);
+}
+
 export function isHolonCollectionWire(value: unknown): value is HolonCollectionWire {
-  return (
-    isRecord(value) &&
-    isCollectionState(value['state']) &&
-    Array.isArray(value['members']) &&
-    value['members'].every(isHolonReferenceWire) &&
-    isStringRecord(value['keyed_index'], isNumber)
-  );
+  if (!isRecord(value) || !isCollectionState(value['state']) ||
+      !Array.isArray(value['members']) || !value['members'].every(isHolonReferenceWire)) {
+    return false;
+  }
+  const members = value['members'];
+  if (!isStringRecord(value['keyed_index'], (index): index is number =>
+      typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 && index < members.length)) {
+    return false;
+  }
+  const ids = value['occurrence_ids'];
+  if (ids === undefined || ids === null) return true;
+  if (!Array.isArray(ids) || ids.length !== members.length) return false;
+  const seen = new Set<string>();
+  return ids.every((id, index) => {
+    if (typeof id !== 'string' || id.length === 0) return false;
+    const identity = JSON.stringify([id, collectionTargetIdentity(members[index]!)]);
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  });
 }
 
 export function isQueryExpression(value: unknown): value is QueryExpression {

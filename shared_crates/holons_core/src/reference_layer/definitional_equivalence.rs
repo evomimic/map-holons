@@ -37,9 +37,8 @@
 //!
 use crate::descriptors::Descriptor;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::sync::{Arc, RwLock};
 
-use crate::core_shared_objects::{transactions::TxId, HolonCollection, RelationshipMap};
+use crate::core_shared_objects::{transactions::TxId, RelationshipMap};
 use crate::reference_layer::{readable_impl::ReadableHolonImpl, HolonReference, ReadableHolon};
 use core_types::{HolonError, HolonId, PropertyMap, RelationshipName, TemporaryId};
 
@@ -470,7 +469,7 @@ fn compare_unordered_members(
 }
 
 fn collection_members(
-    collection: Arc<RwLock<HolonCollection>>,
+    collection: crate::HolonCollectionHandle,
 ) -> Result<Vec<HolonReference>, HolonError> {
     let collection = collection.read().map_err(|e| {
         HolonError::FailedToAcquireLock(format!(

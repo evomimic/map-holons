@@ -7,8 +7,7 @@ use type_names::CorePropertyTypeName;
 
 use crate::{
     core_shared_objects::{Holon, ReadableHolonState, TransientRelationshipMap},
-    CollectionState, HolonCollection, HolonCollectionApi, HolonReference, RelationshipMap,
-    StagedRelationshipMap,
+    CollectionState, HolonCollection, HolonReference, RelationshipMap, StagedRelationshipMap,
 };
 
 use super::state::{HolonState, ValidationState};
@@ -98,7 +97,7 @@ impl From<RelationshipMap> for EssentialRelationshipMap {
 
         for (name, arc_lock) in map.iter() {
             let collection = arc_lock.read().unwrap();
-            essential.insert(name.clone(), collection.clone());
+            essential.insert(name.clone(), collection.snapshot());
         }
         Self::new(essential)
     }
@@ -110,7 +109,7 @@ impl From<TransientRelationshipMap> for EssentialRelationshipMap {
 
         for (name, arc_lock) in map.iter() {
             let collection = arc_lock.read().unwrap();
-            essential.insert(name.clone(), collection.clone());
+            essential.insert(name.clone(), collection.snapshot());
         }
         Self::new(essential)
     }
@@ -122,7 +121,7 @@ impl From<StagedRelationshipMap> for EssentialRelationshipMap {
 
         for (name, arc_lock) in map.iter() {
             let collection = arc_lock.read().unwrap();
-            essential.insert(name.clone(), collection.clone());
+            essential.insert(name.clone(), collection.snapshot());
         }
         Self::new(essential)
     }

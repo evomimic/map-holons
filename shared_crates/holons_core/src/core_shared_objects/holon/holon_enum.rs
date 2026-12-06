@@ -1,5 +1,3 @@
-use std::sync::{Arc, RwLock};
-
 use base_types::{BaseValue, MapInteger, MapString};
 use core_types::{
     HolonError, HolonId, HolonNodeModel, LocalId, PropertyMap, PropertyName, PropertyValue,
@@ -11,7 +9,7 @@ use super::access_policy::check_saved_holon_access;
 use super::state::AccessType;
 use super::{SavedHolon, StagedHolon, TransientHolon};
 use crate::core_shared_objects::holon_behavior::{ReadableHolonState, WriteableHolonState};
-use crate::{HolonCollection, HolonReference, RelationshipMap};
+use crate::{HolonReference, RelationshipMap};
 
 /// Enum representing the three Holon phases: `Transient`, `Staged`, and `Saved`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,7 +132,7 @@ impl ReadableHolonState for Holon {
     fn related_holons(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         match self {
             Holon::Transient(h) => h.related_holons(relationship_name),
             Holon::Staged(h) => h.related_holons(relationship_name),

@@ -53,7 +53,7 @@ pub enum CommitOutcome {
     NoAction,
 }
 
-type RelationshipCollectionSnapshot = Vec<(RelationshipName, Arc<RwLock<HolonCollection>>)>;
+type RelationshipCollectionSnapshot = Vec<(RelationshipName, holons_core::HolonCollectionHandle)>;
 
 /// Detailed diagnostics require an explicit build feature. Guest subscribers accept all levels;
 /// `enabled!` cannot be used to avoid their formatting or host-call costs.
@@ -669,6 +669,13 @@ pub fn commit(
         return Ok(response_reference);
     }
 
+    // Schema may have been assembled after these relationships. Complete occurrence
+    // identity only after the entire workset is valid, and before any persistent write.
+    // This preparation is idempotent, including retries after partial persistence.
+    for reference in &candidates {
+        reference.prepare_relationship_occurrence_ids_for_commit()?;
+    }
+
     // Outcome tallies, kept beyond the Pass 1 scope so the commit response can be summarized at
     // every exit — including the incomplete early return, which is the case most worth seeing.
     let mut saved_ids: Vec<LocalId> = Vec::new();
@@ -849,7 +856,7 @@ pub fn commit(
                 &relationship_source,
                 name.clone(),
                 inverse_name,
-                &holon_collection,
+                &holon_collection.snapshot(),
                 &no_action_targets,
                 &mut smartlink_write_context,
                 &mut inverse_dedup_context,

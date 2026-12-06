@@ -83,14 +83,33 @@ impl TransientHolon {
         }
     }
 
-    /// Retrieves a transient relationship after verifying read access
+    /// Initializes required identity without changing membership or its order.
+    pub(crate) fn prepare_relationship_occurrence_identity(
+        &mut self,
+        name: &RelationshipName,
+    ) -> Result<(), HolonError> {
+        self.is_accessible(AccessType::Write)?;
+        let collection = self
+            .transient_relationships
+            .map
+            .entry(name.clone())
+            .or_insert_with(|| Arc::new(RwLock::new(HolonCollection::new_transient())));
+        collection
+            .write()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
+            .require_occurrence_ids();
+        Ok(())
+    }
+
     pub fn get_transient_relationship(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         self.is_accessible(AccessType::Read)?;
 
-        Ok(self.transient_relationships.get_related_holons(relationship_name))
+        Ok(crate::HolonCollectionHandle::from_shared(
+            self.transient_relationships.get_related_holons_internal(relationship_name),
+        ))
     }
 
     fn get_transient_relationship_map(&self) -> Result<TransientRelationshipMap, HolonError> {
@@ -179,8 +198,10 @@ impl ReadableHolonState for TransientHolon {
     fn related_holons(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
-        Ok(self.transient_relationships.get_related_holons(relationship_name))
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
+        Ok(crate::HolonCollectionHandle::from_shared(
+            self.transient_relationships.get_related_holons_internal(relationship_name),
+        ))
     }
 
     fn versioned_key(&self) -> Result<MapString, HolonError> {

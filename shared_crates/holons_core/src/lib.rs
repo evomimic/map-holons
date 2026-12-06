@@ -14,12 +14,12 @@ pub mod reference_layer;
 pub mod dances;
 pub mod utils;
 
-// pub use core_shared_objects::*;
 pub use core_shared_objects::{
-    CollectionState, HolonCache, HolonCacheAccess, HolonCacheManager, HolonCollection, HolonPool,
-    Nursery, NurseryAccess, RelationshipCache, RelationshipCachePolicy, RelationshipMap,
-    RelationshipReadHint, ServiceRoutingPolicy, StagedRelationshipMap, TransientCollection,
+    CollectionState, HolonCache, HolonCollection, HolonCollectionHandle, HolonCollectionReadGuard,
+    HolonPool, Nursery, NurseryAccess, OccurrenceId, RelationshipCache, RelationshipCachePolicy,
+    RelationshipMap, RelationshipReadHint, ServiceRoutingPolicy, StagedRelationshipMap,
 };
+pub(crate) use core_shared_objects::{HolonCacheAccess, HolonCacheManager};
 pub use core_types::HolonError;
 pub use descriptors::{
     ancestors, applicable_descriptor_types, classify_relationship_direction, constraint_applies_to,
@@ -37,9 +37,9 @@ pub use descriptors::{
 };
 pub use reference_layer::{
     assert_reference_transaction_compatible, DefinitionIdentity, Divergence, EquivalenceOutcome,
-    EquivalenceResolver, HolonCollectionApi, HolonReference, HolonServiceApi, HolonSpaceBehavior,
-    HolonStagingBehavior, LineageIdentity, NoOpResolver, NodeResolution, ReadableHolon,
-    SmartReference, StagedReference, TransientHolonBehavior, TransientReference, WritableHolon,
+    EquivalenceResolver, HolonReference, HolonServiceApi, HolonSpaceBehavior, HolonStagingBehavior,
+    LineageIdentity, NoOpResolver, NodeResolution, ReadableHolon, SmartReference, StagedReference,
+    TransientHolonBehavior, TransientReference, WritableHolon,
 };
 // pub use utils::*;
 

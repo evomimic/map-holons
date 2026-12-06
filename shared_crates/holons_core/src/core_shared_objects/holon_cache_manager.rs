@@ -13,7 +13,7 @@ use core_types::{HolonError, HolonId, RelationshipName};
 use type_names::{CoreRelationshipTypeName, ToRelationshipName};
 
 #[derive(Debug, Clone)]
-pub struct HolonCacheManager {
+pub(crate) struct HolonCacheManager {
     cache: HolonCache, // Thread-safe cache of holons
     relationship_cache: Arc<RwLock<RelationshipCache>>,
     holon_service: Arc<dyn HolonServiceApi>,

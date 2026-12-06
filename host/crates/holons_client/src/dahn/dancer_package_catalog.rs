@@ -136,7 +136,7 @@ fn establish_theme_offers(
                 ))
             })?;
             let mut found = false;
-            for offer in &*offers {
+            for offer in &offers {
                 if offer.holon_id()? == active_space_id {
                     found = true;
                     break;

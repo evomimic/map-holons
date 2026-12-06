@@ -24,7 +24,7 @@ use crate::{
         ReadableHolonState, WriteableHolonState,
     },
     reference_layer::{HolonReference, ReadableHolon},
-    HolonCollection, RelationshipMap,
+    RelationshipMap,
 };
 
 #[derive(new, Debug, Clone)]
@@ -300,12 +300,12 @@ impl ReadableHolonImpl for TransientReference {
     fn related_holons_impl(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<Arc<RwLock<HolonCollection>>, HolonError> {
+    ) -> Result<crate::HolonCollectionHandle, HolonError> {
         self.is_accessible(AccessType::Read)?;
         let rc_holon = self.get_rc_holon()?;
         let holon = self.read_holon_guard(&rc_holon, "related_holons_impl")?;
 
-        Ok(holon.related_holons(relationship_name)?)
+        holon.related_holons(relationship_name)
     }
 
     fn summarize_impl(&self) -> Result<String, HolonError> {
@@ -338,6 +338,9 @@ impl WritableHolonImpl for TransientReference {
                 Ok((h, key))
             })
             .collect::<Result<_, HolonError>>()?;
+        // Assembly also runs while publishing descriptor products. It must not
+        // rediscover policy or reenter the registry here. Existing IDs are retained;
+        // query construction and validated Commit preparation initialize required IDs.
         let rc_holon = self.get_rc_holon()?;
         let mut holon_mut = self.write_holon_guard(&rc_holon, "add_related_holons_impl")?;
         holon_mut.add_related_holons_with_keys(relationship_name, holons_with_keys)?;
@@ -448,8 +451,25 @@ impl ToHolonCloneModel for TransientReference {
 }
 
 impl TransientReference {
-    /// Returns this reference's unnormalized source state for reference-level
-    /// clone-model construction.
+    /// Initializes identity-bearing transient membership without changing its targets.
+    pub(crate) fn prepare_relationship_occurrence_identity(
+        &self,
+        name: &RelationshipName,
+    ) -> Result<(), HolonError> {
+        let holon = self.get_rc_holon()?;
+        let mut guard =
+            holon.write().map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+        match &mut *guard {
+            crate::core_shared_objects::Holon::Transient(source) => {
+                source.prepare_relationship_occurrence_identity(name)
+            }
+            _ => Err(HolonError::InvalidState(
+                "transient identity preparation requires a transient source".into(),
+            )),
+        }
+    }
+
+    /// Returns authored state without requiring descriptor completion.
     pub(crate) fn raw_holon_clone_model(&self) -> Result<HolonCloneModel, HolonError> {
         let rc_holon = self.get_rc_holon()?;
         let holon_clone_model =

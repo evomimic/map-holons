@@ -187,11 +187,107 @@ mod tests {
     }
 
     #[test]
+    fn occurrence_wire_roundtrip_and_rebind_preserve_scoped_identity() -> Result<(), HolonError> {
+        use crate::HolonCollectionWire;
+        use holons_core::{CollectionState, HolonCollection, HolonReference, OccurrenceId};
+        let space = test_space();
+        let context = space.get_transaction_manager().open_public_transaction(space.clone())?;
+        let first: HolonReference = context.mutation().new_holon(None)?.into();
+        let second: HolonReference = context.mutation().new_holon(None)?.into();
+        let id: OccurrenceId = serde_json::from_str("\"reused\"").unwrap();
+        let collection = HolonCollection::try_from_parts(
+            CollectionState::Transient,
+            vec![first, second],
+            Some(vec![id.clone(), id]),
+            BTreeMap::new(),
+        )?;
+        let wire = HolonCollectionWire::from(&collection);
+        let decoded: HolonCollectionWire =
+            serde_json::from_slice(&serde_json::to_vec(&wire).unwrap()).unwrap();
+        assert_eq!(decoded.clone().bind(&context)?, collection);
+        let other = space.get_transaction_manager().open_public_transaction(space.clone())?;
+        assert!(decoded.clone().bind(&other).is_err());
+        let rebound = decoded.clone().rebind(&other)?;
+        assert_eq!(rebound.occurrence_ids(), collection.occurrence_ids());
+        assert_eq!(HolonCollectionWire::from(rebound).occurrence_ids, wire.occurrence_ids);
+
+        let mut malformed = decoded.clone();
+        malformed.occurrence_ids.as_mut().unwrap().pop();
+        assert!(malformed.clone().bind(&context).is_err());
+        assert!(malformed.rebind(&other).is_err());
+        let mut duplicate = decoded.clone();
+        duplicate.members[1] = duplicate.members[0].clone();
+        assert!(duplicate.clone().bind(&context).is_err());
+        assert!(duplicate.rebind(&other).is_err());
+        let mut bad_index = decoded;
+        bad_index.keyed_index.insert("outside".into(), 2);
+        assert!(bad_index.bind(&context).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn relationship_map_transfer_preserves_reused_and_empty_occurrence_vectors(
+    ) -> Result<(), HolonError> {
+        use crate::{HolonCollectionWire, TransientRelationshipMapWire};
+        use holons_core::core_shared_objects::TransientRelationshipMap;
+        use holons_core::{CollectionState, HolonCollection, HolonReference, OccurrenceId};
+        let space = test_space();
+        let context = space.get_transaction_manager().open_public_transaction(space.clone())?;
+        let other = space.get_transaction_manager().open_public_transaction(space.clone())?;
+        let first: HolonReference =
+            context.mutation().stage_new_holon(context.mutation().new_holon(None)?)?.into();
+        let second: HolonReference =
+            context.mutation().stage_new_holon(context.mutation().new_holon(None)?)?.into();
+        let id: OccurrenceId = serde_json::from_str("\"reused\"").unwrap();
+        let name = RelationshipName("Members".into());
+        let empty_name = RelationshipName("Empty".into());
+        let members = HolonCollection::try_from_parts(
+            CollectionState::Transient,
+            vec![first, second],
+            Some(vec![id.clone(), id]),
+            BTreeMap::new(),
+        )?;
+        let expected = HolonCollectionWire::from(&members).occurrence_ids;
+        let empty = HolonCollection::try_from_parts(
+            CollectionState::Transient,
+            Vec::new(),
+            Some(Vec::new()),
+            BTreeMap::new(),
+        )?;
+        let map = TransientRelationshipMap::from_collections(BTreeMap::from([
+            (name.clone(), members),
+            (empty_name.clone(), empty),
+        ]))?;
+        let wire = TransientRelationshipMapWire::from(&map);
+        let bound = wire.clone().bind(&context)?;
+        assert_eq!(TransientRelationshipMapWire::from(&bound), wire);
+        let rebound = wire.clone().rebind(&other)?;
+        assert_eq!(
+            TransientRelationshipMapWire::from(&rebound).map[&name].occurrence_ids,
+            expected
+        );
+        let staged = map.to_staged()?;
+        let staged_wire = StagedRelationshipMapWire::from(&staged);
+        assert_eq!(
+            StagedRelationshipMapWire::from(&staged_wire.clone().bind(&context)?),
+            staged_wire
+        );
+        let rebound = StagedRelationshipMapWire::from(&staged_wire.clone().rebind(&other)?);
+        assert_eq!(rebound.map[&name].occurrence_ids, expected);
+        assert_eq!(rebound.map[&empty_name].occurrence_ids, Some(Vec::new()));
+        let mut malformed = staged_wire;
+        malformed.map.get_mut(&name).unwrap().occurrence_ids.as_mut().unwrap().pop();
+        assert!(malformed.clone().bind(&context).is_err());
+        assert!(malformed.rebind(&other).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn sealed_keyless_graph_preserves_multiplicity_positions_and_allocation_after_pool_roundtrip(
     ) -> Result<(), HolonError> {
         use crate::session_state::SerializableHolonPool;
         use base_types::BaseValue;
-        use holons_core::{HolonCollectionApi, HolonReference, ReadableHolon, WritableHolon};
+        use holons_core::{HolonReference, ReadableHolon, WritableHolon};
         let space = test_space();
         let context =
             space.get_transaction_manager().open_public_transaction(Arc::clone(&space))?;
@@ -216,7 +312,7 @@ mod tests {
         context.import_transient_holons(decoded.bind(&context)?)?;
         let values = result.related_holons("EffectiveConstraints")?;
         assert_eq!(values.read().unwrap().get_members(), &vec![target.clone(), target.clone()]);
-        assert!(values.write().unwrap().add_references(vec![target]).is_err());
+        assert!(values.snapshot()?.add_references(vec![target]).is_err());
         let contributions = result.related_holons("EffectiveContributions")?;
         let rebound = contributions.read().unwrap().get_members().clone();
         assert_eq!(rebound, records);

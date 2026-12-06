@@ -1,9 +1,6 @@
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
-use std::{
-    fmt,
-    sync::{Arc, RwLock},
-};
+use std::{fmt, sync::Arc};
 
 use hdk::prelude::*;
 use holons_core::core_shared_objects::{ReadableHolonState, SavedHolon};
@@ -25,9 +22,7 @@ use base_types::{BaseValue, MapString};
 use core_types::{CanonicalKey, HolonError, HolonId, HolonWriteRequest, KeyMatch, SmartLink};
 use holons_core::{
     core_shared_objects::{transactions::TransactionContext, Holon, HolonCollection},
-    reference_layer::{
-        HolonCollectionApi, HolonReference, HolonServiceApi, SmartReference, WritableHolon,
-    },
+    reference_layer::{HolonReference, HolonServiceApi, SmartReference, WritableHolon},
     StagedReference,
 };
 use holons_integrity::LinkTypes;
@@ -517,8 +512,7 @@ impl HolonServiceApi for GuestHolonService {
             return Err(HolonError::InvalidHolonReference("Source id must be Local".to_string()));
         }
 
-        let mut relationship_map: HashMap<RelationshipName, Arc<RwLock<HolonCollection>>> =
-            HashMap::new();
+        let mut relationship_map: HashMap<RelationshipName, HolonCollection> = HashMap::new();
 
         let mut reference_map: HashMap<RelationshipName, Vec<(Option<MapString>, HolonReference)>> =
             HashMap::new();
@@ -550,10 +544,10 @@ impl HolonServiceApi for GuestHolonService {
             for (canonical_key, reference) in holon_references {
                 collection.add_reference_with_key(canonical_key.as_ref(), &reference)?;
             }
-            relationship_map.insert(map_name, Arc::new(RwLock::new(collection)));
+            relationship_map.insert(map_name, collection);
         }
 
-        Ok(RelationshipMap::new(relationship_map))
+        RelationshipMap::from_collections(relationship_map)
     }
 
     /// Hydrates exact saved IDs while isolating storage/decode failures per identity.

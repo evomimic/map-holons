@@ -133,14 +133,14 @@ impl HolonServiceApi for SavedSourceService {
         context: &Arc<TransactionContext>,
         source: &HolonId,
     ) -> Result<RelationshipMap, HolonError> {
-        let mut relationships = RelationshipMap::new_empty();
+        let mut relationships = HashMap::new();
         for (id, name) in self.relationships.keys() {
             if id == source {
                 let collection = self.fetch_related_holons_internal(context, source, name)?;
-                relationships.insert(name.clone(), Arc::new(std::sync::RwLock::new(collection)));
+                relationships.insert(name.clone(), collection);
             }
         }
-        Ok(relationships)
+        RelationshipMap::from_collections(relationships)
     }
 
     fn commit_internal(
@@ -579,10 +579,16 @@ fn promoted_source_accounts_against_later_declarations() {
         let mut model = source.holon_clone_model().unwrap();
         let mut descriptors = HolonCollection::new_existing();
         descriptors.add_references(vec![(&contract).into()]).unwrap();
-        model.relationships.as_mut().unwrap().insert(
-            "DescribedBy".to_relationship_name(),
-            Arc::new(std::sync::RwLock::new(descriptors)),
-        );
+        let mut relationships: HashMap<_, _> = model
+            .relationships
+            .as_ref()
+            .unwrap()
+            .iter()
+            .into_iter()
+            .map(|(name, handle)| (name, handle.snapshot().unwrap()))
+            .collect();
+        relationships.insert("DescribedBy".to_relationship_name(), descriptors);
+        model.relationships = Some(RelationshipMap::from_collections(relationships).unwrap());
         *source.get_holon_to_commit(&saved.context).unwrap().write().unwrap() = Holon::Staged(
             StagedHolon::new_for_update_from_clone_model(
                 model,

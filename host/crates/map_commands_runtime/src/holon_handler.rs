@@ -73,7 +73,7 @@ fn handle_read(
                 .related_holons_with_hint(name, holons_core::RelationshipReadHint::SchemaDefault)?
                 .read()
                 .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
-                .clone();
+                .snapshot();
             Ok(MapResult::DescribedCollection(map_commands_contract::DescribedHolonCollection {
                 members,
                 element_type,
@@ -98,7 +98,7 @@ fn handle_read(
                 CollectionState::Fetched,
                 members,
                 BTreeMap::new(),
-            )))
+            )?))
         }
         ReadableHolonAction::GetInstanceProperties => {
             let members =
@@ -111,7 +111,7 @@ fn handle_read(
                 CollectionState::Fetched,
                 members,
                 BTreeMap::new(),
-            )))
+            )?))
         }
         ReadableHolonAction::GetPropertyValueKind => {
             use holons_core::descriptors::ValueDescriptorKind;
@@ -158,16 +158,7 @@ fn handle_read(
             None => Ok(MapResult::None),
         },
         ReadableHolonAction::GetRelatedHolons { name, hint } => {
-            let collection_arc = target.related_holons_with_hint(name, hint)?;
-            let collection = collection_arc
-                .read()
-                .map_err(|e| {
-                    HolonError::FailedToAcquireLock(format!(
-                        "Failed to read-lock HolonCollection: {}",
-                        e
-                    ))
-                })?
-                .clone();
+            let collection = target.related_holons_with_hint(name, hint)?.snapshot()?;
             Ok(MapResult::Collection(collection))
         }
         ReadableHolonAction::GetReferenceIdentity => {
@@ -260,7 +251,7 @@ fn handle_read(
                 CollectionState::Fetched,
                 members,
                 BTreeMap::new(),
-            )))
+            )?))
         }
         ReadableHolonAction::GetPluralNavigableRelationships => {
             let members =
@@ -273,7 +264,7 @@ fn handle_read(
                 CollectionState::Fetched,
                 members,
                 BTreeMap::new(),
-            )))
+            )?))
         }
         ReadableHolonAction::GetAvailableProperties => {
             let members = target
@@ -286,7 +277,7 @@ fn handle_read(
                 CollectionState::Fetched,
                 members,
                 BTreeMap::new(),
-            )))
+            )?))
         }
         ReadableHolonAction::GetAvailableRelationshipsFromEffective { descriptor, singular } => {
             let descriptor =

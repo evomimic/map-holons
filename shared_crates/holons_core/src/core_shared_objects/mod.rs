@@ -1,10 +1,11 @@
 mod holon_cache_manager;
 mod holon_collection;
+mod holon_collection_handle;
 mod relationship;
 
-pub mod cache_access;
+pub(crate) mod cache_access;
 pub mod cache_population;
-pub mod cache_request_router;
+pub(crate) mod cache_request_router;
 
 pub mod descriptor_registry;
 pub mod holon;
@@ -24,19 +25,19 @@ pub mod space_read_handle;
 pub mod space_session;
 pub mod staged_relationship;
 pub mod transactions;
-pub mod transient_collection;
 pub mod transient_holon_manager;
 pub mod transient_manager_access;
 pub mod transient_manager_access_internal;
 pub mod transient_relationship;
 
-pub use cache_access::HolonCacheAccess;
+pub(crate) use cache_access::HolonCacheAccess;
 pub use cache_request_router::ServiceRoutingPolicy;
 pub use holon::{Holon, SavedHolon, StagedHolon, TransientHolon};
 pub use holon_behavior::{ReadableHolonState, WriteableHolonState};
 pub use holon_cache::HolonCache;
-pub use holon_cache_manager::HolonCacheManager;
-pub use holon_collection::{CollectionState, HolonCollection};
+pub(crate) use holon_cache_manager::HolonCacheManager;
+pub use holon_collection::{CollectionState, HolonCollection, OccurrenceId};
+pub use holon_collection_handle::{HolonCollectionHandle, HolonCollectionReadGuard};
 pub use holon_pool::HolonPool;
 pub use nursery::Nursery;
 pub use nursery_access::NurseryAccess;
@@ -45,7 +46,6 @@ pub use relationship_behavior::{ReadableRelationship, WritableRelationship};
 pub use relationship_cache::{RelationshipCache, RelationshipCachePolicy, RelationshipReadHint};
 pub use space_read_handle::SpaceReadHandle;
 pub use staged_relationship::StagedRelationshipMap;
-pub use transient_collection::TransientCollection;
 pub use transient_holon_manager::TransientHolonManager;
 pub use transient_manager_access::TransientManagerAccess;
 pub use transient_relationship::TransientRelationshipMap;
