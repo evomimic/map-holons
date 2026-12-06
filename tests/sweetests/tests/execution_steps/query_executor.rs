@@ -20,6 +20,11 @@
 //! runtime links `Input` to that same holon by identity. Every result collection
 //! must in turn declare exactly one `ElementType`.
 //!
+//! Binding collections (QRY-C1): a `Bindings` expectation checks that every
+//! result member is a `BindingRecord` whose `Bindings -> BoundHolon` entries
+//! match, on both routes; the direct route also checks the final step's
+//! `ResultBindingSchema`. A failed step must publish no schema.
+//!
 //! Bindings: invocation-level parameter bindings go to `begin_execution` on the
 //! direct route and to `QueryDanceRequest.RequestParameters` on the Dance
 //! route. Their resolution is not implemented, so a nonempty list must be
@@ -40,7 +45,7 @@ use map_commands_runtime::{ExecutionPolicy, Runtime};
 use tracing::info;
 use type_names::{
     holon_type_descriptor_key, CoreHolonTypeName, QueryDanceRelationshipTypeName,
-    QueryDanceTypeName, QueryPropertyTypeName, QueryRelationshipTypeName,
+    QueryDanceTypeName, QueryHolonTypeName, QueryPropertyTypeName, QueryRelationshipTypeName,
 };
 
 const QUERY_DANCE_REQUEST_DESCRIPTOR_KEY: &str = "QueryDanceRequest.HolonType";
@@ -118,6 +123,7 @@ pub(crate) enum ResolvedExpectation {
     Members(Vec<HolonReference>),
     OwnsOfFocalSpace { must_include: Vec<HolonReference> },
     Error(HolonErrorKind),
+    Bindings { variables: Vec<(String, String)>, records: Vec<Vec<HolonReference>> },
 }
 
 impl ResolvedExpectation {
@@ -135,6 +141,10 @@ impl ResolvedExpectation {
                 Self::OwnsOfFocalSpace { must_include: resolve(&must_include) }
             }
             QueryExpectation::Error(kind) => Self::Error(kind),
+            QueryExpectation::Bindings { variables, records } => Self::Bindings {
+                variables,
+                records: records.iter().map(|record| resolve(record)).collect(),
+            },
         }
     }
 
@@ -480,7 +490,37 @@ fn assert_success(
         result,
         "ExecutionInstance.ExecutionResult",
     );
+    if let ResolvedExpectation::Bindings { variables, .. } = &expected {
+        assert_binding_schema(context, last_step, variables);
+    }
     assert_result_members(context, result, expected);
+}
+
+/// The final step publishes a schema whose variables are `variables`, in order,
+/// each declared at the named holon type.
+fn assert_binding_schema(
+    context: &Arc<TransactionContext>,
+    step: &HolonReference,
+    variables: &[(String, String)],
+) {
+    let schema = single_related(step, QueryRelationshipTypeName::ResultBindingSchema);
+    let declared = related_members(&schema, QueryRelationshipTypeName::BindingVariables);
+    assert_eq!(declared.len(), variables.len(), "binding schema variable count");
+    for (variable, (name, type_name)) in declared.iter().zip(variables) {
+        assert_eq!(&variable_name(variable), name, "binding schema variable order");
+        assert_same_holon(
+            &single_related(variable, QueryRelationshipTypeName::VariableType),
+            &holon_type_descriptor(context, &MapString(type_name.clone())),
+            &format!("declared type of variable {name}"),
+        );
+    }
+}
+
+fn variable_name(holon: &HolonReference) -> String {
+    match holon.property_value(QueryPropertyTypeName::VariableName).unwrap() {
+        Some(BaseValue::StringValue(name)) => name.0,
+        other => panic!("VariableName should be a string, found {other:?}"),
+    }
 }
 
 fn assert_result_members(
@@ -512,6 +552,31 @@ fn assert_result_members(
                 assert!(member_ids.contains(&id), "SeedHolons result must include {id:?}");
             }
         }
+        ResolvedExpectation::Bindings { variables, records } => {
+            assert_same_holon(
+                &single_related(result, CoreRelationshipTypeName::ElementType),
+                &holon_type_descriptor(context, &QueryHolonTypeName::BindingRecord.as_holon_name()),
+                "a binding collection's ElementType",
+            );
+            assert_eq!(members.len(), records.len(), "binding record count");
+            for (record, expected_bound) in members.iter().zip(&records) {
+                assert_eq!(
+                    record.holon_descriptor().unwrap().header().type_name().unwrap().0,
+                    "BindingRecord",
+                    "every binding collection member is a BindingRecord"
+                );
+                let entries = related_members(record, QueryRelationshipTypeName::Bindings);
+                let names: Vec<String> = entries.iter().map(variable_name).collect();
+                let expected_names: Vec<String> =
+                    variables.iter().map(|(name, _)| name.clone()).collect();
+                assert_eq!(names, expected_names, "record entries follow the schema order");
+                let bound: Vec<HolonReference> = entries
+                    .iter()
+                    .map(|entry| single_related(entry, QueryRelationshipTypeName::BoundHolon))
+                    .collect();
+                assert_eq!(ids_of(&bound), ids_of(expected_bound), "record bindings");
+            }
+        }
         ResolvedExpectation::Error(kind) => panic!("expected {kind:?}, got a successful result"),
     }
 }
@@ -533,6 +598,7 @@ fn assert_failure(
     if let Some(failed_step) = steps.last() {
         assert_status(failed_step.clone(), "Failed");
         assert_related_count(failed_step, QueryRelationshipTypeName::Result, 0);
+        assert_related_count(failed_step, QueryRelationshipTypeName::ResultBindingSchema, 0);
     }
 }
 

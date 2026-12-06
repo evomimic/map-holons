@@ -24,6 +24,7 @@ pub const EDITOR_FOR: &str = "EditorFor";
 pub const ENSURE_DB_EMPTY: &str = "Ensuring DB contains only the CoreSchemaSpace bootstrap graph.";
 pub const BOOK_DESCRIPTOR_KEY: &str = "Book.HolonType";
 pub const PERSON_DESCRIPTOR_KEY: &str = "Person.HolonType";
+pub const CITY_DESCRIPTOR_KEY: &str = "City.HolonType";
 pub const PUBLICATION_STATUS_VALUE_TYPE_KEY: &str = "PublicationStatus.MapEnumValueType";
 pub const CONTENT_DIGEST_VALUE_TYPE_KEY: &str = "ContentDigestValueType.MapBytesValueType";
 pub const SCHEMA_TYPE_KEY: &str = "Schema.HolonType";
@@ -53,3 +54,8 @@ pub const BOOK_TO_PERSON_RELATIONSHIP_KEY: &str =
 pub const PERSON_TO_BOOK_REL_INVERSE: &str = "AuthorOf";
 pub const PERSON_TO_BOOK_RELATIONSHIP_INVERSE_KEY: &str =
     "(Person.HolonType)-[AuthorOf]->(Book.HolonType)";
+pub const PERSON_TO_CITY_RELATIONSHIP: &str = "LivesIn";
+pub const PERSON_TO_CITY_RELATIONSHIP_KEY: &str = "(Person.HolonType)-[LivesIn]->(City.HolonType)";
+pub const CITY_TO_PERSON_REL_INVERSE: &str = "HomeOf";
+pub const CITY_TO_PERSON_RELATIONSHIP_INVERSE_KEY: &str =
+    "(City.HolonType)-[HomeOf]->(Person.HolonType)";
