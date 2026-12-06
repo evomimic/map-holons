@@ -251,6 +251,7 @@ holon QueryExpressionExecution.HolonType {
       (QueryExpressionExecution.HolonType)-[ExecutesExpression]->(QueryExpression.HolonType),
       (QueryExpressionExecution.HolonType)-[Input]->(HolonCollection.HolonType),
       (QueryExpressionExecution.HolonType)-[Result]->(HolonCollection.HolonType),
+      (QueryExpressionExecution.HolonType)-[ResultBindingSchema]->(BindingSchema.HolonType),
       (QueryExpressionExecution.HolonType)-[RuntimeParameters]->(QueryParameterBinding.HolonType)
     ]
   }
@@ -300,7 +301,7 @@ property ExpansionRelationshipName.PropertyType {
   value MapStringValueType.StringValueType
   IsValueRequired true
   header {
-    description: "Name of the outbound relationship an Expand expression navigates; resolved against each source member's HolonDescriptor at execution time."
+    description: "Name of the relationship an Expand or ExtendBindings expression navigates, declared or inverse. Expand resolves it against the input collection's declared ElementType; ExtendBindings resolves it against the source variable's declared type."
     display_name: "Expansion Relationship Name"
     display_plural: "Expansion Relationship Names"
     plural: "ExpansionRelationshipNames"
@@ -1421,5 +1422,356 @@ inverse relationship (OrderBySpec.HolonType)-[OrderBySpecForExpressions]->(Order
     display_name: "Order By Spec For Expressions"
     display_plural: "Order By Spec For Expressions"
     plural: "OrderBySpecForExpressions"
+  }
+}
+
+holon Bind.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends QueryExpression.HolonType
+  header {
+    description: "Correlated-composition entry point. Turns an ordinary collection into a binding collection: for each input occurrence, in order, one new transient BindingRecord binding BindingName to that occurrence's holon. Duplicate occurrences produce separate records. As a root it consumes the caller's collection; as a successor, its predecessor's result. Its input must not be a binding collection. The result binding schema has one variable, typed by the input collection's declared ElementType."
+    display_name: "Bind"
+    display_plural: "Bind Expressions"
+    plural: "BindExpressions"
+  }
+  relationships {
+    InstanceProperties -> BindingName.PropertyType
+  }
+}
+
+holon ExtendBindings.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends QueryExpression.HolonType
+  header {
+    description: "Correlated navigation. Successor-only: requires a binding collection input. For each input record, in order, navigates from the source variable's bound holon over ExpansionRelationshipName, resolved declared-or-inverse against the source variable's declared type, and creates one new BindingRecord per qualifying target, in traversal order, binding every input variable as before plus TargetBindingName to the target. Records with no qualifying target are dropped. The optional ExpansionPredicate is target-local. All validation precedes any member read."
+    display_name: "Extend Bindings"
+    display_plural: "Extend Bindings Expressions"
+    plural: "ExtendBindingsExpressions"
+  }
+  relationships {
+    InstanceProperties -> [SourceBindingName.PropertyType, ExpansionRelationshipName.PropertyType, TargetBindingName.PropertyType]
+    InstanceRelationships -> (ExtendBindings.HolonType)-[ExpansionPredicate]->(QueryPredicate.HolonType)
+  }
+}
+
+holon BindingRecord.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends HolonType.TypeDescriptor
+  header {
+    description: "Runtime-only. The complete set of variable bindings for one correlated match: ordered BindingEntry holons, one per variable of the step's binding schema, in schema order. Each record is a distinct transient holon with its own reference identity. Never staged or committed."
+    display_name: "Binding Record"
+    display_plural: "Binding Records"
+    plural: "BindingRecords"
+  }
+  relationships {
+    InstanceRelationships -> (BindingRecord.HolonType)-[Bindings]->(BindingEntry.HolonType)
+  }
+}
+
+holon BindingEntry.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends HolonType.TypeDescriptor
+  header {
+    description: "Runtime-only. Binds one variable of a BindingRecord to the original holon it matched, which is never cloned or mutated. Never staged or committed."
+    display_name: "Binding Entry"
+    display_plural: "Binding Entries"
+    plural: "BindingEntries"
+  }
+  relationships {
+    InstanceProperties -> VariableName.PropertyType
+    InstanceRelationships -> (BindingEntry.HolonType)-[BoundHolon]->(HolonType.TypeDescriptor)
+  }
+}
+
+holon BindingSchema.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends HolonType.TypeDescriptor
+  header {
+    description: "Runtime-only, execution-local. The ordered variables in scope for a binding collection and the declared type of each. Resolved from definitions and declared types, never from members, so it exists even for empty input. Belongs to one execution; never cached on definitions or committed."
+    display_name: "Binding Schema"
+    display_plural: "Binding Schemas"
+    plural: "BindingSchemas"
+  }
+  relationships {
+    InstanceRelationships -> (BindingSchema.HolonType)-[BindingVariables]->(BindingVariable.HolonType)
+  }
+}
+
+holon BindingVariable.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends HolonType.TypeDescriptor
+  header {
+    description: "Runtime-only. One variable of a BindingSchema: its name and its declared holon type."
+    display_name: "Binding Variable"
+    display_plural: "Binding Variables"
+    plural: "BindingVariables"
+  }
+  relationships {
+    InstanceProperties -> VariableName.PropertyType
+    InstanceRelationships -> (BindingVariable.HolonType)-[VariableType]->(HolonType.TypeDescriptor)
+  }
+}
+
+property BindingName.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapStringValueType.StringValueType
+  IsValueRequired true
+  header {
+    description: "Name of the variable a Bind introduces. Variable names are case-sensitive and nonempty, contain neither dots nor whitespace, and are compared exactly as written."
+    display_name: "Binding Name"
+    display_plural: "Binding Names"
+    plural: "BindingNames"
+  }
+}
+
+property SourceBindingName.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapStringValueType.StringValueType
+  IsValueRequired true
+  header {
+    description: "Name of the in-scope variable an ExtendBindings navigates from. It must name a variable of the input binding schema."
+    display_name: "Source Binding Name"
+    display_plural: "Source Binding Names"
+    plural: "SourceBindingNames"
+  }
+}
+
+property TargetBindingName.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapStringValueType.StringValueType
+  IsValueRequired true
+  header {
+    description: "Name of the variable an ExtendBindings introduces for each traversal target. It must satisfy the variable-name rules and must not already be in scope."
+    display_name: "Target Binding Name"
+    display_plural: "Target Binding Names"
+    plural: "TargetBindingNames"
+  }
+}
+
+property VariableName.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapStringValueType.StringValueType
+  IsValueRequired true
+  header {
+    description: "Name of a binding variable, on a BindingEntry or a BindingVariable. Case-sensitive and compared exactly as written."
+    display_name: "Variable Name"
+    display_plural: "Variable Names"
+    plural: "VariableNames"
+  }
+}
+
+def relationship (BindingRecord.HolonType)-[Bindings]->(BindingEntry.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> OneOrMore.CardinalityConstraint
+    HasInverse -> BindingEntryOf
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source BindingRecord.HolonType
+  target BindingEntry.HolonType
+  ordered
+  deletion_semantic Block
+  header {
+    description: "Ordered entries of a BindingRecord. Entry order is the binding schema's variable order. Runtime-only."
+    display_name: "Bindings"
+    display_plural: "Bindings"
+    plural: "Bindings"
+  }
+}
+
+inverse relationship (BindingEntry.HolonType)-[BindingEntryOf]->(BindingRecord.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source BindingEntry.HolonType
+  target BindingRecord.HolonType
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+  }
+  deletion_semantic Block
+  header {
+    description: "Inverse of Bindings, from an entry to the one record it belongs to."
+    display_name: "Binding Entry Of"
+    display_plural: "Binding Entry Of"
+    plural: "BindingEntryOf"
+  }
+}
+
+def relationship (BindingEntry.HolonType)-[BoundHolon]->(HolonType.TypeDescriptor) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+    HasInverse -> BoundInEntry
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source BindingEntry.HolonType
+  target HolonType.TypeDescriptor
+  deletion_semantic Allow
+  header {
+    description: "The original holon a BindingEntry binds: any holon of any type and phase, referenced, never cloned. Runtime-only."
+    display_name: "Bound Holon"
+    display_plural: "Bound Holons"
+    plural: "BoundHolons"
+  }
+}
+
+inverse relationship (HolonType.TypeDescriptor)-[BoundInEntry]->(BindingEntry.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source HolonType.TypeDescriptor
+  target BindingEntry.HolonType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  deletion_semantic Allow
+  header {
+    description: "Inverse of BoundHolon, from a holon to the binding entries that bind it. Binding entries are never staged or committed, so occurrences are never materialized on bound holons."
+    display_name: "Bound In Entry"
+    display_plural: "Bound In Entries"
+    plural: "BoundInEntries"
+  }
+}
+
+def relationship (BindingSchema.HolonType)-[BindingVariables]->(BindingVariable.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> OneOrMore.CardinalityConstraint
+    HasInverse -> BindingVariableOf
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source BindingSchema.HolonType
+  target BindingVariable.HolonType
+  ordered
+  deletion_semantic Block
+  header {
+    description: "Ordered variables in scope for a binding collection. Runtime-only."
+    display_name: "Binding Variables"
+    display_plural: "Binding Variables"
+    plural: "BindingVariables"
+  }
+}
+
+inverse relationship (BindingVariable.HolonType)-[BindingVariableOf]->(BindingSchema.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source BindingVariable.HolonType
+  target BindingSchema.HolonType
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+  }
+  deletion_semantic Block
+  header {
+    description: "Inverse of BindingVariables, from a variable to the one schema it belongs to."
+    display_name: "Binding Variable Of"
+    display_plural: "Binding Variable Of"
+    plural: "BindingVariableOf"
+  }
+}
+
+def relationship (BindingVariable.HolonType)-[VariableType]->(HolonType.TypeDescriptor) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+    HasInverse -> VariableTypeFor
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source BindingVariable.HolonType
+  target HolonType.TypeDescriptor
+  deletion_semantic Block
+  header {
+    description: "The declared holon type of a binding variable. Runtime-only."
+    display_name: "Variable Type"
+    display_plural: "Variable Types"
+    plural: "VariableTypes"
+  }
+}
+
+inverse relationship (HolonType.TypeDescriptor)-[VariableTypeFor]->(BindingVariable.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source HolonType.TypeDescriptor
+  target BindingVariable.HolonType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  deletion_semantic Block
+  header {
+    description: "Inverse of VariableType, from a holon-type descriptor to the binding variables declared at it."
+    display_name: "Variable Type For"
+    display_plural: "Variable Type For"
+    plural: "VariableTypeFor"
+  }
+}
+
+def relationship (QueryExpressionExecution.HolonType)-[ResultBindingSchema]->(BindingSchema.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ZeroOrOne.CardinalityConstraint
+    HasInverse -> ResultBindingSchemaOf
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source QueryExpressionExecution.HolonType
+  target BindingSchema.HolonType
+  deletion_semantic Block
+  header {
+    description: "Runtime-only. The binding schema of a step's binding-collection Result, published together with Result when the step completes. Bind and ExtendBindings record a new schema; Filter, OrderBy, Skip, Limit, and Distinct record their input schema by identity; every other expression records none, ending binding scope."
+    display_name: "Result Binding Schema"
+    display_plural: "Result Binding Schemas"
+    plural: "ResultBindingSchemas"
+  }
+}
+
+inverse relationship (BindingSchema.HolonType)-[ResultBindingSchemaOf]->(QueryExpressionExecution.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source BindingSchema.HolonType
+  target QueryExpressionExecution.HolonType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  deletion_semantic Block
+  header {
+    description: "Inverse of ResultBindingSchema, from a binding schema to the executions whose results it describes."
+    display_name: "Result Binding Schema Of"
+    display_plural: "Result Binding Schema Of"
+    plural: "ResultBindingSchemaOf"
+  }
+}
+
+def relationship (ExtendBindings.HolonType)-[ExpansionPredicate]->(QueryPredicate.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ZeroOrOne.CardinalityConstraint
+    HasInverse -> ExpansionPredicateForExtendBindings
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source ExtendBindings.HolonType
+  target QueryPredicate.HolonType
+  deletion_semantic Block
+  header {
+    description: "Optional target-local predicate attached to an ExtendBindings expression, with the same contract as Expand's ExpansionPredicate: validated against the target variable's declared type and evaluated against each candidate target."
+    display_name: "Expansion Predicate"
+    display_plural: "Expansion Predicates"
+    plural: "ExpansionPredicates"
+  }
+}
+
+inverse relationship (QueryPredicate.HolonType)-[ExpansionPredicateForExtendBindings]->(ExtendBindings.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source QueryPredicate.HolonType
+  target ExtendBindings.HolonType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  deletion_semantic Block
+  header {
+    description: "Inverse of ExtendBindings' ExpansionPredicate."
+    display_name: "Expansion Predicate For Extend Bindings"
+    display_plural: "Expansion Predicate For Extend Bindings"
+    plural: "ExpansionPredicateForExtendBindings"
   }
 }

@@ -306,6 +306,9 @@ impl DancerRelationshipTypeName {
 /// Canonical Query Schema relationship type names consumed by the Query runtime (QRY1/QRY2/QRY4a).
 #[derive(Debug, Clone, VariantNames)]
 pub enum QueryRelationshipTypeName {
+    BindingVariables,
+    Bindings,
+    BoundHolon,
     ExecutesExpression,
     ExecutesQuery,
     ExecutionResult,
@@ -320,8 +323,10 @@ pub enum QueryRelationshipTypeName {
     Predicate,
     Predicates,
     Result,
+    ResultBindingSchema,
     RootExpression,
     SeedPredicate,
+    VariableType,
 }
 
 impl QueryRelationshipTypeName {

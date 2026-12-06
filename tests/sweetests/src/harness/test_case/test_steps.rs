@@ -275,6 +275,11 @@ pub enum QueryExpectation {
     OwnsOfFocalSpace { must_include: Vec<TestReference> },
     /// The run (or `begin_execution`) fails with this error kind; no result is recorded.
     Error(HolonErrorKind),
+    /// Success; the result is a binding collection. Each record binds, in order,
+    /// one holon per `(VariableName, declared type name)` of `variables`; `records`
+    /// lists each record's bound holons, in result order. The direct route also
+    /// checks the final step's `ResultBindingSchema` against `variables`.
+    Bindings { variables: Vec<(String, String)>, records: Vec<Vec<TestReference>> },
 }
 
 /// A saved subject addressed by fixture identity, enumeration key, or lineage traversal.

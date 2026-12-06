@@ -74,6 +74,7 @@ holon Person.HolonType {
   }
   relationships {
     InstanceProperties -> Name.PropertyType
+    InstanceRelationships -> (Person.HolonType)-[LivesIn]->(City.HolonType)
   }
 }
 
@@ -109,6 +110,67 @@ inverse relationship (Person.HolonType)-[AuthorOf]->(Book.HolonType) {
     display_name: "AuthorOf"
     display_plural: "AuthorOf Relationships"
     plural: "AuthorOfRelationships"
+  }
+}
+
+holon City.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends HolonType.TypeDescriptor
+  header {
+    description: "A city, the third type of the correlated-query example."
+    display_name: "City"
+    display_plural: "Cities"
+    plural: "Cities"
+  }
+  relationships {
+    InstanceProperties -> [Name.PropertyType, Population.PropertyType]
+  }
+}
+
+property Population.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapIntegerValueType.IntegerValueType
+  header {
+    description: "Number of inhabitants of a city."
+    display_name: "Population"
+    display_plural: "Populations"
+    plural: "Populations"
+  }
+}
+
+def relationship (Person.HolonType)-[LivesIn]->(City.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+    HasInverse -> HomeOf
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source Person.HolonType
+  target City.HolonType
+  deletion_semantic Allow
+  header {
+    description: "A city a person lives in."
+    display_name: "LivesIn"
+    display_plural: "LivesIn Relationships"
+    plural: "LivesInRelationships"
+  }
+}
+
+inverse relationship (City.HolonType)-[HomeOf]->(Person.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source City.HolonType
+  target Person.HolonType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  deletion_semantic Block
+  header {
+    description: "A person living in a city. Inverse of LivesIn."
+    display_name: "HomeOf"
+    display_plural: "HomeOf Relationships"
+    plural: "HomeOfRelationships"
   }
 }
 

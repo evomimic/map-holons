@@ -1,4 +1,5 @@
 pub mod authoring;
+mod bindings;
 mod distinct;
 mod element_type;
 mod order_by;
