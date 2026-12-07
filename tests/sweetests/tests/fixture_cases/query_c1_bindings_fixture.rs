@@ -58,11 +58,13 @@ const SAVED_QUERY_KEY: &str = "Query.QryC1Saved";
 ///   fixed record surface back to [A, B], ending binding scope;
 /// - unqualified selectors resolve on `BindingRecord`'s effective surface:
 ///   `Filter(Key contains ...)` is valid, and keyless records have no `Key`, so
-///   nothing matches; `Expand(DescribedBy)` yields each record's descriptor.
+///   nothing matches; `OrderBy(Key)` ties every record, so [B, A] keeps its order;
+///   `Expand(DescribedBy)` yields each record's descriptor.
 ///
 /// Failures: `Bind` over a binding collection, a root `ExtendBindings`, rebinding,
 /// an unknown source variable, an invalid variable name, `ExtendBindings` after
-/// `Expand`, and a mid-chain failure are `InvalidParameter`; a relationship the
+/// `Expand`, a mid-chain failure, and an `OrderBySpec` qualified by
+/// `SourceBindingName` are `InvalidParameter`; a relationship the
 /// source variable's type lacks, and Filter and OrderBy selectors naming a property
 /// `BindingRecord` does not declare, are `DescriptorDeclarationNotFound`. Definition errors fail on empty input.
 pub fn query_c1_bindings_fixture() -> Result<DancesTestCase, HolonError> {
@@ -367,6 +369,26 @@ pub fn query_c1_bindings_fixture() -> Result<DancesTestCase, HolonError> {
     let record_order = author.authoring.order_by("OrderBy.QryC1RecordTitle", vec![title_spec])?;
     let unqualified_order_query = bound_then(&mut author, "UnqualifiedOrder", record_order)?;
 
+    // Ordering by the inherited `Key`: unqualified it is valid, and keyless records
+    // all tie, so input order holds. Qualified by `book`, it must be refused, not
+    // answered as the unqualified sort.
+    let key_spec = author.authoring.spec(
+        "OrderBySpec.QryC1RecordKey",
+        Some(MapString("Key".to_string()).to_base_value()),
+        None,
+        None,
+    )?;
+    let key_order = author.authoring.order_by("OrderBy.QryC1RecordKey", vec![key_spec])?;
+    let key_order_query = bound_then(&mut author, "RecordKeyOrder", key_order)?;
+    let mut qualified_key = instance_properties("PropertyName", "Key");
+    qualified_key.extend(instance_properties("SourceBindingName", "book"));
+    let spec_type = author.authoring.spec_type.clone();
+    let qualified_spec =
+        author.authoring.described("OrderBySpec.QryC1QualifiedKey", qualified_key, spec_type)?;
+    let qualified_order =
+        author.authoring.order_by("OrderBy.QryC1QualifiedKey", vec![qualified_spec])?;
+    let qualified_order_query = bound_then(&mut author, "QualifiedOrder", qualified_order)?;
+
     let nobody =
         extend(&mut author, "MidChainNobody", ("nobody", PERSON_TO_CITY_RELATIONSHIP, "city"))?;
     let mid_chain_query = author_then(&mut author, "MidChain", nobody)?;
@@ -491,6 +513,12 @@ pub fn query_c1_bindings_fixture() -> Result<DancesTestCase, HolonError> {
                 "an inherited Key selector on keyless binding records matches nothing",
             ),
             (
+                &key_order_query,
+                books(&[&book_b, &book_a]),
+                bindings(&variables(&[("book", "Book")]), rows(&[&[&book_b], &[&book_a]])),
+                "an unqualified Key order on keyless binding records keeps input order",
+            ),
+            (
                 &described_by_query,
                 books(&[&book_a, &book_b]),
                 QueryExpectation::Members(vec![record_type.clone(), record_type.clone()]),
@@ -549,6 +577,18 @@ pub fn query_c1_bindings_fixture() -> Result<DancesTestCase, HolonError> {
                 books(&[]),
                 HolonErrorKind::DescriptorDeclarationNotFound,
                 "an OrderBy selector naming a property BindingRecord lacks",
+            ),
+            (
+                &qualified_order_query,
+                books(&[&book_a, &book_b]),
+                HolonErrorKind::InvalidParameter,
+                "a variable-qualified OrderBy spec",
+            ),
+            (
+                &qualified_order_query,
+                books(&[]),
+                HolonErrorKind::InvalidParameter,
+                "a variable-qualified OrderBy spec over empty input",
             ),
             (
                 &mid_chain_query,

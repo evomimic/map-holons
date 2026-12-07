@@ -4578,6 +4578,40 @@ mod tests {
     }
 
     #[test]
+    fn a_qualified_order_by_spec_is_refused_even_for_empty_input() {
+        let fixture = binding_fixture();
+        // `Key` is a valid unqualified selector on BindingRecord, so only the
+        // qualification can fail this spec.
+        let qualified_order_by = || {
+            let mut spec = fixture.described("spec", "OrderBySpec");
+            spec.with_property_value(QueryPropertyTypeName::SourceBindingName, "book").unwrap();
+            spec.with_property_value(QueryPropertyTypeName::PropertyName, "Key").unwrap();
+            let mut order_by = fixture.described_as("order-by", Q::OrderBy);
+            order_by
+                .add_related_holons(QueryRelationshipTypeName::OrderBySpecs, vec![spec.into()])
+                .unwrap();
+            order_by
+        };
+        for input in
+            [fixture.collection("empty"), fixture.collection_of("books", BOOK, &[20, 28, 27])]
+        {
+            let mut bind = fixture.bind("book");
+            chain(&mut bind, &qualified_order_by());
+            let (instance, result) = fixture.run_with(&bind, input);
+            let error = result.unwrap_err();
+            assert!(
+                matches!(&error, HolonError::InvalidParameter(message)
+                    if message.contains("SourceBindingName")),
+                "unexpected error: {error:?}"
+            );
+            let steps = step_records(&instance);
+            assert_step(&steps[0], ExecutionStatus::Complete, true);
+            assert_step(&steps[1], ExecutionStatus::Failed, false);
+            assert!(result_schema(&steps[1]).is_none(), "no schema without a Result");
+        }
+    }
+
+    #[test]
     fn predicates_are_placed_only_on_their_owners() {
         let fixture = binding_fixture();
         let predicate: HolonReference = fixture.described("predicate", "QueryPredicate").into();
