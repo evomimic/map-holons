@@ -250,6 +250,14 @@
               "$ref": "Name.PropertyType"
             }
           ]
+        },
+        {
+          "name": "InstanceRelationships",
+          "target": [
+            {
+              "$ref": "(Person.HolonType)-[LivesIn]->(City.HolonType)"
+            }
+          ]
         }
       ]
     },
@@ -357,6 +365,200 @@
           "target": [
             {
               "$ref": "Book.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrMore.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "City.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "City",
+        "TypeNamePlural": "Cities",
+        "DisplayName": "City",
+        "DisplayNamePlural": "Cities",
+        "Description": "A city, the third type of the correlated-query example."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "HolonType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "BookAuthorInverseSchema"
+            }
+          ]
+        },
+        {
+          "name": "InstanceProperties",
+          "target": [
+            {
+              "$ref": "Name.PropertyType"
+            },
+            {
+              "$ref": "Population.PropertyType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Population.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "Population",
+        "TypeNamePlural": "Populations",
+        "DisplayName": "Population",
+        "DisplayNamePlural": "Populations",
+        "Description": "Number of inhabitants of a city."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "BookAuthorInverseSchema"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapIntegerValueType.IntegerValueType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(Person.HolonType)-[LivesIn]->(City.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "LivesIn",
+        "TypeNamePlural": "LivesInRelationships",
+        "DisplayName": "LivesIn",
+        "DisplayNamePlural": "LivesIn Relationships",
+        "Description": "A city a person lives in.",
+        "IsDefinitional": true,
+        "DeletionSemantic": "Allow"
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "DeclaredRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "BookAuthorInverseSchema"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "Person.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "City.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "HasInverse",
+          "target": [
+            {
+              "$ref": "(City.HolonType)-[HomeOf]->(Person.HolonType)"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrMore.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(City.HolonType)-[HomeOf]->(Person.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "HomeOf",
+        "TypeNamePlural": "HomeOfRelationships",
+        "DisplayName": "HomeOf",
+        "DisplayNamePlural": "HomeOf Relationships",
+        "Description": "A person living in a city. Inverse of LivesIn.",
+        "DeletionSemantic": "Block"
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "InverseRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "BookAuthorInverseSchema"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "City.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "Person.HolonType"
             }
           ]
         },

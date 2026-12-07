@@ -1,7 +1,7 @@
 //! Shared predicate validation and evaluation for QueryCore.
 //!
-//! `Filter`, `SeedHolons.SeedPredicate` and `Expand.ExpansionPredicate` all use
-//! this one evaluator. Evaluation has two phases:
+//! `Filter`, `SeedHolons.SeedPredicate`, `Expand.ExpansionPredicate` and
+//! `ExtendBindings.ExpansionPredicate` all use this one evaluator. Evaluation has two phases:
 //!
 //! - [`validate`] checks a predicate definition against a collection's
 //!   declared `ElementType` and returns an execution-local
@@ -20,6 +20,14 @@
 //! children that are not predicates, and cycles are definition errors. Nothing
 //! is ever answered with unfiltered members, and neither phase writes to the
 //! definitions.
+//!
+//! Selectors are unqualified: they resolve against the declared `ElementType`'s
+//! effective surface, so on a binding collection they address `BindingRecord`
+//! itself, not a bound variable.
+//! A comparison leaf carrying `SourceBindingName`, at any depth and in every
+//! predicate context, is refused during validation, before any member is read.
+//! Variable-qualified selection is not supported, and a qualified leaf must
+//! never be answered as if it were unqualified.
 //!
 //! Authored literals are checked for declared-type compatibility, runtime
 //! representation, existing value semantics and effective configured constraints
@@ -247,6 +255,7 @@ fn validate_comparison(
     predicate: &HolonReference,
     element_type: &HolonDescriptor,
 ) -> Result<ResolvedComparison, HolonError> {
+    reject_qualified_selector(predicate)?;
     let property_name = read_property_name(predicate)?;
     let operator = OperatorDescriptor::from_holon(require_single_related(
         predicate,
@@ -273,6 +282,19 @@ fn validate_comparison(
 
     let operand_values = validate_operands(&operator, &operands)?;
     Ok(ResolvedComparison { property_name, required, operator, operands: operand_values })
+}
+
+/// Refuses a variable-qualified leaf. A property read is a plain lookup in every
+/// phase, so an undeclared `SourceBindingName` on a saved leaf reads as absent.
+fn reject_qualified_selector(predicate: &HolonReference) -> Result<(), HolonError> {
+    match predicate.property_value(QueryPropertyTypeName::SourceBindingName)? {
+        None => Ok(()),
+        Some(_) => Err(HolonError::InvalidParameter(format!(
+            "ComparisonPredicate {} carries {}; variable-qualified selectors are not supported",
+            predicate.summarize()?,
+            QueryPropertyTypeName::SourceBindingName.as_property_name()
+        ))),
+    }
 }
 
 /// Reads the required, default-less `PropertyName` selector. It must be a
@@ -519,6 +541,41 @@ mod tests {
             matches!(&error, HolonError::MissingRequiredRelationship { relationship, .. } if relationship == "Operator"),
             "unexpected error: {error:?}"
         );
+    }
+
+    /// A `Contains` leaf over `Title` that names `source` as its variable.
+    fn qualified_leaf(world: &PredicateWorld, source: &str) -> HolonReference {
+        let leaf = world.contains("Title", "x");
+        let HolonReference::Transient(mut transient) = leaf.clone() else {
+            panic!("test leaves are transient");
+        };
+        transient.with_property_value(QueryPropertyTypeName::SourceBindingName, source).unwrap();
+        leaf
+    }
+
+    #[test]
+    fn a_qualified_leaf_is_refused_at_any_depth_before_resolution() {
+        let world = world();
+        // `Title` resolves on Book, so only the qualification can fail these.
+        let cases = [
+            ("root", qualified_leaf(&world, "book")),
+            ("under Not", world.not(vec![qualified_leaf(&world, "book")])),
+            (
+                "nested in AllOf and AnyOf",
+                world.all_of(vec![
+                    world.contains("Title", "x"),
+                    world.any_of(vec![world.contains("Title", "y"), qualified_leaf(&world, "b")]),
+                ]),
+            ),
+        ];
+        for (case, predicate) in cases {
+            let error = validate(&predicate, &book(&world)).unwrap_err();
+            assert!(
+                matches!(&error, HolonError::InvalidParameter(message)
+                    if message.contains("SourceBindingName")),
+                "{case}: unexpected error: {error:?}"
+            );
+        }
     }
 
     // ---- Authored literals --------------------------------------------------

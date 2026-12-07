@@ -1,6 +1,6 @@
 //! QueryCore — descriptor-backed Query runtime (QRY1 scaffold, QRY2 navigation,
 //! QRY4a ordering and pagination, QRY4b identity-based Distinct, QRY-F1
-//! predicate filtering).
+//! predicate filtering, QRY-C1 binding records).
 //!
 //! This module is the internal direct-execution seam for a reusable `Query`
 //! definition. It owns the definition/runtime boundary:
@@ -13,8 +13,9 @@
 //!   caller-supplied input;
 //! - `Pending -> Running -> Complete | Failed` status progression;
 //! - execution of the root expression and each `Next` successor in turn —
-//!   `SeedHolons` (root only), `Expand`, `Filter`, `OrderBy`, `Distinct`, `Skip`, and
-//!   `Limit` — with `HolonError::NotImplemented` for every other concrete kind.
+//!   `SeedHolons` (root only), `Expand`, `Filter`, `OrderBy`, `Distinct`, `Skip`,
+//!   `Limit`, `Bind`, and `ExtendBindings` (successor only) — with
+//!   `HolonError::NotImplemented` for every other concrete kind.
 //!
 //! Type admission and dispatch use descriptor identity through the shared
 //! inheritance facilities: a holon is admitted, and an expression dispatched,
@@ -36,8 +37,10 @@
 //! source or a transform. The runtime enforces the operator-specific rule in
 //! [`QueryReference::begin_execution`]: a root `SeedHolons` accepts no input (a
 //! supplied collection is a contract error, not an ignored operand); a root
-//! transform (`Expand`, `Filter`, `OrderBy`, `Distinct`, `Skip`, `Limit`) requires
-//! exactly one `HolonCollectionReference`. When present, the
+//! transform (`Expand`, `Filter`, `OrderBy`, `Distinct`, `Skip`, `Limit`, `Bind`)
+//! requires exactly one `HolonCollectionReference`; a root `ExtendBindings` is
+//! `InvalidParameter` with or without one, because a root has no input binding
+//! scope to extend. When present, the
 //! caller's collection holon is linked as `Input` by identity; it is never copied.
 //!
 //! Declared type: every operand and result collection declares exactly one
@@ -46,8 +49,8 @@
 //! members' own descriptors, so they are validated even for empty input. Each
 //! step's result declares its output type: `SeedHolons` the focal space's
 //! `Owns` target type, `Expand` the target type of the relationship it
-//! navigates, and `Filter`, `OrderBy`, `Distinct`, `Skip`, and `Limit` their
-//! input type.
+//! navigates, `Filter`, `OrderBy`, `Distinct`, `Skip`, and `Limit` their
+//! input type, and `Bind` and `ExtendBindings` `BindingRecord`.
 //! The engine trusts member conformance to the declared type; establishing it
 //! belongs to the data lifecycle, not to query execution.
 //!
@@ -66,7 +69,20 @@
 //! attachment on any other expression kind is a placement error, and two
 //! attachments of one kind are `MultipleRelatedHolons`; neither is ever
 //! answered with unfiltered members. Unsupported predicate forms and operators
-//! fail with `HolonError::NotImplemented`.
+//! fail with `HolonError::NotImplemented`. `ExtendBindings.ExpansionPredicate`
+//! follows the same contract as Expand's, against the target variable's type.
+//!
+//! Binding scope (see [`super::bindings`]): `Bind` and `ExtendBindings` publish
+//! a new `ResultBindingSchema`; `Filter`, `OrderBy`, `Distinct`, `Skip`, and
+//! `Limit` publish their input schema by identity; every other kind publishes
+//! none, which ends binding scope. A schema is published together with its
+//! step's `Result`, so a failed step records neither, and it is recorded even
+//! for empty input. Only a predecessor supplies a step's input schema: a root
+//! never has one, so a caller-supplied collection of `BindingRecord`s cannot
+//! import a binding scope. Within scope, an unqualified selector or expansion
+//! resolves on `BindingRecord`'s effective declared surface, like any other
+//! element type: inherited `Key` and `DescribedBy` are available, and a name
+//! `BindingRecord` does not declare fails as undeclared.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -78,6 +94,7 @@ use type_names::{
     QueryPropertyTypeName, QueryRelationshipTypeName, ToRelationshipName,
 };
 
+use super::bindings::{self, BindingSchema};
 use super::predicate::{self, ResolvedPredicate};
 use super::{distinct, element_type, order_by, pagination};
 use crate::core_shared_objects::transactions::TransactionContext;
@@ -332,6 +349,8 @@ impl QueryExecution {
         // chain is expected until the predicate/operator track lands.
         let mut visited = HashSet::new();
         visited.insert(expression.reference_id_string());
+        // The predecessor's published schema; a root never has one.
+        let mut input_schema: Option<BindingSchema> = None;
 
         loop {
             let step = self.executions.len() - 1;
@@ -357,12 +376,19 @@ impl QueryExecution {
             // a chained successor must not pass through unfiltered either.
             reject_misplaced_predicates(&expression, &kind)?;
 
-            let (members, element_type) = match &kind {
+            let (members, element_type, result_schema) = match &kind {
                 ExpressionKind::SeedHolons => {
-                    seed_holons(&self.instance.clone().into(), &expression)?
+                    let (members, element_type) =
+                        seed_holons(&self.instance.clone().into(), &expression)?;
+                    (members, element_type, None)
                 }
                 ExpressionKind::Expand => {
-                    expand(&self.step_input(step)?, &expansion_name(&expression)?, &expression)?
+                    let (members, element_type) = expand(
+                        &self.step_input(step)?,
+                        &expansion_name(&expression)?,
+                        &expression,
+                    )?;
+                    (members, element_type, None)
                 }
                 // The predicate is validated against the declared type before
                 // any member is read, so it fails even for an empty collection.
@@ -373,7 +399,7 @@ impl QueryExecution {
                         &require_single_related(&expression, QueryRelationshipTypeName::Predicate)?,
                         &element_type,
                     )?;
-                    (predicate::filter(&input.members()?, &predicate)?, element_type)
+                    (predicate::filter(&input.members()?, &predicate)?, element_type, input_schema)
                 }
                 // Specs and their selectors are resolved against the declared
                 // type before any member is read, so an invalid spec fails even
@@ -384,12 +410,13 @@ impl QueryExecution {
                     (
                         order_by::order_by(&expression, &element_type, &input.members()?)?,
                         element_type,
+                        input_schema,
                     )
                 }
                 // Parameter-free: no argument to validate before reading input.
                 ExpressionKind::Distinct => {
                     let input = self.step_input(step)?;
-                    (distinct::distinct(&input.members()?), input.element_type()?)
+                    (distinct::distinct(&input.members()?), input.element_type()?, input_schema)
                 }
                 // The count is read before the input, so an invalid count fails
                 // even for an empty collection.
@@ -397,13 +424,35 @@ impl QueryExecution {
                     let count =
                         pagination::read_count(&expression, QueryPropertyTypeName::SkipCount)?;
                     let input = self.step_input(step)?;
-                    (pagination::skip(&input.members()?, count), input.element_type()?)
+                    (
+                        pagination::skip(&input.members()?, count),
+                        input.element_type()?,
+                        input_schema,
+                    )
                 }
                 ExpressionKind::Limit => {
                     let count =
                         pagination::read_count(&expression, QueryPropertyTypeName::LimitCount)?;
                     let input = self.step_input(step)?;
-                    (pagination::limit(&input.members()?, count), input.element_type()?)
+                    (
+                        pagination::limit(&input.members()?, count),
+                        input.element_type()?,
+                        input_schema,
+                    )
+                }
+                ExpressionKind::Bind => {
+                    let (members, element_type, schema) =
+                        bindings::bind(&context, &self.step_input(step)?, &expression)?;
+                    (members, element_type, Some(schema))
+                }
+                ExpressionKind::ExtendBindings => {
+                    let (members, element_type, schema) = bindings::extend_bindings(
+                        &context,
+                        &self.step_input(step)?,
+                        input_schema.as_ref(),
+                        &expression,
+                    )?;
+                    (members, element_type, Some(schema))
                 }
                 ExpressionKind::Unsupported(type_name) => {
                     return Err(HolonError::NotImplemented(format!(
@@ -423,7 +472,14 @@ impl QueryExecution {
                 QueryRelationshipTypeName::Result,
                 vec![result_reference.clone()],
             )?;
+            if let Some(schema) = &result_schema {
+                self.executions[step].add_related_holons(
+                    QueryRelationshipTypeName::ResultBindingSchema,
+                    vec![schema.holon().clone()],
+                )?;
+            }
             set_status(&mut self.executions[step], ExecutionStatus::Complete)?;
+            input_schema = result_schema;
             self.active_step = None;
 
             // Continuation errors from here to the next iteration concern the
@@ -484,6 +540,8 @@ enum ExpressionKind {
     Distinct,
     Skip,
     Limit,
+    Bind,
+    ExtendBindings,
     Unsupported(String),
 }
 
@@ -501,6 +559,8 @@ impl ExpressionKind {
             (QueryHolonTypeName::Distinct, Self::Distinct),
             (QueryHolonTypeName::Skip, Self::Skip),
             (QueryHolonTypeName::Limit, Self::Limit),
+            (QueryHolonTypeName::Bind, Self::Bind),
+            (QueryHolonTypeName::ExtendBindings, Self::ExtendBindings),
         ]
         .map(|(type_name, kind)| (type_name.as_holon_name(), kind));
         match classify_holon_type(expression, &supported)? {
@@ -510,8 +570,9 @@ impl ExpressionKind {
     }
 
     /// Applies the root input contract: a source takes no collection operand, a
-    /// transform requires one, and an unrecognized kind passes the operand through
-    /// unchanged so it still reaches the `NotImplemented` boundary at run time.
+    /// transform requires one, `ExtendBindings` cannot be a root at all, and an
+    /// unrecognized kind passes the operand through unchanged so it still
+    /// reaches the `NotImplemented` boundary at run time.
     fn validate_root_input(
         &self,
         expression: &HolonReference,
@@ -521,13 +582,18 @@ impl ExpressionKind {
             (Self::SeedHolons, Some(_)) => Err(HolonError::InvalidParameter(
                 "SeedHolons is a source expression and accepts no input collection".to_string(),
             )),
+            (Self::ExtendBindings, _) => Err(HolonError::InvalidParameter(format!(
+                "ExtendBindings {} is successor-only: a root has no input binding schema",
+                expression.summarize()?
+            ))),
             (
                 Self::Expand
                 | Self::Filter
                 | Self::OrderBy
                 | Self::Distinct
                 | Self::Skip
-                | Self::Limit,
+                | Self::Limit
+                | Self::Bind,
                 None,
             ) => Err(HolonError::MissingRequiredRelationship {
                 relationship: QueryRelationshipTypeName::Input.to_relationship_name().to_string(),
@@ -581,11 +647,14 @@ fn reject_misplaced_predicates(
     } else {
         None
     };
-    for (relationship, owner) in [
-        (QueryRelationshipTypeName::SeedPredicate, ExpressionKind::SeedHolons),
-        (QueryRelationshipTypeName::ExpansionPredicate, ExpressionKind::Expand),
+    for (relationship, owners) in [
+        (QueryRelationshipTypeName::SeedPredicate, &[ExpressionKind::SeedHolons][..]),
+        (
+            QueryRelationshipTypeName::ExpansionPredicate,
+            &[ExpressionKind::Expand, ExpressionKind::ExtendBindings][..],
+        ),
     ] {
-        if *kind == owner {
+        if owners.contains(kind) {
             continue;
         }
         if navigable
@@ -595,8 +664,10 @@ fn reject_misplaced_predicates(
             continue;
         }
         if !related_members(expression, relationship.clone())?.is_empty() {
+            let owners =
+                owners.iter().map(|owner| format!("{owner:?}")).collect::<Vec<_>>().join(" or ");
             return Err(HolonError::InvalidParameter(format!(
-                "{} is attached to {}, which is not a {owner:?} expression",
+                "{} is attached to {}, which is not a {owners} expression",
                 relationship.to_relationship_name(),
                 expression.summarize()?
             )));
@@ -932,12 +1003,19 @@ mod tests {
     //   29 person-2  DescribedBy -> 25
     //   25 PersonType     SourceOf -> [26]
     //   26 AuthorOf inverse       Extends -> [4] ; TargetType -> 21
+    //
+    // Correlated graph — a third type reached from Person:
+    //   25 PersonType     InstanceRelationships -> [41]
+    //   41 LivesIn declared       Extends -> [23] ; TargetType -> 40
+    //   40 CityType
+    //   24 person-1  LivesIn -> [42 paris, 43 lyon] ; 29 person-2 LivesIn -> [44 rome]
     // Definitions (Query, SeedHolons, Expand, …) are transient, described by
     // canonical `<TypeName>.HolonType` descriptors staged on first use: the
     // runtime admits and classifies by descriptor identity.
 
     const BOOK: u8 = 21;
     const PERSON: u8 = 25;
+    const CITY: u8 = 40;
     const HOLON_TYPE_ROOT: u8 = 8;
 
     fn id(value: u8) -> HolonId {
@@ -1053,6 +1131,17 @@ mod tests {
             (28, properties(&[("Key", "book-c")])),
             (30, properties(&[("Key", "book-d")])),
             (29, properties(&[("Key", "person-2")])),
+            (40, properties(&[("Key", "City.HolonType"), ("TypeName", "City")])),
+            (
+                41,
+                properties_with_flags(
+                    &[("Key", "LivesIn.Declared"), ("TypeName", "LivesIn")],
+                    &[("IsDefinitional", true)],
+                ),
+            ),
+            (42, properties(&[("Key", "city-paris")])),
+            (43, properties(&[("Key", "city-lyon")])),
+            (44, properties(&[("Key", "city-rome")])),
         ]
         .into_iter()
         .map(|(value, properties)| {
@@ -1091,6 +1180,15 @@ mod tests {
             (rel(26, CoreRelationshipTypeName::Extends), vec![id(4)]),
             (rel(26, CoreRelationshipTypeName::TargetType), vec![id(BOOK)]),
             (author_of(24), vec![id(20), id(27)]),
+            // Correlated: LivesIn declared on PersonType, targeting CityType
+            (rel(25, CoreRelationshipTypeName::InstanceRelationships), vec![id(41)]),
+            (rel(41, CoreRelationshipTypeName::Extends), vec![id(23)]),
+            (rel(41, CoreRelationshipTypeName::TargetType), vec![id(CITY)]),
+            (rel(42, CoreRelationshipTypeName::DescribedBy), vec![id(CITY)]),
+            (rel(43, CoreRelationshipTypeName::DescribedBy), vec![id(CITY)]),
+            (rel(44, CoreRelationshipTypeName::DescribedBy), vec![id(CITY)]),
+            (named(24, "LivesIn"), vec![id(42), id(43)]),
+            (named(29, "LivesIn"), vec![id(44)]),
         ]);
         let context = build_context_with_relationship_contracts(
             snapshots,
@@ -3982,5 +4080,582 @@ mod tests {
             matches!(&error, HolonError::InvalidParameter(detail) if detail.contains("ExpansionPredicate")),
             "unexpected error: {error:?}"
         );
+    }
+
+    // ---- QRY-C1 binding records, Bind, ExtendBindings -----------------------
+
+    impl Fixture {
+        /// Stages the canonical binding descriptors the runtime resolves by key.
+        fn with_binding_types(self) -> Self {
+            for type_name in ["BindingRecord", "BindingEntry", "BindingSchema", "BindingVariable"] {
+                self.type_descriptor(type_name);
+            }
+            self
+        }
+
+        fn bind(&self, binding_name: &str) -> TransientReference {
+            let mut bind = self.described_as("bind", Q::Bind);
+            bind.with_property_value(QueryPropertyTypeName::BindingName, binding_name).unwrap();
+            bind
+        }
+
+        fn extend_bindings(
+            &self,
+            source: &str,
+            relationship: &str,
+            target: &str,
+        ) -> TransientReference {
+            let mut extend = self.described_as("extend-bindings", Q::ExtendBindings);
+            extend
+                .with_property_value(QueryPropertyTypeName::SourceBindingName, source)
+                .unwrap()
+                .with_property_value(QueryPropertyTypeName::ExpansionRelationshipName, relationship)
+                .unwrap()
+                .with_property_value(QueryPropertyTypeName::TargetBindingName, target)
+                .unwrap();
+            extend
+        }
+
+        /// Runs `root` over `input`, returning the instance and the result.
+        fn run_with(
+            &self,
+            root: &TransientReference,
+            input: HolonCollectionReference,
+        ) -> (HolonReference, Result<HolonCollectionReference, HolonError>) {
+            let query = self.query_with_root(root);
+            let execution = query
+                .begin_execution(&self.context, self.focal_space(), Some(input), Vec::new())
+                .unwrap();
+            let instance: HolonReference = execution.instance().clone().into();
+            (instance, execution.run())
+        }
+    }
+
+    fn binding_fixture() -> Fixture {
+        build_fixture().with_binding_types()
+    }
+
+    fn members_of(collection: &HolonCollectionReference) -> Vec<HolonReference> {
+        collection.members().unwrap()
+    }
+
+    /// Each record's entries as `(VariableName, bound holon id)`, in order.
+    fn assignments(records: &[HolonReference]) -> Vec<Vec<(String, HolonId)>> {
+        records
+            .iter()
+            .map(|record| {
+                related_members(record, QueryRelationshipTypeName::Bindings)
+                    .unwrap()
+                    .iter()
+                    .map(|entry| {
+                        let name = match entry
+                            .property_value(QueryPropertyTypeName::VariableName)
+                            .unwrap()
+                        {
+                            Some(BaseValue::StringValue(name)) => name.0,
+                            other => panic!("unexpected VariableName: {other:?}"),
+                        };
+                        let bound =
+                            require_single_related(entry, QueryRelationshipTypeName::BoundHolon)
+                                .unwrap();
+                        (name, bound.holon_id().unwrap())
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Bound holon ids of each record, in order.
+    fn bound_ids(records: &[HolonReference]) -> Vec<Vec<HolonId>> {
+        assignments(records)
+            .into_iter()
+            .map(|entries| entries.into_iter().map(|(_, id)| id).collect())
+            .collect()
+    }
+
+    fn ids(values: &[&[u8]]) -> Vec<Vec<HolonId>> {
+        values.iter().map(|row| row.iter().map(|value| id(*value)).collect()).collect()
+    }
+
+    fn result_schema(record: &HolonReference) -> Option<HolonReference> {
+        optional_single_related(record, QueryRelationshipTypeName::ResultBindingSchema).unwrap()
+    }
+
+    /// The schema's variables as `(VariableName, declared type)`, in order.
+    fn schema_variables(schema: &HolonReference) -> Vec<(String, HolonReference)> {
+        related_members(schema, QueryRelationshipTypeName::BindingVariables)
+            .unwrap()
+            .iter()
+            .map(|variable| {
+                let name =
+                    match variable.property_value(QueryPropertyTypeName::VariableName).unwrap() {
+                        Some(BaseValue::StringValue(name)) => name.0,
+                        other => panic!("unexpected VariableName: {other:?}"),
+                    };
+                (
+                    name,
+                    require_single_related(variable, QueryRelationshipTypeName::VariableType)
+                        .unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    fn assert_invalid_parameter(
+        result: Result<HolonCollectionReference, HolonError>,
+        needle: &str,
+    ) {
+        let error = result.unwrap_err();
+        assert!(
+            matches!(&error, HolonError::InvalidParameter(detail) if detail.contains(needle)),
+            "expected InvalidParameter mentioning {needle:?}, got {error:?}"
+        );
+    }
+
+    #[test]
+    fn bind_creates_one_record_per_occurrence_including_duplicates() {
+        let fixture = binding_fixture();
+        let bind = fixture.bind("book");
+        let (instance, result) =
+            fixture.run_with(&bind, fixture.collection_of("books", BOOK, &[20, 27, 20]));
+        let result = result.unwrap();
+
+        let records = members_of(&result);
+        assert_eq!(
+            assignments(&records),
+            vec![
+                vec![("book".to_string(), id(20))],
+                vec![("book".to_string(), id(27))],
+                vec![("book".to_string(), id(20))],
+            ]
+        );
+        assert_ne!(
+            records[0], records[2],
+            "duplicate occurrences produce separate records with their own identity"
+        );
+        assert_eq!(
+            element_type_of(result.as_holon_reference()),
+            fixture.type_descriptor("BindingRecord")
+        );
+        let schema = result_schema(&step_records(&instance)[0]).expect("Bind records a schema");
+        assert_eq!(schema_variables(&schema), vec![("book".to_string(), fixture.saved(BOOK))]);
+        // The definition carries no runtime state.
+        assert!(result_schema(&bind.clone().into()).is_none());
+    }
+
+    #[test]
+    fn bind_over_empty_input_records_the_schema() {
+        let fixture = binding_fixture();
+        let (instance, result) =
+            fixture.run_with(&fixture.bind("book"), fixture.collection("empty"));
+        assert!(members_of(&result.unwrap()).is_empty());
+        let schema = result_schema(&step_records(&instance)[0]).expect("recorded for empty input");
+        assert_eq!(schema_variables(&schema), vec![("book".to_string(), fixture.saved(BOOK))]);
+    }
+
+    #[test]
+    fn bind_refuses_a_binding_collection_or_an_extension_of_one() {
+        let fixture = binding_fixture();
+        let record_type = fixture.type_descriptor("BindingRecord");
+        let pair_record = stage_canonical(&fixture.context, "PairRecord", Some(&record_type));
+        for element_type in [record_type, pair_record] {
+            let (instance, result) = fixture.run_with(
+                &fixture.bind("again"),
+                fixture.typed_collection("records", element_type, Vec::new()),
+            );
+            assert_invalid_parameter(result, "binding collection");
+            let records = step_records(&instance);
+            assert_step(&records[0], ExecutionStatus::Failed, false);
+            assert!(result_schema(&records[0]).is_none(), "a failed step publishes no schema");
+        }
+    }
+
+    #[test]
+    fn bind_root_requires_input() {
+        let fixture = binding_fixture();
+        let query = fixture.query_with_root(&fixture.bind("book"));
+        let error = query
+            .begin_execution(&fixture.context, fixture.focal_space(), None, Vec::new())
+            .unwrap_err();
+        assert!(
+            matches!(&error, HolonError::MissingRequiredRelationship { relationship, .. }
+                if relationship == "Input"),
+            "unexpected error: {error:?}"
+        );
+    }
+
+    #[test]
+    fn bind_as_a_successor_binds_the_predecessor_result_at_its_declared_type() {
+        let fixture = binding_fixture();
+        let mut expand = fixture.expand("authors", "AuthoredBy");
+        chain(&mut expand, &fixture.bind("author"));
+        let (instance, result) =
+            fixture.run_with(&expand, fixture.collection_of("books", BOOK, &[20]));
+        assert_eq!(bound_ids(&members_of(&result.unwrap())), ids(&[&[24], &[29]]));
+        let records = step_records(&instance);
+        assert!(result_schema(&records[0]).is_none(), "Expand publishes no schema");
+        assert_eq!(
+            schema_variables(&result_schema(&records[1]).unwrap()),
+            vec![("author".to_string(), fixture.saved(PERSON))]
+        );
+    }
+
+    #[test]
+    fn extend_bindings_appends_targets_in_input_then_traversal_order() {
+        let fixture = binding_fixture();
+        // book-c (28) has no author, so its record is dropped.
+        let mut bind = fixture.bind("book");
+        let mut by_author = fixture.extend_bindings("book", "AuthoredBy", "author");
+        let by_city = fixture.extend_bindings("author", "LivesIn", "city");
+        chain(&mut by_author, &by_city);
+        chain(&mut bind, &by_author);
+        let (instance, result) =
+            fixture.run_with(&bind, fixture.collection_of("books", BOOK, &[20, 28, 27]));
+        let records = members_of(&result.unwrap());
+
+        // person-1 is bound in two records; each yields its own extensions.
+        assert_eq!(
+            bound_ids(&records),
+            ids(&[&[20, 24, 42], &[20, 24, 43], &[20, 29, 44], &[27, 24, 42], &[27, 24, 43]])
+        );
+        assert_eq!(
+            assignments(&records[..1])[0].iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
+            vec!["book", "author", "city"]
+        );
+
+        let steps = step_records(&instance);
+        let after_author = members_of(&HolonCollectionReference(
+            require_single_related(&steps[1], QueryRelationshipTypeName::Result).unwrap(),
+        ));
+        assert_eq!(bound_ids(&after_author), ids(&[&[20, 24], &[20, 29], &[27, 24]]));
+        let bound_books = members_of(&HolonCollectionReference(
+            require_single_related(&steps[0], QueryRelationshipTypeName::Result).unwrap(),
+        ));
+        assert_eq!(
+            bound_ids(&bound_books),
+            ids(&[&[20], &[28], &[27]]),
+            "input records are never modified"
+        );
+        assert_eq!(
+            schema_variables(&result_schema(&steps[2]).unwrap()),
+            vec![
+                ("book".to_string(), fixture.saved(BOOK)),
+                ("author".to_string(), fixture.saved(PERSON)),
+                ("city".to_string(), fixture.saved(CITY)),
+            ]
+        );
+        assert_ne!(
+            result_schema(&steps[1]).unwrap(),
+            result_schema(&steps[2]).unwrap(),
+            "each ExtendBindings publishes a new schema"
+        );
+        assert_eq!(
+            element_type_of(
+                &require_single_related(&steps[2], QueryRelationshipTypeName::Result).unwrap()
+            ),
+            fixture.type_descriptor("BindingRecord")
+        );
+    }
+
+    #[test]
+    fn extend_bindings_navigates_inverse_names_and_keeps_duplicate_targets() {
+        let fixture = binding_fixture();
+        let mut bind = fixture.bind("author");
+        chain(&mut bind, &fixture.extend_bindings("author", "AuthorOf", "book"));
+        let (instance, result) =
+            fixture.run_with(&bind, fixture.collection_of("people", PERSON, &[24]));
+        assert_eq!(bound_ids(&members_of(&result.unwrap())), ids(&[&[24, 20], &[24, 27]]));
+        assert_eq!(
+            schema_variables(&result_schema(&step_records(&instance)[1]).unwrap())[1],
+            ("book".to_string(), fixture.saved(BOOK))
+        );
+
+        // book-d repeats person-1 among its targets: each occurrence is a record.
+        let mut bind = fixture.bind("book");
+        chain(&mut bind, &fixture.extend_bindings("book", "AuthoredBy", "author"));
+        let (_, result) = fixture.run_with(&bind, fixture.collection_of("book-d", BOOK, &[30]));
+        assert_eq!(
+            bound_ids(&members_of(&result.unwrap())),
+            ids(&[&[30, 24], &[30, 29], &[30, 24]])
+        );
+    }
+
+    #[test]
+    fn extend_bindings_definition_errors_fail_before_any_member_is_read() {
+        let fixture = binding_fixture();
+        let comparison_on = |property: &str| -> HolonReference {
+            let mut leaf = fixture.described_as("comparison", Q::ComparisonPredicate);
+            leaf.with_property_value(QueryPropertyTypeName::PropertyName, property).unwrap();
+            leaf.add_related_holons(QueryRelationshipTypeName::Operator, vec![fixture.saved(4)])
+                .unwrap();
+            leaf.into()
+        };
+        let qualified = {
+            let leaf = comparison_on("Title");
+            let HolonReference::Transient(mut transient) = leaf.clone() else { unreachable!() };
+            transient
+                .with_property_value(QueryPropertyTypeName::SourceBindingName, "book")
+                .unwrap();
+            leaf
+        };
+        let with_predicate = |predicate: HolonReference| {
+            let mut extend = fixture.extend_bindings("book", "AuthoredBy", "author");
+            extend
+                .add_related_holons(QueryRelationshipTypeName::ExpansionPredicate, vec![predicate])
+                .unwrap();
+            extend
+        };
+        let cases: Vec<(&str, TransientReference, fn(&HolonError) -> bool)> = vec![
+            (
+                "unknown source",
+                fixture.extend_bindings("nobody", "AuthoredBy", "author"),
+                |e| matches!(e, HolonError::InvalidParameter(d) if d.contains("not in scope")),
+            ),
+            (
+                "names compare as written",
+                fixture.extend_bindings("Book", "AuthoredBy", "author"),
+                |e| matches!(e, HolonError::InvalidParameter(d) if d.contains("not in scope")),
+            ),
+            (
+                "rebinding",
+                fixture.extend_bindings("book", "AuthoredBy", "book"),
+                |e| matches!(e, HolonError::InvalidParameter(d) if d.contains("already in scope")),
+            ),
+            (
+                "empty name",
+                fixture.extend_bindings("book", "AuthoredBy", ""),
+                |e| matches!(e, HolonError::InvalidParameter(d) if d.contains("variable name")),
+            ),
+            (
+                "dotted name",
+                fixture.extend_bindings("book", "AuthoredBy", "a.b"),
+                |e| matches!(e, HolonError::InvalidParameter(d) if d.contains("variable name")),
+            ),
+            (
+                "whitespace name",
+                fixture.extend_bindings("book", "AuthoredBy", "a b"),
+                |e| matches!(e, HolonError::InvalidParameter(d) if d.contains("variable name")),
+            ),
+            (
+                "undeclared relationship",
+                fixture.extend_bindings("book", "LivesIn", "city"),
+                |e| matches!(e, HolonError::DescriptorDeclarationNotFound { name, .. } if name == "LivesIn"),
+            ),
+            (
+                "predicate checked against the target type",
+                with_predicate(comparison_on("Title")),
+                |e| matches!(e, HolonError::DescriptorDeclarationNotFound { name, .. } if name == "Title"),
+            ),
+            (
+                "qualified predicate leaf",
+                with_predicate(qualified.clone()),
+                |e| matches!(e, HolonError::InvalidParameter(d) if d.contains("SourceBindingName")),
+            ),
+        ];
+        for (case, extend, expected) in cases {
+            let mut bind = fixture.bind("book");
+            chain(&mut bind, &extend);
+            let (instance, result) = fixture.run_with(&bind, fixture.collection("empty"));
+            let error = result.unwrap_err();
+            assert!(expected(&error), "{case}: unexpected error: {error:?}");
+            let steps = step_records(&instance);
+            assert_step(&steps[0], ExecutionStatus::Complete, true);
+            assert!(result_schema(&steps[0]).is_some(), "{case}: Bind keeps its schema");
+            assert_step(&steps[1], ExecutionStatus::Failed, false);
+            assert!(result_schema(&steps[1]).is_none(), "{case}: no schema without a Result");
+        }
+    }
+
+    #[test]
+    fn extend_bindings_is_successor_only() {
+        let fixture = binding_fixture();
+        let extend = fixture.extend_bindings("book", "AuthoredBy", "author");
+        let query = fixture.query_with_root(&extend);
+        for input in [None, Some(fixture.collection("caller-input"))] {
+            let error = query
+                .begin_execution(&fixture.context, fixture.focal_space(), input, Vec::new())
+                .unwrap_err();
+            assert!(
+                matches!(&error, HolonError::InvalidParameter(d) if d.contains("successor-only")),
+                "unexpected error: {error:?}"
+            );
+        }
+
+        // After Expand, binding scope has ended: there is no input schema.
+        let mut expand = fixture.expand("authors", "AuthoredBy");
+        chain(&mut expand, &fixture.extend_bindings("author", "LivesIn", "city"));
+        let (_, result) = fixture.run_with(&expand, fixture.collection_of("books", BOOK, &[20]));
+        assert_invalid_parameter(result, "binding schema");
+    }
+
+    #[test]
+    fn a_root_operand_cannot_import_a_binding_scope() {
+        let fixture = binding_fixture();
+        let bind = fixture.bind("book");
+        let (_, bound) = fixture.run_with(&bind, fixture.collection_of("books", BOOK, &[20]));
+        let records = members_of(&bound.unwrap());
+
+        // The caller re-supplies those records as a root operand.
+        let mut skip = fixture.paginate("skip", Q::Skip, Some(0));
+        chain(&mut skip, &fixture.extend_bindings("book", "AuthoredBy", "author"));
+        let (instance, result) = fixture.run_with(
+            &skip,
+            fixture.typed_collection("records", fixture.type_descriptor("BindingRecord"), records),
+        );
+        assert_invalid_parameter(result, "binding schema");
+        assert!(result_schema(&step_records(&instance)[0]).is_none());
+    }
+
+    #[test]
+    fn collection_transforms_propagate_the_schema_by_identity() {
+        let fixture = binding_fixture();
+        let mut bind = fixture.bind("book");
+        let mut skip = fixture.paginate("skip", Q::Skip, Some(1));
+        let mut limit = fixture.paginate("limit", Q::Limit, Some(10));
+        let mut distinct = fixture.described_as("distinct", Q::Distinct);
+        let extend = fixture.extend_bindings("book", "AuthoredBy", "author");
+        chain(&mut distinct, &extend);
+        chain(&mut limit, &distinct);
+        chain(&mut skip, &limit);
+        chain(&mut bind, &skip);
+        let (instance, result) =
+            fixture.run_with(&bind, fixture.collection_of("books", BOOK, &[27, 20, 20]));
+        // Skip counts record occurrences; Distinct keeps equal-assignment records.
+        assert_eq!(
+            bound_ids(&members_of(&result.unwrap())),
+            ids(&[&[20, 24], &[20, 29], &[20, 24], &[20, 29]])
+        );
+        let steps = step_records(&instance);
+        let bound = result_schema(&steps[0]).unwrap();
+        for step in &steps[1..4] {
+            assert_eq!(result_schema(step).unwrap(), bound, "propagated by identity");
+            assert_eq!(
+                element_type_of(
+                    &require_single_related(step, QueryRelationshipTypeName::Result).unwrap()
+                ),
+                fixture.type_descriptor("BindingRecord")
+            );
+        }
+        assert_ne!(result_schema(&steps[4]).unwrap(), bound);
+    }
+
+    #[test]
+    fn distinct_removes_only_repeated_references_to_one_record() {
+        let fixture = binding_fixture();
+        let (_, bound) =
+            fixture.run_with(&fixture.bind("book"), fixture.collection_of("books", BOOK, &[20]));
+        let record = members_of(&bound.unwrap()).remove(0);
+        let distinct = fixture.described_as("distinct", Q::Distinct);
+        let (_, result) = fixture.run_with(
+            &distinct,
+            fixture.typed_collection(
+                "records",
+                fixture.type_descriptor("BindingRecord"),
+                vec![record.clone(), record.clone()],
+            ),
+        );
+        assert_eq!(members_of(&result.unwrap()), vec![record]);
+    }
+
+    #[test]
+    fn an_unqualified_filter_on_a_binding_collection_fails_even_for_empty_input() {
+        let fixture = binding_fixture();
+        let mut leaf = fixture.described_as("comparison", Q::ComparisonPredicate);
+        leaf.with_property_value(QueryPropertyTypeName::PropertyName, "Title").unwrap();
+        leaf.add_related_holons(QueryRelationshipTypeName::Operator, vec![fixture.saved(4)])
+            .unwrap();
+        let mut filter = fixture.described_as("filter", Q::Filter);
+        filter.add_related_holons(QueryRelationshipTypeName::Predicate, vec![leaf.into()]).unwrap();
+        let mut bind = fixture.bind("book");
+        chain(&mut bind, &filter);
+        let (instance, result) = fixture.run_with(&bind, fixture.collection("empty"));
+        let error = result.unwrap_err();
+        assert!(
+            matches!(&error, HolonError::DescriptorDeclarationNotFound { name, .. } if name == "Title"),
+            "Title is not on BindingRecord's effective surface: {error:?}"
+        );
+        assert_step(&step_records(&instance)[1], ExecutionStatus::Failed, false);
+    }
+
+    #[test]
+    fn a_qualified_order_by_spec_is_refused_even_for_empty_input() {
+        let fixture = binding_fixture();
+        // `Key` is a valid unqualified selector on BindingRecord, so only the
+        // qualification can fail this spec.
+        let qualified_order_by = || {
+            let mut spec = fixture.described("spec", "OrderBySpec");
+            spec.with_property_value(QueryPropertyTypeName::SourceBindingName, "book").unwrap();
+            spec.with_property_value(QueryPropertyTypeName::PropertyName, "Key").unwrap();
+            let mut order_by = fixture.described_as("order-by", Q::OrderBy);
+            order_by
+                .add_related_holons(QueryRelationshipTypeName::OrderBySpecs, vec![spec.into()])
+                .unwrap();
+            order_by
+        };
+        for input in
+            [fixture.collection("empty"), fixture.collection_of("books", BOOK, &[20, 28, 27])]
+        {
+            let mut bind = fixture.bind("book");
+            chain(&mut bind, &qualified_order_by());
+            let (instance, result) = fixture.run_with(&bind, input);
+            let error = result.unwrap_err();
+            assert!(
+                matches!(&error, HolonError::InvalidParameter(message)
+                    if message.contains("SourceBindingName")),
+                "unexpected error: {error:?}"
+            );
+            let steps = step_records(&instance);
+            assert_step(&steps[0], ExecutionStatus::Complete, true);
+            assert_step(&steps[1], ExecutionStatus::Failed, false);
+            assert!(result_schema(&steps[1]).is_none(), "no schema without a Result");
+        }
+    }
+
+    #[test]
+    fn predicates_are_placed_only_on_their_owners() {
+        let fixture = binding_fixture();
+        let predicate: HolonReference = fixture.described("predicate", "QueryPredicate").into();
+        let mut bind = fixture.bind("book");
+        bind.add_related_holons(
+            QueryRelationshipTypeName::ExpansionPredicate,
+            vec![predicate.clone()],
+        )
+        .unwrap();
+        let (_, result) = fixture.run_with(&bind, fixture.collection("empty"));
+        assert_invalid_parameter(result, "Expand or ExtendBindings");
+
+        let mut bind = fixture.bind("book");
+        let mut extend = fixture.extend_bindings("book", "AuthoredBy", "author");
+        extend
+            .add_related_holons(QueryRelationshipTypeName::SeedPredicate, vec![predicate])
+            .unwrap();
+        chain(&mut bind, &extend);
+        let (_, result) = fixture.run_with(&bind, fixture.collection("empty"));
+        assert_invalid_parameter(result, "SeedPredicate");
+    }
+
+    #[test]
+    fn each_invocation_builds_its_own_schemas_and_records() {
+        let fixture = binding_fixture();
+        let bind = fixture.bind("Book");
+        let query = fixture.query_with_root(&bind);
+        let run = || {
+            let execution = query
+                .begin_execution(
+                    &fixture.context,
+                    fixture.focal_space(),
+                    Some(fixture.collection_of("books", BOOK, &[20])),
+                    Vec::new(),
+                )
+                .unwrap();
+            let instance: HolonReference = execution.instance().clone().into();
+            let records = members_of(&execution.run().unwrap());
+            (result_schema(&step_records(&instance)[0]).unwrap(), records)
+        };
+        let (first_schema, first_records) = run();
+        let (second_schema, second_records) = run();
+        assert_ne!(first_schema, second_schema);
+        assert_ne!(first_records, second_records);
+        assert_eq!(schema_variables(&first_schema)[0].0, "Book", "variable names keep their case");
     }
 }

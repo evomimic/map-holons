@@ -217,6 +217,7 @@ pub enum DancerPropertyTypeName {
 /// Canonical Query Schema property type names consumed by the Query runtime (QRY1/QRY2/QRY4a).
 #[derive(Debug, Clone, VariantNames)]
 pub enum QueryPropertyTypeName {
+    BindingName,
     ExecutionStatus,
     ExpansionRelationshipName,
     LimitCount,
@@ -225,6 +226,9 @@ pub enum QueryPropertyTypeName {
     PropertyName,
     SkipCount,
     SortDirection,
+    SourceBindingName,
+    TargetBindingName,
+    VariableName,
 }
 
 impl QueryPropertyTypeName {

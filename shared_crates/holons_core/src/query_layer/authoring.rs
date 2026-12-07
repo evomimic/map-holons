@@ -1,8 +1,9 @@
 //! Narrow transient constructors for predicate-bearing query definitions.
 //!
 //! These build the canonical holonic representation of a `LiteralOperand`, a
-//! `ComparisonPredicate`, the composites `Not`, `AllOf` and `AnyOf`, and a
-//! `Filter`, each described by its
+//! `ComparisonPredicate`, the composites `Not`, `AllOf` and `AnyOf`, a
+//! `Filter`, and the correlated expressions `Bind` and `ExtendBindings`, each
+//! described by its
 //! canonical Query Schema descriptor resolved by key. Construction uses
 //! descriptor lookups only to produce that representation; it is not a
 //! substitute for execution-time validation, which revalidates the whole
@@ -126,6 +127,44 @@ pub fn new_filter(
     let mut filter = new_described(context, "filter", QueryHolonTypeName::Filter)?;
     filter.add_related_holons(QueryRelationshipTypeName::Predicate, vec![predicate])?;
     Ok(filter)
+}
+
+/// Builds a transient `Bind` expression introducing the variable `binding_name`.
+///
+/// The name is stored as written; execution checks the variable-name rules.
+pub fn new_bind(
+    context: &Arc<TransactionContext>,
+    binding_name: &str,
+) -> Result<TransientReference, HolonError> {
+    let mut bind = new_described(context, "bind", QueryHolonTypeName::Bind)?;
+    bind.with_property_value(QueryPropertyTypeName::BindingName, binding_name)?;
+    Ok(bind)
+}
+
+/// Builds a transient `ExtendBindings` expression navigating from the variable
+/// `source_binding_name` over `relationship_name` and binding each qualifying
+/// target to `target_binding_name`, optionally filtered by the target-local
+/// `expansion_predicate`.
+///
+/// Names are stored as written; execution resolves the source variable and the
+/// relationship and checks the variable-name rules.
+pub fn new_extend_bindings(
+    context: &Arc<TransactionContext>,
+    source_binding_name: &str,
+    relationship_name: &str,
+    target_binding_name: &str,
+    expansion_predicate: Option<HolonReference>,
+) -> Result<TransientReference, HolonError> {
+    let mut extend = new_described(context, "extend-bindings", QueryHolonTypeName::ExtendBindings)?;
+    extend
+        .with_property_value(QueryPropertyTypeName::SourceBindingName, source_binding_name)?
+        .with_property_value(QueryPropertyTypeName::ExpansionRelationshipName, relationship_name)?
+        .with_property_value(QueryPropertyTypeName::TargetBindingName, target_binding_name)?;
+    if let Some(predicate) = expansion_predicate {
+        extend
+            .add_related_holons(QueryRelationshipTypeName::ExpansionPredicate, vec![predicate])?;
+    }
+    Ok(extend)
 }
 
 /// A transient `AllOf` or `AnyOf` group over one or more `predicates`.

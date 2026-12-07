@@ -16,6 +16,9 @@
 //! Validation precedes any output, and everything but the members' values is
 //! validated even for empty input:
 //! - the spec shape (count, kind, a string `PropertyName`, enum values);
+//! - no spec carries `SourceBindingName`. Variable-qualified ordering is not
+//!   supported, and a qualified spec must never be answered as if it were
+//!   unqualified;
 //! - each `PropertyName` resolves through the input collection's declared
 //!   `ElementType` surface, including inherited declarations, with the shared
 //!   descriptor lookup. That one declaration fixes the key's value type,
@@ -144,6 +147,7 @@ fn read_sort_specs(expression: &HolonReference) -> Result<Vec<SortSpec>, HolonEr
 
 fn read_sort_spec(spec: &HolonReference) -> Result<SortSpec, HolonError> {
     require_holon_type(spec, &QueryHolonTypeName::OrderBySpec.as_holon_name())?;
+    reject_qualified_selector(spec)?;
     let spec_descriptor = spec.holon_descriptor()?;
 
     let property_name = read_property_name(spec, &spec_descriptor)?;
@@ -155,6 +159,19 @@ fn read_sort_spec(spec: &HolonReference) -> Result<SortSpec, HolonError> {
         .ok_or_else(|| unrecognized_variant(QueryPropertyTypeName::NullPlacement, &placement))?;
 
     Ok(SortSpec { property_name, rule: KeyRule { direction, placement } })
+}
+
+/// Refuses a variable-qualified spec. A property read is a plain lookup in every
+/// phase, so an undeclared `SourceBindingName` on a saved spec reads as absent.
+fn reject_qualified_selector(spec: &HolonReference) -> Result<(), HolonError> {
+    match spec.property_value(QueryPropertyTypeName::SourceBindingName)? {
+        None => Ok(()),
+        Some(_) => Err(HolonError::InvalidParameter(format!(
+            "OrderBySpec {} carries {}; variable-qualified selectors are not supported",
+            spec.summarize()?,
+            QueryPropertyTypeName::SourceBindingName.as_property_name()
+        ))),
+    }
 }
 
 /// Resolves the required, default-less `PropertyName` argument of `spec`. It

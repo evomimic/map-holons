@@ -119,7 +119,7 @@
     },
     {
       "path": "imports/query/schema.json",
-      "sha256": "bc5b34875e98e0ac346de3ed23cc3b4d87250a80232a1dbe860d40c14b2ef81a"
+      "sha256": "164fef10b9e8e5f02a0b1f8452737225f587490af0d87051dae68ab684c79283"
     },
     {
       "path": "imports/query-dance/schema.json",
@@ -177,6 +177,34 @@
     },
     {
       "key": "(AnyOf.HolonType)-[Predicates]->(QueryPredicate.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(BindingEntry.HolonType)-[BindingEntryOf]->(BindingRecord.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(BindingEntry.HolonType)-[BoundHolon]->(HolonType.TypeDescriptor)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(BindingRecord.HolonType)-[Bindings]->(BindingEntry.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(BindingSchema.HolonType)-[BindingVariables]->(BindingVariable.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(BindingSchema.HolonType)-[ResultBindingSchemaOf]->(QueryExpressionExecution.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(BindingVariable.HolonType)-[BindingVariableOf]->(BindingSchema.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(BindingVariable.HolonType)-[VariableType]->(HolonType.TypeDescriptor)",
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
     {
@@ -492,6 +520,10 @@
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
     {
+      "key": "(ExtendBindings.HolonType)-[ExpansionPredicate]->(QueryPredicate.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
       "key": "(Filter.HolonType)-[Predicate]->(QueryPredicate.HolonType)",
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
@@ -605,6 +637,10 @@
     },
     {
       "key": "(HolonType.TypeDescriptor)-[AffordsDance]->(DanceType.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(HolonType.TypeDescriptor)-[BoundInEntry]->(BindingEntry.HolonType)",
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
     {
@@ -737,6 +773,10 @@
     },
     {
       "key": "(HolonType.TypeDescriptor)-[TargetOf]->(RelationshipType.TypeDescriptor)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(HolonType.TypeDescriptor)-[VariableTypeFor]->(BindingVariable.HolonType)",
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
     {
@@ -1060,6 +1100,10 @@
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
     {
+      "key": "(QueryExpressionExecution.HolonType)-[ResultBindingSchema]->(BindingSchema.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
       "key": "(QueryExpressionExecution.HolonType)-[Result]->(HolonCollection.HolonType)",
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
@@ -1089,6 +1133,10 @@
     },
     {
       "key": "(QueryParameterDeclaration.HolonType)-[ParametersForQueryExpression]->(QueryExpression.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(QueryPredicate.HolonType)-[ExpansionPredicateForExtendBindings]->(ExtendBindings.HolonType)",
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
     {
@@ -1830,6 +1878,30 @@
     {
       "key": "BeginTransaction.CommandType",
       "type": "MetaCommandType.MetaHolonType"
+    },
+    {
+      "key": "Bind.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
+      "key": "BindingEntry.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
+      "key": "BindingName.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
+      "key": "BindingRecord.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
+      "key": "BindingSchema.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
+      "key": "BindingVariable.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
     },
     {
       "key": "BioSocialAgent.Agent",
@@ -3460,6 +3532,10 @@
       "type": "VisualizerImplementation.HolonType"
     },
     {
+      "key": "ExtendBindings.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
       "key": "ExtendedTypeRule.KeyRuleType",
       "type": "MetaHolonType.MetaTypeDescriptor"
     },
@@ -5032,6 +5108,10 @@
       "type": "MetaPropertyType.MetaTypeDescriptor"
     },
     {
+      "key": "SourceBindingName.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
       "key": "SourceColumn.PropertyType",
       "type": "MetaPropertyType.MetaTypeDescriptor"
     },
@@ -5149,6 +5229,10 @@
     },
     {
       "key": "TargetBinding.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
+      "key": "TargetBindingName.PropertyType",
       "type": "MetaPropertyType.MetaTypeDescriptor"
     },
     {
@@ -5378,6 +5462,10 @@
     {
       "key": "ValueVisualizer.HolonType",
       "type": "MetaVisualizerType.MetaHolonType"
+    },
+    {
+      "key": "VariableName.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
     },
     {
       "key": "Version.PropertyType",
