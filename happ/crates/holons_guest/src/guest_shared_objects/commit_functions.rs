@@ -5,7 +5,9 @@ use std::{
 };
 
 use super::{
-    commit_persistence_facts::{CommitPublications, LineageRoots},
+    commit_persistence_facts::{
+        CommitPublications, LineageRoots, RelationshipDescriptorEntry, RelationshipDescriptorFacts,
+    },
     commit_validation_findings::make_finding_holons_best_effort,
 };
 use crate::persistence_layer::{
@@ -26,7 +28,10 @@ use holons_core::{
         transactions::TxId,
         Holon, HolonCollection, ReadableHolonState, StagedHolon,
     },
-    descriptors::{ComputedEffectiveSchema, Descriptor, DescriptorCommitEffects, TargetBinding},
+    descriptors::{
+        ComputedEffectiveSchema, Descriptor, DescriptorCommitEffects, EffectiveHolonDescriptor,
+        TargetBinding,
+    },
     reference_layer::ReadableHolon,
     HolonReference, StagedReference, WritableHolon,
 };
@@ -79,10 +84,12 @@ struct CommitPerformanceMetrics {
     holon_persist_count: usize,
     holon_persist_micros: i64,
     relationship_descriptor_resolution_count: usize,
+    relationship_descriptor_resolution_skip_count: usize,
     relationship_descriptor_resolution_micros: i64,
     endpoint_resolution_count: usize,
     endpoint_resolution_micros: i64,
     inverse_resolution_count: usize,
+    inverse_resolution_skip_count: usize,
     inverse_resolution_micros: i64,
     smartlink_persist_count: usize,
     smartlink_persist_micros: i64,
@@ -224,6 +231,7 @@ struct RelationshipCommitSource {
     source_local_id: LocalId,
     source_key: Option<MapString>,
     source_reference: HolonReference,
+    governing_descriptor: std::sync::OnceLock<HolonReference>,
     schema: std::sync::OnceLock<Result<ComputedEffectiveSchema, HolonError>>,
     /// Only graph-only updates remove existing memberships. New versions publish
     /// their final snapshot without modifying the predecessor's relationships.
@@ -272,6 +280,7 @@ impl RelationshipCommitSource {
                 source_local_id: local_id,
                 source_key: staged_holon.key(),
                 source_reference: staged_reference.into(),
+                governing_descriptor: std::sync::OnceLock::new(),
                 schema: std::sync::OnceLock::new(),
                 removed_targets: if staged_holon.relationship_commit_scope()
                     == RelationshipCommitScope::TouchedOnly
@@ -305,6 +314,14 @@ impl RelationshipCommitSource {
         &self.source_local_id
     }
 
+    fn governing_descriptor(&self) -> Result<&HolonReference, HolonError> {
+        if let Some(descriptor) = self.governing_descriptor.get() {
+            return Ok(descriptor);
+        }
+        let descriptor = self.source_reference.holon_descriptor()?.holon().clone();
+        Ok(self.governing_descriptor.get_or_init(|| descriptor))
+    }
+
     /// Persistence operates after candidate assessment has frozen the authored contract.
     /// Bootstrap may be committing that contract itself, so reuse one source projection
     /// without constructing runtime schema results while materializing their prerequisites.
@@ -314,12 +331,10 @@ impl RelationshipCommitSource {
     ) -> Result<holons_core::descriptors::DeclaredRelationshipDescriptor, HolonError> {
         self.schema
             .get_or_init(|| {
-                let descriptor = self.source_reference.holon_descriptor()?;
-                match holons_core::descriptors::EffectiveHolonDescriptor::find_for_instance(
-                    &self.source_reference,
-                )? {
+                let descriptor = self.governing_descriptor()?;
+                match EffectiveHolonDescriptor::find_for_instance(&self.source_reference)? {
                     Some(prepared) => ComputedEffectiveSchema::from_prepared(&prepared),
-                    None => ComputedEffectiveSchema::resolve(descriptor.holon()),
+                    None => ComputedEffectiveSchema::resolve(descriptor),
                 }
             })
             .as_ref()
@@ -763,6 +778,7 @@ pub fn commit(
     let mut key_index_maintenance = KeyIndexMaintenance::default();
     let mut inverse_dedup_context = InverseDedupContext::default();
     let mut lineage_roots = LineageRoots::new(&publications);
+    let mut descriptor_facts = RelationshipDescriptorFacts::default();
 
     for staged_reference in staged_references {
         let rc_holon = staged_reference.get_holon_to_commit(context)?;
@@ -836,12 +852,19 @@ pub fn commit(
             // Resolve descriptor metadata before locking the staged collection.
             // `holon_descriptor()` reads `DescribedBy`, which may be the same
             // collection currently being committed.
-            let inverse_resolution_started_at = performance_timestamp_micros();
-            let inverse_name = match profile_descriptor_resolution(
-                "InverseName",
-                &relationship_source.source_reference,
+            let descriptor = match relationship_source.governing_descriptor() {
+                Ok(descriptor) => descriptor,
+                Err(error) => {
+                    first_error = Some(error);
+                    break;
+                }
+            };
+            let descriptor_entry = descriptor_facts.for_relationship(descriptor, &name);
+            let inverse_name = match relationship_inverse_name(
+                &relationship_source,
                 &name,
-                || relationship_source.inverse_name(&name),
+                descriptor_entry,
+                &mut performance_metrics,
             ) {
                 Ok(inverse_name) => inverse_name,
                 Err(error) => {
@@ -849,11 +872,6 @@ pub fn commit(
                     break;
                 }
             };
-            performance_metrics.inverse_resolution_count += 1;
-            record_elapsed_micros(
-                inverse_resolution_started_at,
-                &mut performance_metrics.inverse_resolution_micros,
-            );
 
             let holon_collection = holon_collection_rc.read().map_err(|e| {
                 HolonError::FailedToAcquireLock(format!(
@@ -867,6 +885,7 @@ pub fn commit(
                 name.clone(),
                 inverse_name,
                 &holon_collection.snapshot(),
+                descriptor_entry,
                 &no_action_targets,
                 &mut smartlink_write_context,
                 &mut inverse_dedup_context,
@@ -909,8 +928,9 @@ pub fn commit(
     }
 
     #[cfg(feature = "commit-performance-profiling")]
-    info!("[commit-relationship-preparation] descriptor_resolutions={} descriptor_resolution_us={} endpoint_resolutions={} endpoint_resolution_us={}",
+    info!("[commit-relationship-preparation] descriptor_resolutions={} descriptor_resolution_skips={} descriptor_resolution_us={} endpoint_resolutions={} endpoint_resolution_us={}",
         performance_metrics.relationship_descriptor_resolution_count,
+        performance_metrics.relationship_descriptor_resolution_skip_count,
         performance_metrics.relationship_descriptor_resolution_micros,
         performance_metrics.endpoint_resolution_count,
         performance_metrics.endpoint_resolution_micros);
@@ -924,7 +944,7 @@ pub fn commit(
 
     #[cfg(feature = "commit-performance-profiling")]
     info!(
-        "[PERF-688] guest_commit: validation_ms={} validation_candidates={} pass_1_ms={} pass_2_ms={} holon_persists={} holon_persist_ms={} inverse_resolutions={} inverse_resolution_ms={} smartlink_attempts={} smartlink_total_ms={} smartlink_expansions={} smartlink_expansion_ms={} smartlink_expansion_links={} smartlink_action_creates={} smartlink_action_create_ms={} semantic_forward_attempts={} semantic_inverse_attempts={} keyed_owns_index_attempts={} smartlink_inserted={} smartlink_already_present={} owns_key_lookups={} owns_key_lookup_ms={} owns_key_lookup_links={} lineage_target_materializations={} lineage_target_materialization_skips={} lineage_target_materialization_ms={} exact_historical_get_details_calls={} exact_historical_batch_requests=0 exact_historical_read_ms={} inverse_dedup_expansions={} inverse_dedup_expansion_ms={} inverse_dedup_candidates={} inverse_dedup_membership_checks={} inverse_dedup_skips={}",
+        "[PERF-688] guest_commit: validation_ms={} validation_candidates={} pass_1_ms={} pass_2_ms={} holon_persists={} holon_persist_ms={} inverse_resolutions={} inverse_resolution_skips={} inverse_resolution_ms={} smartlink_attempts={} smartlink_total_ms={} smartlink_expansions={} smartlink_expansion_ms={} smartlink_expansion_links={} smartlink_action_creates={} smartlink_action_create_ms={} semantic_forward_attempts={} semantic_inverse_attempts={} keyed_owns_index_attempts={} smartlink_inserted={} smartlink_already_present={} owns_key_lookups={} owns_key_lookup_ms={} owns_key_lookup_links={} lineage_target_materializations={} lineage_target_materialization_skips={} lineage_target_materialization_ms={} exact_historical_get_details_calls={} exact_historical_batch_requests=0 exact_historical_read_ms={} inverse_dedup_expansions={} inverse_dedup_expansion_ms={} inverse_dedup_candidates={} inverse_dedup_membership_checks={} inverse_dedup_skips={}",
         performance_metrics.validation_micros / 1_000,
         attempted_count,
         performance_metrics.commit_pass_1_micros / 1_000,
@@ -932,6 +952,7 @@ pub fn commit(
         performance_metrics.holon_persist_count,
         performance_metrics.holon_persist_micros / 1_000,
         performance_metrics.inverse_resolution_count,
+        performance_metrics.inverse_resolution_skip_count,
         performance_metrics.inverse_resolution_micros / 1_000,
         performance_metrics.smartlink_persist_count,
         performance_metrics.smartlink_persist_micros / 1_000,
@@ -1125,6 +1146,7 @@ fn commit_relationship(
     name: RelationshipName,
     inverse_name: RelationshipName,
     collection: &HolonCollection,
+    descriptor_entry: &mut RelationshipDescriptorEntry,
     no_action_targets: &NoActionTargetAnchors,
     smartlink_write_context: &mut SmartLinkWriteContext,
     inverse_dedup_context: &mut InverseDedupContext,
@@ -1134,7 +1156,8 @@ fn commit_relationship(
 ) -> Result<(), HolonError> {
     collection.is_accessible(AccessType::Commit)?;
 
-    let bindings = relationship_target_bindings(source, &name, performance_metrics)?;
+    let bindings =
+        relationship_target_bindings(source, &name, descriptor_entry, performance_metrics)?;
     let removals = plan_relationship_removals(
         source,
         &name,
@@ -1409,12 +1432,38 @@ fn profile_descriptor_resolution<T>(
     result
 }
 
+fn relationship_inverse_name(
+    source: &RelationshipCommitSource,
+    name: &RelationshipName,
+    descriptor_entry: &mut RelationshipDescriptorEntry,
+    performance_metrics: &mut CommitPerformanceMetrics,
+) -> Result<RelationshipName, HolonError> {
+    if let Some(inverse_name) = &descriptor_entry.inverse_name {
+        performance_metrics.inverse_resolution_skip_count += 1;
+        return Ok(inverse_name.clone());
+    }
+    let started_at = performance_timestamp_micros();
+    let inverse_name =
+        profile_descriptor_resolution("InverseName", &source.source_reference, name, || {
+            source.inverse_name(name)
+        })?;
+    performance_metrics.inverse_resolution_count += 1;
+    record_elapsed_micros(started_at, &mut performance_metrics.inverse_resolution_micros);
+    descriptor_entry.inverse_name = Some(inverse_name.clone());
+    Ok(inverse_name)
+}
+
 /// Resolves the declared endpoint bindings shared by membership additions and removals.
 fn relationship_target_bindings(
     source: &RelationshipCommitSource,
     name: &RelationshipName,
+    descriptor_entry: &mut RelationshipDescriptorEntry,
     performance_metrics: &mut CommitPerformanceMetrics,
 ) -> Result<(TargetBinding, TargetBinding), HolonError> {
+    if let Some(bindings) = descriptor_entry.bindings {
+        performance_metrics.relationship_descriptor_resolution_skip_count += 1;
+        return Ok(bindings);
+    }
     let descriptor_started_at = performance_timestamp_micros();
     let bindings =
         profile_descriptor_resolution("TargetBindings", &source.source_reference, name, || {
@@ -1426,6 +1475,7 @@ fn relationship_target_bindings(
         descriptor_started_at,
         &mut performance_metrics.relationship_descriptor_resolution_micros,
     );
+    descriptor_entry.bindings = Some(bindings);
     Ok(bindings)
 }
 
@@ -1886,8 +1936,7 @@ mod tests {
     use holons_core::core_shared_objects::holon::ValidationState;
 
     #[test]
-    fn persistence_reuses_one_projection_before_runtime_schema_is_available(
-    ) -> Result<(), HolonError> {
+    fn sources_sharing_a_descriptor_resolve_relationship_facts_once() -> Result<(), HolonError> {
         use holons_core::core_shared_objects::{
             space_manager::HolonSpaceManager, ServiceRoutingPolicy,
         };
@@ -1902,35 +1951,95 @@ mod tests {
         let node = |key: &str, name: &str| -> Result<HolonReference, HolonError> {
             let mut reference = context.mutation().new_holon(Some(key.into()))?;
             reference.with_property_value("TypeName", name)?;
-            Ok(reference.into())
+            Ok(context.mutation().stage_new_holon(reference)?.into())
         };
         let declared_type =
             node("DeclaredRelationshipType.RelationshipType", "DeclaredRelationshipType")?;
         let inverse_type =
             node("InverseRelationshipType.RelationshipType", "InverseRelationshipType")?;
-        let mut inverse = node("Reverse", "Reverse")?;
-        inverse.add_related_holons(CoreRelationshipTypeName::Extends, vec![inverse_type])?;
-        let mut forward = node("Forward", "Forward")?;
-        forward.add_related_holons(CoreRelationshipTypeName::Extends, vec![declared_type])?;
-        forward.add_related_holons(CoreRelationshipTypeName::HasInverse, vec![inverse])?;
-        let mut descriptor = node("SourceType", "SourceType")?;
-        descriptor
-            .add_related_holons(CoreRelationshipTypeName::InstanceRelationships, vec![forward])?;
-        let mut source = node("subject", "Subject")?;
-        source.add_related_holons(CoreRelationshipTypeName::DescribedBy, vec![descriptor])?;
-        let source = RelationshipCommitSource {
-            source_local_id: LocalId(vec![1]),
-            source_key: None,
-            source_reference: source,
-            schema: std::sync::OnceLock::new(),
-            removed_targets: Default::default(),
+        let descriptor = |key: &str, inverse_name: &str| -> Result<HolonReference, HolonError> {
+            let mut inverse = node(inverse_name, inverse_name)?;
+            inverse.with_property_value(CorePropertyTypeName::TargetBinding, "Lineage")?;
+            inverse.add_related_holons(
+                CoreRelationshipTypeName::Extends,
+                vec![inverse_type.clone()],
+            )?;
+            let mut forward = node(&format!("Forward.{key}"), "Forward")?;
+            forward.with_property_value(CorePropertyTypeName::TargetBinding, "Version")?;
+            forward.add_related_holons(
+                CoreRelationshipTypeName::Extends,
+                vec![declared_type.clone()],
+            )?;
+            forward.add_related_holons(CoreRelationshipTypeName::HasInverse, vec![inverse])?;
+            let mut descriptor = node(key, "SourceType")?;
+            descriptor.add_related_holons(
+                CoreRelationshipTypeName::InstanceRelationships,
+                vec![forward],
+            )?;
+            Ok(descriptor)
         };
+        let shared = descriptor("SourceType", "Reverse")?;
+        let distinct = descriptor("OtherSourceType", "OtherReverse")?;
+        let source = |id: u8, key: &str, descriptor: HolonReference| -> Result<_, HolonError> {
+            let mut reference = node(key, "Subject")?;
+            reference
+                .add_related_holons(CoreRelationshipTypeName::DescribedBy, vec![descriptor])?;
+            Ok(RelationshipCommitSource {
+                source_local_id: LocalId(vec![id]),
+                source_key: None,
+                source_reference: reference,
+                governing_descriptor: std::sync::OnceLock::new(),
+                schema: std::sync::OnceLock::new(),
+                removed_targets: Default::default(),
+            })
+        };
+        let first = source(1, "first", shared.clone())?;
+        let second = source(2, "second", shared)?;
+        let third = source(3, "third", distinct)?;
+
+        let mut facts = RelationshipDescriptorFacts::default();
+        let mut metrics = CommitPerformanceMetrics::default();
         let name = RelationshipName("Forward".into());
-        assert_eq!(source.inverse_name(&name)?, RelationshipName("Reverse".into()));
-        let projection = source.schema.get().unwrap().as_ref().unwrap();
-        assert_eq!(source.inverse_name(&name)?, RelationshipName("Reverse".into()));
-        source.declared_relationship(&name)?;
-        assert!(std::ptr::eq(projection, source.schema.get().unwrap().as_ref().unwrap()));
+        let first_entry = facts.for_relationship(first.governing_descriptor()?, &name);
+        assert_eq!(
+            relationship_inverse_name(&first, &name, first_entry, &mut metrics)?,
+            RelationshipName("Reverse".into())
+        );
+        assert!(first_entry.bindings.is_none());
+        let projection = first.schema.get().unwrap().as_ref().unwrap();
+        let expected_bindings = (TargetBinding::Version, TargetBinding::Lineage);
+        assert_eq!(
+            relationship_target_bindings(&first, &name, first_entry, &mut metrics)?,
+            expected_bindings
+        );
+        assert!(std::ptr::eq(projection, first.schema.get().unwrap().as_ref().unwrap()));
+
+        let second_entry = facts.for_relationship(second.governing_descriptor()?, &name);
+        assert_eq!(
+            relationship_inverse_name(&second, &name, second_entry, &mut metrics)?,
+            RelationshipName("Reverse".into())
+        );
+        assert_eq!(
+            relationship_target_bindings(&second, &name, second_entry, &mut metrics)?,
+            expected_bindings
+        );
+        assert!(second.schema.get().is_none());
+        assert_eq!(metrics.inverse_resolution_count, 1);
+        assert_eq!(metrics.relationship_descriptor_resolution_count, 1);
+        assert_eq!(metrics.inverse_resolution_skip_count, 1);
+        assert_eq!(metrics.relationship_descriptor_resolution_skip_count, 1);
+
+        let third_entry = facts.for_relationship(third.governing_descriptor()?, &name);
+        assert_eq!(
+            relationship_inverse_name(&third, &name, third_entry, &mut metrics)?,
+            RelationshipName("OtherReverse".into())
+        );
+        assert_eq!(
+            relationship_target_bindings(&third, &name, third_entry, &mut metrics)?,
+            expected_bindings
+        );
+        assert_eq!(metrics.inverse_resolution_count, 2);
+        assert_eq!(metrics.relationship_descriptor_resolution_count, 2);
         Ok(())
     }
 

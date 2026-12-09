@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use core_types::{HolonError, VersionMetadata};
-use holons_core::descriptors::TargetBinding;
-use integrity_core_types::LocalId;
+use holons_core::{descriptors::TargetBinding, HolonReference};
+use integrity_core_types::{LocalId, RelationshipName};
 
 /// Facts returned by node publications in this Commit attempt.
 #[derive(Default)]
@@ -62,6 +62,29 @@ impl<'a> LineageRoots<'a> {
         self.read_roots.insert(id.clone(), root.clone());
         Ok(root)
     }
+}
+
+/// Relationship resolution shared by sources with the same exact descriptor handle.
+#[derive(Default)]
+pub(super) struct RelationshipDescriptorFacts {
+    entries: HashMap<(HolonReference, RelationshipName), RelationshipDescriptorEntry>,
+}
+
+impl RelationshipDescriptorFacts {
+    pub(super) fn for_relationship(
+        &mut self,
+        descriptor: &HolonReference,
+        name: &RelationshipName,
+    ) -> &mut RelationshipDescriptorEntry {
+        self.entries.entry((descriptor.clone(), name.clone())).or_default()
+    }
+}
+
+/// Each slot is filled at its own resolution site, after successful resolution.
+#[derive(Default)]
+pub(super) struct RelationshipDescriptorEntry {
+    pub(super) inverse_name: Option<RelationshipName>,
+    pub(super) bindings: Option<(TargetBinding, TargetBinding)>,
 }
 
 #[cfg(test)]
