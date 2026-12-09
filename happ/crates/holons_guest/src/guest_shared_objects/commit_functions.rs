@@ -4,12 +4,17 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use super::commit_validation_findings::make_finding_holons_best_effort;
+use super::{
+    commit_persistence_facts::CommitPublications,
+    commit_validation_findings::make_finding_holons_best_effort,
+};
 use crate::persistence_layer::{
     delete_smartlink, expand_from_source, expand_from_source_by_key, get_holon, persist_holon,
     put_smartlink_cached, SmartLinkWriteContext,
 };
-use core_types::{HolonWriteRequest, PreparedSmartLink, PutSmartLinkOutcome, SmartLink};
+use core_types::{
+    HolonWriteRequest, PreparedSmartLink, PutSmartLinkOutcome, SmartLink, VersionMetadata,
+};
 
 use holons_core::{
     core_shared_objects::{
@@ -44,10 +49,11 @@ pub use type_names::{
 /// Represents the result of attempting to commit a staged holon.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommitOutcome {
-    /// The holon was successfully persisted (created or updated).
+    /// The holon transitioned to Committed.
     Saved {
-        /// Whether this commit published a new immutable version that may establish a key.
-        establishes_key_index_entry: bool,
+        /// Metadata for a new immutable version that may establish a key.
+        /// Graph-only updates reuse their existing version and have no publication.
+        published: Option<VersionMetadata>,
     },
     /// No persistence action was required (already committed or unchanged).
     NoAction,
@@ -683,6 +689,7 @@ pub fn commit(
     let mut failed_count = 0_usize;
     let mut no_action_targets = NoActionTargetAnchors::default();
     let mut descriptor_effects = DescriptorCommitEffects::default();
+    let mut publications = CommitPublications::default();
 
     // === FIRST PASS: Commit Staged Holons ===
     {
@@ -693,13 +700,14 @@ pub fn commit(
             staged_reference.is_accessible(AccessType::Commit)?;
 
             match commit_holon(staged_reference, context, &mut performance_metrics) {
-                Ok(CommitOutcome::Saved { establishes_key_index_entry }) => {
+                Ok(CommitOutcome::Saved { published }) => {
                     let holon_id = staged_reference.holon_id()?;
                     let key = staged_reference.key()?;
                     saved_ids.push(holon_id.local_id().clone());
-                    if establishes_key_index_entry {
-                        descriptor_effects.record_new_node(holon_id.local_id().clone());
-                        key_index_source_ids.insert(holon_id.local_id().clone());
+                    if let Some(metadata) = published {
+                        descriptor_effects.record_new_node(metadata.version_id.clone());
+                        key_index_source_ids.insert(metadata.version_id.clone());
+                        publications.record(metadata);
                     }
                     let saved_reference = match key {
                         Some(key) => HolonReference::smart_with_key(
@@ -1054,8 +1062,8 @@ fn commit_holon(
                     &mut performance_metrics.holon_persist_micros,
                 );
 
-                staged_holon.to_committed(stored.version_metadata.version_id)?;
-                Ok(CommitOutcome::Saved { establishes_key_index_entry: true })
+                staged_holon.to_committed(stored.version_metadata.version_id.clone())?;
+                Ok(CommitOutcome::Saved { published: Some(stored.version_metadata) })
             }
 
             // === GRAPH-ONLY UPDATE ==========================================================
@@ -1064,7 +1072,7 @@ fn commit_holon(
                 staged_holon.prepare_touched_relationship_commit_scope()?;
 
                 staged_holon.to_committed(source_id)?;
-                Ok(CommitOutcome::Saved { establishes_key_index_entry: false })
+                Ok(CommitOutcome::Saved { published: None })
             }
 
             // === VERSION-PRODUCING UPDATE ==================================================
@@ -1072,8 +1080,9 @@ fn commit_holon(
                 let predecessor_id = staged_holon.get_versioned_source_id()?;
                 staged_holon.prepare_full_relationship_commit_scope()?;
                 // Storage decides how a version is written: it resolves the lineage this
-                // predecessor belongs to and roots the new version there. Immediate-predecessor
-                // ordering is not carried by the node; Pass 2 writes the assessed Predecessor edge.
+                // predecessor belongs to and roots the new version there. The predecessor and
+                // lineage root can differ. Immediate-predecessor ordering is not carried by the
+                // node; Pass 2 writes the assessed Predecessor edge.
                 let persist_started_at = performance_timestamp_micros();
                 let stored = persist_holon(HolonWriteRequest::PublishVersion {
                     holon_node: staged_holon.into_node_model(),
@@ -1085,14 +1094,8 @@ fn commit_holon(
                     &mut performance_metrics.holon_persist_micros,
                 );
 
-                // The lineage is logged alongside the predecessor precisely because they differ
-                // once a lineage is more than one version deep: the new version is rooted at the
-                // lineage, not at the holon it supersedes.
-
-                let new_local_id = stored.version_metadata.version_id;
-
-                staged_holon.to_committed(new_local_id)?;
-                Ok(CommitOutcome::Saved { establishes_key_index_entry: true })
+                staged_holon.to_committed(stored.version_metadata.version_id.clone())?;
+                Ok(CommitOutcome::Saved { published: Some(stored.version_metadata) })
             }
 
             // === ABANDONED HOLON ============================================================
