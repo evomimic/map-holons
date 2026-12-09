@@ -1,3 +1,11 @@
+//! Executes a command against one holon: reads its data or descriptor information,
+//! or changes its properties, relationships, or describing type.
+//!
+//! Commands arrive with references already bound to their runtime context. This
+//! handler delegates to those references and existing descriptor helpers, then
+//! packages their results as `MapResult` values for the command pipeline.
+//! Reads of Session-owned prepared results must respect the Session's lifetime.
+
 use base_types::{BaseValue, MapString};
 use core_types::HolonError;
 use holons_core::core_shared_objects::transactions::TransactionContext;
@@ -12,14 +20,19 @@ use map_commands_contract::{
     HolonAction, HolonCommand, MapResult, ReadableHolonAction, WritableHolonAction,
 };
 
-/// Handles holon-scoped commands.
-pub async fn handle_holon(command: HolonCommand) -> Result<MapResult, HolonError> {
+/// Routes an already bound holon command to its read or write operation.
+/// Returns the operation's result or propagates its runtime error.
+pub async fn handle_holon_command(command: HolonCommand) -> Result<MapResult, HolonError> {
     match command.action {
         HolonAction::Read(action) => handle_read(&command.context, command.target, action),
         HolonAction::Write(action) => handle_write(command.target, action),
     }
 }
 
+/// Reads the target's data or resolves descriptor information through existing helpers.
+/// Session-owned prepared targets are checked before dispatch and successful results
+/// are checked again before returning, so a retired Session cannot supply a result.
+/// Cloning also uses this path and delegates creation of the transient copy to the context.
 fn handle_read(
     context: &Arc<TransactionContext>,
     target: HolonReference,
@@ -296,6 +309,8 @@ fn handle_read(
     result
 }
 
+/// Applies a requested change through the bound target's write methods.
+/// Those methods enforce lifecycle and schema rules; a successful write returns no value.
 fn handle_write(
     mut target: HolonReference,
     action: WritableHolonAction,

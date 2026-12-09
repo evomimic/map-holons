@@ -7,7 +7,7 @@ use holons_core::core_shared_objects::transactions::TransactionLifecycleState;
 use map_commands_contract::{MapCommand, MapResult, MutationClassification, TransactionAction};
 
 use super::runtime_session::RuntimeSession;
-use super::{holon_handler, space_handler, transaction_handler};
+use super::{holon_command_handler, space_handler, transaction_handler};
 
 /// The MAP Commands execution boundary.
 ///
@@ -199,7 +199,7 @@ impl Runtime {
             MapCommand::Transaction(cmd) => {
                 transaction_handler::handle_transaction(&self.session, cmd).await
             }
-            MapCommand::Holon(cmd) => holon_handler::handle_holon(cmd).await,
+            MapCommand::Holon(cmd) => holon_command_handler::handle_holon_command(cmd).await,
         }
     }
 }
