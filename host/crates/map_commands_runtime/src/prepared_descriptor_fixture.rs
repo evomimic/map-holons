@@ -59,6 +59,7 @@ pub(crate) fn construct(
         .map(|entry| {
             let descriptor = holons_core::RelationshipDescriptor::from_holon(entry.member.clone());
             Ok(PreparedRelationship {
+                navigation: Some(holons_core::descriptors::RelationshipNavigation::Plural),
                 identity: entry.member.full_reference_id_string(),
                 name: descriptor.base_relationship_name()?,
                 policy: holons_core::RelationshipCachePolicy::Fresh,

@@ -174,7 +174,7 @@ pub fn initialize_live_usage(
 ) -> Result<TransientReference, HolonError> {
     let usage_type = visualizer
         .effective_descriptor()?
-        .get_relationship_by_name("UsedByVisualizerUsage")?
+        .get_instance_relationship_by_name("UsedByVisualizerUsage")?
         .target_type()?
         .holon()
         .clone();

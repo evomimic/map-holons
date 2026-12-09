@@ -291,7 +291,24 @@ fn singular_availability_does_not_warm_plural_navigation() {
     projection
         .with_property_value(
             "PreparedSchema",
-            serde_json::to_string(&PreparedSchema::default()).unwrap(),
+            serde_json::to_string(&PreparedSchema {
+                relationships: [5, 6, 7]
+                    .into_iter()
+                    .map(|n| crate::descriptors::PreparedRelationship {
+                        identity: smart(n).full_reference_id_string(),
+                        name: core_types::RelationshipName(format!("Relationship{n}").into()),
+                        policy: crate::RelationshipCachePolicy::Reuse,
+                        updateable: n != 7,
+                        navigation: Some(if n == 5 {
+                            crate::descriptors::RelationshipNavigation::Singular
+                        } else {
+                            crate::descriptors::RelationshipNavigation::Plural
+                        }),
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .unwrap(),
         )
         .unwrap();
     let effective = EffectiveHolonDescriptor::from_constructed_holon(projection.into());

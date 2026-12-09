@@ -17,10 +17,10 @@
 //! `InstanceRelationships` declarations license its instances, not the
 //! descriptor itself. The inverse side is consulted only for committed sources.
 
-use crate::descriptors::{
-    Descriptor, QualifiedRelationship, RelationshipDescriptor, RelationshipDirection,
-};
-use crate::reference_layer::{readable_impl::ReadableHolonImpl, ReadableHolon};
+use crate::descriptors::QualifiedRelationship;
+use crate::reference_layer::readable_impl::ReadableHolonImpl;
+#[cfg(test)]
+use crate::reference_layer::ReadableHolon;
 use core_types::HolonError;
 
 #[cfg(test)]
@@ -44,59 +44,9 @@ pub(crate) fn available_relationships_from_effective_partition<T: ReadableHolonI
     effective: &crate::descriptors::EffectiveHolonDescriptor,
     singular: Option<bool>,
 ) -> Result<Vec<QualifiedRelationship>, HolonError> {
-    if !crate::descriptors::same_definition(
-        source.holon_descriptor()?.holon(),
-        effective.described_holon_type()?.holon(),
-    )? {
-        return Err(HolonError::InvalidParameter(
-            "EffectiveHolonDescriptor describes another HolonType".into(),
-        ));
-    }
-    let navigation = match singular {
-        Some(true) => effective.singular_navigable_relationships()?,
-        Some(false) => effective.plural_navigable_relationships()?,
-        None => effective.navigable_relationships()?,
-    };
-    let navigable = navigation
-        .iter()
-        .map(|entry| entry.holon().full_reference_id_string())
-        .collect::<std::collections::HashSet<_>>();
-    let mut result = effective
-        .instance_relationships()?
-        .into_iter()
-        .map(|declared| QualifiedRelationship {
-            descriptor: RelationshipDescriptor::from_holon(declared.holon().clone()),
-            descriptor_direction: RelationshipDirection::Declared,
-        })
-        .collect::<Vec<_>>();
-    let declared_ids: std::collections::HashSet<_> =
-        result.iter().map(|entry| entry.descriptor.holon().full_reference_id_string()).collect();
-    if source.is_committed_source_impl()? {
-        let prepared = effective.prepared_schema()?;
-        result.extend(
-            navigation
-                .into_iter()
-                .filter(|relationship| {
-                    !declared_ids.contains(&relationship.holon().full_reference_id_string())
-                })
-                .map(|descriptor| {
-                    let updateable = prepared.relationships.iter().any(|entry| {
-                        entry.identity == descriptor.holon().full_reference_id_string()
-                            && entry.updateable
-                    });
-                    QualifiedRelationship {
-                        descriptor,
-                        descriptor_direction: if updateable {
-                            RelationshipDirection::Declared
-                        } else {
-                            RelationshipDirection::Inverse
-                        },
-                    }
-                }),
-        );
-    }
-    result.retain(|entry| navigable.contains(&entry.descriptor.holon().full_reference_id_string()));
-    Ok(result)
+    let reference = source.holon_reference_impl();
+    crate::descriptors::InstanceRelationshipView::from_effective(&reference, effective, singular)?
+        .available(singular)
 }
 
 #[cfg(test)]

@@ -196,6 +196,7 @@ mod tests {
         let prepared = holons_core::descriptors::PreparedSchema {
             instance_deletion_allowed: Some(Ok(false)),
             relationships: vec![holons_core::descriptors::PreparedRelationship {
+                navigation: Some(holons_core::descriptors::RelationshipNavigation::Plural),
                 identity: declaration.full_reference_id_string(),
                 name: RelationshipName("Example".into()),
                 policy: holons_core::RelationshipCachePolicy::Reuse,

@@ -56,18 +56,8 @@ fn handle_read(
             }
         },
         ReadableHolonAction::GetDescribedRelatedHolons { name } => {
-            let descriptor = target.effective_descriptor()?;
-            let relationship = descriptor.get_relationship_by_name(&name)?;
-            let available =
-                descriptor.available_relationships(&target)?.into_iter().any(|candidate| {
-                    candidate.holon().reference_id_string()
-                        == relationship.holon().reference_id_string()
-                });
-            if !available {
-                return Err(HolonError::InvalidState(
-                    "Relationship is unavailable in this lifecycle state".into(),
-                ));
-            }
+            let view = holons_core::descriptors::InstanceRelationshipView::acquire(&target)?;
+            let relationship = view.get_available_relationship_by_name(&name)?;
             let element_type = relationship.target_type()?.holon().clone();
             let members = target
                 .related_holons_with_hint(name, holons_core::RelationshipReadHint::SchemaDefault)?

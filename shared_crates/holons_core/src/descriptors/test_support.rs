@@ -689,6 +689,7 @@ pub(crate) fn construct_prepared_fixture_with_policy(
         .iter()
         .map(|entry| {
             Ok(PreparedRelationship {
+                navigation: Some(crate::descriptors::RelationshipNavigation::Plural),
                 identity: entry.descriptor.holon().full_reference_id_string(),
                 name: entry.descriptor.base_relationship_name()?,
                 policy: policy(&entry.descriptor)?,

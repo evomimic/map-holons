@@ -22,6 +22,10 @@ struct RegistryState {
     entries: HashMap<HolonId, (TemporaryId, Arc<super::space_session::SpaceSession>)>,
     derived_entries: HashMap<HolonId, (TemporaryId, Arc<super::space_session::SpaceSession>)>,
     admitted: std::collections::HashSet<TemporaryId>,
+    // Local views over already bound products. Wire restoration rebuilds these
+    // on demand; no bound runtime handles or instance state enter type products.
+    instance_relationship_views:
+        HashMap<HolonId, Arc<crate::descriptors::InstanceRelationshipView>>,
 }
 
 /// The runtime owner retains this participant; the space keeps only a weak association.
@@ -119,6 +123,30 @@ impl EffectiveHolonDescriptorRegistry {
         }))
     }
 
+    pub(crate) fn get_instance_relationship_view(
+        &self,
+        source: &HolonId,
+    ) -> Result<Option<Arc<crate::descriptors::InstanceRelationshipView>>, HolonError> {
+        Ok(self.state.lock().map_err(lock_error)?.instance_relationship_views.get(source).cloned())
+    }
+
+    pub(crate) fn publish_instance_relationship_view(
+        &self,
+        source: HolonId,
+        view: Arc<crate::descriptors::InstanceRelationshipView>,
+        session: &Arc<super::space_session::SpaceSession>,
+    ) -> Result<(), HolonError> {
+        session.publish(|| {
+            self.state
+                .lock()
+                .map_err(lock_error)?
+                .instance_relationship_views
+                .entry(source)
+                .or_insert(view);
+            Ok(())
+        })
+    }
+
     /// Checks reference phases only; admission performs no graph traversal or validation.
     pub fn ensure_saved_dependencies(
         descriptor: &EffectiveHolonDescriptor,
@@ -179,6 +207,7 @@ impl EffectiveHolonDescriptorRegistry {
     pub(super) fn reset_session(&self) -> Result<(), HolonError> {
         let mut state = self.state.lock().map_err(lock_error)?;
         state.admitted.clear();
+        state.instance_relationship_views.clear();
         state.derived_entries.clear();
         state.entries.clear();
         state.root = None;

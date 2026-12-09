@@ -595,7 +595,7 @@ fn effective_configuration(
     let schema =
         visualizer.effective_descriptor().map_err(|e| phase("acquiring Visualizer schema", e))?;
     let relationship = schema
-        .get_relationship_by_name("UsedByVisualizerUsage")
+        .get_instance_relationship_by_name("UsedByVisualizerUsage")
         .map_err(|e| phase("reading Usage contract", e))?;
     let usage_type =
         relationship.target_type().map_err(|e| phase("reading Usage type", e))?.holon().clone();

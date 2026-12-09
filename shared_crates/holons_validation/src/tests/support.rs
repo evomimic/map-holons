@@ -87,6 +87,7 @@ impl HolonServiceApi for FixtureStorage {
             .map(|member| {
                 let descriptor = RelationshipDescriptor::from_holon(member.clone());
                 Ok(PreparedRelationship {
+                    navigation: Some(holons_core::descriptors::RelationshipNavigation::Plural),
                     identity: descriptor.holon().full_reference_id_string(),
                     name: descriptor.base_relationship_name()?,
                     policy: holons_core::RelationshipCachePolicy::Reuse,
