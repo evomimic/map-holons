@@ -1,6 +1,6 @@
-# Source-aware instance relationship regression
+# Governing EHD relationship regression
 
-Validated on December 8, 2026.
+Updated on December 9, 2026.
 
 ## Evidence boundary
 
@@ -15,9 +15,9 @@ The regression subjects are:
 
 The second subject matches the descriptor reported in Space Navigator. The
 test checks SourceType and TargetType availability, typed reads, and exact
-endpoint identities. It also checks an inverse supplied by the descriptor's
-own RelationshipType ancestry, saved-view reuse, and retirement after Session
-reset.
+endpoint identities. It also checks reuse of the existing governing EHD and
+retirement and reacquisition after Session reset. It does not merge the inspected
+descriptor's own ancestry into its governing instance schema.
 
 ## Regression evidence
 
@@ -26,10 +26,15 @@ empty singular availability list instead of SourceType and TargetType. An
 enumeration-only correction still failed the conductor regression: typed
 SourceType navigation returned `DescriptorDeclarationNotFound`.
 
-The completed implementation routes enumeration and typed reads through
-`InstanceRelationshipView`. The query ElementType path shares its governing
-contract projection while retaining static collection typing. Type-level
-navigation remains a distinct product.
+Enumeration and typed reads use the inspected holon's existing governing EHD.
+For a descriptor T, `T.effective_descriptor()` follows DescribedBy to acquire
+EHD(D(T)); acquiring EHD(T) instead describes T's instances. Construction and
+Session caching remain the responsibility of the existing descriptor methods.
+Instance availability filters prepared relationship metadata by source lifecycle
+and cardinality while retaining explicit governing declarations outside the
+endpoint-filtered type-navigation partitions. No additional instance view or
+instance-view cache is constructed. Query ElementType lookup retains static
+collection typing; type-level navigation remains a distinct product.
 
 These checks follow the separate lineage responsibilities in the authoritative
 [descriptor specification](https://github.com/memetic-activation-platform/map-dev-docs/blob/main/docs/core/core-runtime/descriptors/descriptors-design-spec.md),
@@ -58,24 +63,20 @@ intersection was found in these consumers.
 
 Explicit type-navigation commands retain their narrower product semantics.
 Query selectors retain the declared ElementType surface and do not acquire extra
-channels from individual member subtypes. The navigator adapter delegates
+relationships from individual member subtypes. The navigator adapter delegates
 availability to Rust and performs no endpoint-specific filtering.
 
 ## Validation
 
-- `holons_core --lib`: 869 passed. Includes real-constructor tests for inherited
-  governing declarations, own-ancestor forward and inverse relationships,
-  lifecycle filtering, maximum-zero exclusion, name ambiguity, and exclusion of
-  declarations that govern the descriptor's instances rather than itself.
-- `holons_validation --lib`: 205 passed.
-- `holons_boundary --lib`: 31 passed.
+- `holons_core --lib`: 870 passed. Includes governing endpoint declarations,
+  exclusion of source-ancestry additions, lifecycle filtering for enumeration and
+  named lookup, maximum-zero omission, name ambiguity, and mismatched EHD rejection.
 - `map_commands_runtime --lib`: 106 passed.
-- `holons_loader --lib`: 28 passed.
 - `npm run build:happ`: passed, including release WASM compilation and packing.
-- `npm run check -w map-happ`: passed.
 - `npm run fmt:check` and `git diff --check`: passed.
-- Focused `effective_descriptor_tests`: 1 passed in 211.17 seconds, including
-  Core bootstrap and the existing descriptor/session/Commit transport phases.
+- Focused `effective_descriptor_tests`: 1 passed in 191.16 seconds, including
+  real Core bootstrap, both endpoint subjects, governing EHD reuse and retirement,
+  and the existing descriptor/session/Commit transport phases.
 
 The conductor command is:
 

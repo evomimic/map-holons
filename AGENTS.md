@@ -173,6 +173,29 @@ npm run sweetest
 exit
 ```
 
+### Managed ChatGPT Work environment
+
+The default shell currently selects Rust 1.87, which is too old for the locked Holochain
+dependencies. The managed sandbox also denies access to the Nix daemon socket, so `nix develop`
+cannot establish the usual development shell. These are known environment constraints; do not
+rediscover them on every task or change dependency versions to work around them.
+
+Before host, hApp, or Sweettest builds, locate an already-installed complete Nix Rust toolchain
+(`rust-minimal`, including the required native/WASM standard libraries) and matching `hc` binary
+under `/nix/store`, then select them through the command's PATH. Complete Rust 1.94/1.95 toolchains
+and hc 0.7.1 were available on 2026-11-12. The WASM build passed on 1.94, but native Holochain
+0.7.1 uses `cfg_select!` and `if let` guards that require 1.95. Select against the current lockfiles
+and actual source requirements rather than assuming these versions forever. A bare `rustc`
+package may lack the standard libraries even when its version is suitable.
+Using existing binaries does not require the Nix daemon. Report any remaining environment block
+once, without repeatedly retrying the same unavailable Nix-shell route.
+
+Native Sweettests can compile successfully and still fail before Core bootstrap because iroh's
+network monitor cannot initialize (`Failed to create netmon monitor`, `Operation not permitted`).
+This was observed in the same managed sandbox on 2026-11-12. Preserve the test and report that
+runtime verification needs CI or an environment permitting the monitor; do not change production
+transport or weaken validation to bypass this restriction.
+
 Each build workspace has its own authoritative lockfile:
 
 * `happ/Cargo.lock` — hApp/WASM resolution.

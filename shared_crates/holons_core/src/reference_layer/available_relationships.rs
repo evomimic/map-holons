@@ -39,14 +39,41 @@ pub(crate) fn available_relationships_from_effective<T: ReadableHolonImpl + ?Siz
     available_relationships_from_effective_partition(source, effective, None)
 }
 
+/// Filters the governing EHD's prepared definitions by cardinality and source lifecycle.
+/// Explicit governing declarations remain eligible even outside type-navigation partitions.
 pub(crate) fn available_relationships_from_effective_partition<T: ReadableHolonImpl + ?Sized>(
     source: &T,
     effective: &crate::descriptors::EffectiveHolonDescriptor,
     singular: Option<bool>,
 ) -> Result<Vec<QualifiedRelationship>, HolonError> {
+    use crate::descriptors::{
+        RelationshipDescriptor, RelationshipDirection, RelationshipNavigation,
+    };
     let reference = source.holon_reference_impl();
-    crate::descriptors::InstanceRelationshipView::from_effective(&reference, effective, singular)?
-        .available(singular)
+    effective.require_instance(&reference)?;
+    let committed = source.is_committed_source_impl()?;
+    let mut selected = Vec::new();
+    let mut plural_targets = Vec::new();
+    for (reference, metadata) in effective.prepared_relationship_members(singular)? {
+        if !metadata.is_available(committed, singular)? {
+            continue;
+        }
+        if metadata.navigation == Some(RelationshipNavigation::Plural) {
+            plural_targets.push(reference.clone());
+        }
+        selected.push(QualifiedRelationship {
+            descriptor: RelationshipDescriptor::from_holon(reference),
+            descriptor_direction: if metadata.updateable {
+                RelationshipDirection::Declared
+            } else {
+                RelationshipDirection::Inverse
+            },
+        });
+    }
+    if singular != Some(true) {
+        effective.warm_saved_targets(&plural_targets);
+    }
+    Ok(selected)
 }
 
 #[cfg(test)]
@@ -222,6 +249,13 @@ mod tests {
         let names = qualified_names(&available_relationships(&staged_source)?)?;
 
         assert_eq!(names, vec![("MemberOf".to_string(), RelationshipDirection::Declared)]);
+        let reference: HolonReference = (&staged_source).into();
+        let effective = reference.effective_descriptor()?;
+        assert!(effective.get_available_relationship_by_name(&reference, "MemberOf").is_ok());
+        assert!(matches!(
+            effective.get_available_relationship_by_name(&reference, "Authors"),
+            Err(HolonError::DescriptorDeclarationNotFound { .. })
+        ));
         Ok(())
     }
 
@@ -238,6 +272,11 @@ mod tests {
         assert!(names.contains(&("MemberOf".to_string(), RelationshipDirection::Declared)));
         assert!(names.contains(&("Authors".to_string(), RelationshipDirection::Inverse)));
         assert_eq!(names.len(), 2);
+        let reference: HolonReference = (&staged_source).into();
+        assert!(reference
+            .effective_descriptor()?
+            .get_available_relationship_by_name(&reference, "Authors")
+            .is_ok());
         Ok(())
     }
 

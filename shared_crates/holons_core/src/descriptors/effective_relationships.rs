@@ -62,8 +62,8 @@ struct NavigationCandidate {
     descriptor_id: String,
 }
 
-/// SourceOf supplies the exact outbound association. Both source-aware
-/// preparation and guest binding consume the same ancestry-index projection.
+/// Reads the outbound relationship index along an already resolved descriptor lineage.
+/// Guest policy binding uses this during bootstrap as well as ordinary retrieval.
 pub(crate) fn indexed_relationships_in_lineage(
     lineage: &[HolonReference],
 ) -> Result<Vec<RelationshipDescriptor>, HolonError> {
@@ -294,20 +294,7 @@ pub(crate) fn bind_relationship_policy(
     source: &HolonReference,
     name: &RelationshipName,
 ) -> Result<crate::core_shared_objects::relationship_fetch::RelationshipPolicyBinding, HolonError> {
-    if matches!(source, HolonReference::Smart(_)) {
-        if let Some(registry) = source.space_read_handle().descriptor_registry() {
-            if let Some(view) = registry.get_instance_relationship_view(&source.holon_id()?)? {
-                return view.policy_binding(name)?.ok_or_else(|| {
-                    HolonError::DescriptorDeclarationNotFound {
-                        kind: "relationship".into(),
-                        name: name.to_string(),
-                        descriptor: source.full_reference_id_string(),
-                    }
-                });
-            }
-        }
-    }
-    // Kernel/construction fallback: membership binding must remain available
+    // Membership binding must remain available
     // while the prepared products themselves are still being assembled.
     let source_type = source.holon_descriptor()?;
     let mut candidates = collect_candidates(&source_type)?;

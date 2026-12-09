@@ -99,14 +99,10 @@ async fn descriptor_endpoints_survive_guest_preparation(runtime: Runtime) {
     ] {
         let source: HolonReference =
             context.lookup().get_saved_holon_by_key(&MapString(key.into())).unwrap().into();
-        let view = holons_core::descriptors::InstanceRelationshipView::acquire(&source).unwrap();
-        let reused = holons_core::descriptors::InstanceRelationshipView::acquire(&source).unwrap();
-        assert!(
-            Arc::ptr_eq(&view, &reused),
-            "saved descriptor views are reused within the Session"
-        );
-        assert!(view.get_available_relationship_by_name("SingularNavigableInEffectiveHolonDescriptor").is_ok(),
-            "own RelationshipType ancestry supplies inverse vocabulary beyond the meta-type contract");
+        // Inspecting the relationship descriptor uses EHD(D(T)), not EHD(T).
+        let schema = source.effective_descriptor().unwrap();
+        let reused = source.effective_descriptor().unwrap();
+        assert_eq!(schema.holon(), reused.holon(), "the existing EHD cache is reused");
         let MapResult::Reference(effective) = runtime
             .execute_command(
                 MapCommand::Holon(HolonCommand {
@@ -177,13 +173,12 @@ async fn descriptor_endpoints_survive_guest_preparation(runtime: Runtime) {
         }
         context.space_read_handle().reset_session().unwrap();
         assert!(matches!(
-            view.get_available_relationship_by_name("SourceType"),
+            schema.available_singular_relationships(&source),
             Err(HolonError::ObsoleteSession)
         ));
-        let refreshed =
-            holons_core::descriptors::InstanceRelationshipView::acquire(&source).unwrap();
-        assert!(!Arc::ptr_eq(&view, &refreshed));
-        assert!(refreshed.get_available_relationship_by_name("SourceType").is_ok());
+        let refreshed = source.effective_descriptor().unwrap();
+        assert!(refreshed.get_available_relationship_by_name(&source, "SourceType").is_ok());
+        assert!(refreshed.get_available_relationship_by_name(&source, "TargetType").is_ok());
     }
 }
 

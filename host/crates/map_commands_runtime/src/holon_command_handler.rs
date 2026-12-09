@@ -69,8 +69,8 @@ fn handle_read(
             }
         },
         ReadableHolonAction::GetDescribedRelatedHolons { name } => {
-            let view = holons_core::descriptors::InstanceRelationshipView::acquire(&target)?;
-            let relationship = view.get_available_relationship_by_name(&name)?;
+            let effective = target.effective_descriptor()?;
+            let relationship = effective.get_available_relationship_by_name(&target, &name)?;
             let element_type = relationship.target_type()?.holon().clone();
             let members = target
                 .related_holons_with_hint(name, holons_core::RelationshipReadHint::SchemaDefault)?

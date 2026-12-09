@@ -42,7 +42,6 @@ pub struct PreparedRelationship {
 
 impl PreparedRelationship {
     /// Prepares relationship facts through the descriptor's existing semantic accessors.
-    /// Both governing contracts and source-ancestry discoveries use this same interpretation.
     pub(crate) fn from_descriptor(
         relationship: &RelationshipDescriptor,
     ) -> Result<Self, HolonError> {
