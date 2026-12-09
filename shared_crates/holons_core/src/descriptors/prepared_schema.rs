@@ -40,6 +40,38 @@ pub struct PreparedRelationship {
     pub navigation: Option<RelationshipNavigation>,
 }
 
+impl PreparedRelationship {
+    /// Prepares relationship facts through the descriptor's existing semantic accessors.
+    /// Both governing contracts and source-ancestry discoveries use this same interpretation.
+    pub(crate) fn from_descriptor(
+        relationship: &RelationshipDescriptor,
+    ) -> Result<Self, HolonError> {
+        let navigation = RelationshipNavigation::from_descriptor(relationship)?;
+        let updateable = relationship.direction()? == RelationshipDirection::Declared;
+        let policy = relationship.membership_cache_policy()?;
+        Ok(Self {
+            identity: relationship.holon().full_reference_id_string(),
+            name: relationship.base_relationship_name()?,
+            policy,
+            updateable,
+            navigation: Some(navigation),
+        })
+    }
+
+    /// Tests prepared navigation limits and the source's committed state without reading schema.
+    /// Missing navigation metadata is an error; inverse navigation requires a committed source.
+    pub(crate) fn is_available(
+        &self,
+        committed: bool,
+        singular: Option<bool>,
+    ) -> Result<bool, HolonError> {
+        let navigation = self.navigation.ok_or_else(|| {
+            HolonError::InvalidState("Missing prepared navigation classification".into())
+        })?;
+        Ok(navigation.matches(singular) && (committed || self.updateable))
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct PreparedSchema {
     /// Strategy classification acquired during construction, including readable defects.
@@ -80,17 +112,7 @@ impl PreparedSchema {
                 continue;
             }
             let relationship = RelationshipDescriptor::from_holon(occurrence.member.clone());
-            let navigation = RelationshipNavigation::from_descriptor(&relationship)?;
-            let updateable = relationship.direction()? == RelationshipDirection::Declared;
-            let policy = relationship.membership_cache_policy()?;
-            let identity = relationship.holon().full_reference_id_string();
-            prepared.relationships.push(PreparedRelationship {
-                identity,
-                name: relationship.base_relationship_name()?,
-                policy,
-                updateable,
-                navigation: Some(navigation),
-            });
+            prepared.relationships.push(PreparedRelationship::from_descriptor(&relationship)?);
         }
         if computed.lineage.iter().all(|reference| matches!(reference, HolonReference::Smart(_))) {
             prepared.navigation_members = computed

@@ -217,7 +217,33 @@ impl EffectiveHolonDescriptor {
         name: impl ToRelationshipName,
     ) -> Result<RelationshipDescriptor, HolonError> {
         let name = name.to_relationship_name();
-        self.derived.read(|| InstanceRelationshipView::governing_channel(self, &name))
+        self.derived.read(|| {
+            let (relationships, _) = self.prepared_relationship_members(None)?;
+            let label = self.described_holon_type()?.holon().full_reference_id_string();
+            let (reference, _) = Self::select_prepared_relationship(
+                &relationships,
+                &name,
+                |metadata| metadata.is_available(true, None),
+                &label,
+            )?
+            .ok_or_else(|| self.missing("relationship", name.to_string()))?;
+            Ok(RelationshipDescriptor::from_holon(reference.clone()))
+        })
+    }
+
+    /// Checks whether this contract licenses the actual Core inheritance relationship.
+    /// A same-named application declaration does not give its instances descriptor behavior.
+    pub(crate) fn declares_core_extends(&self) -> Result<bool, HolonError> {
+        let licensed =
+            match self.get_declared_relationship_by_name(CoreRelationshipTypeName::Extends) {
+                Ok(relationship) => relationship,
+                Err(HolonError::DescriptorDeclarationNotFound { .. }) => return Ok(false),
+                Err(error) => return Err(error),
+            };
+        let endpoint = CoreHolonTypeName::TypeDescriptor.as_holon_name();
+        let key = CoreRelationshipTypeName::Extends.descriptor_key(&endpoint, &endpoint);
+        let canonical = resolve_core_descriptor_for(self.holon(), &key.0)?;
+        same_definition(licensed.holon(), &canonical)
     }
 
     /// Finds an authored instance declaration, independently of navigable inverses
@@ -519,6 +545,110 @@ impl EffectiveHolonDescriptor {
         self.derived.read(|| self.derived.read(|| PreparedSchema::read(self.holon())))
     }
 
+    /// Returns this type's full declared relationship contract plus prepared navigation members.
+    /// Reuses the same reference union and metadata association as saved membership binding.
+    /// It does not walk inheritance, hydrate targets, or reinterpret cardinality.
+    pub(crate) fn prepared_relationship_members(
+        &self,
+        singular: Option<bool>,
+    ) -> Result<(Vec<(HolonReference, PreparedRelationship)>, bool), HolonError> {
+        self.derived.read(|| {
+            let prepared = self.prepared_schema()?;
+            let navigation = if prepared.navigation_members.is_empty() {
+                self.navigation_references(singular)?
+            } else {
+                prepared
+                    .navigation_members
+                    .iter()
+                    .map(|id| {
+                        HolonReference::smart_from_id(self.holon().space_read_handle(), id.clone())
+                    })
+                    .collect()
+            };
+            let members = self
+                .relationship_references(navigation)?
+                .into_iter()
+                .map(|reference| {
+                    let metadata = Self::relationship_metadata(&reference, &prepared)?.clone();
+                    Ok((reference, metadata))
+                })
+                .collect::<Result<Vec<_>, HolonError>>()?;
+            Ok((
+                members,
+                singular.is_none()
+                    || !prepared.lineage.is_empty()
+                    || !prepared.navigation_members.is_empty(),
+            ))
+        })
+    }
+
+    /// Finds one eligible exact relationship definition using prepared data only.
+    /// The caller supplies availability rules. Repeated occurrences of one definition are
+    /// allowed, while different eligible definitions with the same name are ambiguous.
+    pub(crate) fn select_prepared_relationship<'a>(
+        relationships: &'a [(HolonReference, PreparedRelationship)],
+        name: &RelationshipName,
+        eligible: impl Fn(&PreparedRelationship) -> Result<bool, HolonError>,
+        label: &str,
+    ) -> Result<Option<&'a (HolonReference, PreparedRelationship)>, HolonError> {
+        let mut found: Option<&(HolonReference, PreparedRelationship)> = None;
+        for relationship in relationships {
+            let (reference, metadata) = relationship;
+            if metadata.name != *name || !eligible(metadata)? {
+                continue;
+            }
+            if let Some((previous, _)) = found {
+                if !same_definition(previous, reference)? {
+                    return Err(HolonError::AmbiguousRelationshipTraversal {
+                        relationship: name.to_string(),
+                        descriptor: label.into(),
+                    });
+                }
+            } else {
+                found = Some(relationship);
+            }
+        }
+        Ok(found)
+    }
+
+    /// Adds navigation references to the full declared contract without repeating discoveries.
+    /// Authored declaration occurrences remain intact so invalid repetitions stay observable.
+    fn relationship_references(
+        &self,
+        navigation: Vec<HolonReference>,
+    ) -> Result<Vec<HolonReference>, HolonError> {
+        let mut members = self.targets(CoreRelationshipTypeName::EffectiveInstanceRelationships)?;
+        let mut seen = members
+            .iter()
+            .map(HolonReference::full_reference_id_string)
+            .collect::<std::collections::HashSet<_>>();
+        members.extend(
+            navigation.into_iter().filter(|member| seen.insert(member.full_reference_id_string())),
+        );
+        Ok(members)
+    }
+
+    /// Associates a bound definition with exactly one prepared metadata entry.
+    /// Missing or duplicate metadata is an error rather than a guessed schema interpretation.
+    fn relationship_metadata<'a>(
+        member: &HolonReference,
+        prepared: &'a PreparedSchema,
+    ) -> Result<&'a PreparedRelationship, HolonError> {
+        let identity = member.full_reference_id_string();
+        let mut entries = prepared.relationships.iter().filter(|entry| entry.identity == identity);
+        let entry = entries.next().ok_or_else(|| {
+            HolonError::InvalidState(format!(
+                "Missing prepared relationship metadata for {identity}"
+            ))
+        })?;
+        if entries.next().is_some() {
+            return Err(HolonError::InvalidState(format!(
+                "Duplicate prepared relationship metadata for {identity}"
+            )));
+        }
+        Ok(entry)
+    }
+
     /// Tests the authored instance contract, independently of broader navigation.
     pub(crate) fn declares_relationship(
         &self,
@@ -539,10 +669,7 @@ impl EffectiveHolonDescriptor {
         &self,
     ) -> Result<Vec<(RelationshipName, RelationshipPolicyBinding)>, HolonError> {
         self.derived.read(|| {
-            let mut members =
-                self.targets(CoreRelationshipTypeName::EffectiveInstanceRelationships)?;
-            members.extend(self.targets(CoreRelationshipTypeName::SingularNavigableRelationships)?);
-            members.extend(self.targets(CoreRelationshipTypeName::PluralNavigableRelationships)?);
+            let members = self.relationship_references(self.navigation_references(None)?)?;
             self.relationship_bindings_for_members(members, &self.prepared_schema()?, None)
         })
     }
@@ -554,12 +681,15 @@ impl EffectiveHolonDescriptor {
         name: &RelationshipName,
     ) -> Result<Option<RelationshipPolicyBinding>, HolonError> {
         self.derived.read(|| {
-            let mut members =
-                self.targets(CoreRelationshipTypeName::EffectiveInstanceRelationships)?;
             let prepared = self.prepared_schema()?;
-            members.extend(prepared.navigation_members.iter().map(|id| {
-                HolonReference::smart_from_id(self.holon().space_read_handle(), id.clone())
-            }));
+            let navigation = prepared
+                .navigation_members
+                .iter()
+                .map(|id| {
+                    HolonReference::smart_from_id(self.holon().space_read_handle(), id.clone())
+                })
+                .collect();
+            let members = self.relationship_references(navigation)?;
             Ok(self
                 .relationship_bindings_for_members(members, &prepared, Some(name))?
                 .into_iter()
@@ -583,18 +713,7 @@ impl EffectiveHolonDescriptor {
             }
             // Recover exact IDs from bound references, never by parsing display identities.
             let descriptor_id = member.holon_id()?;
-            let mut entries =
-                prepared.relationships.iter().filter(|entry| entry.identity == identity);
-            let entry = entries.next().ok_or_else(|| {
-                HolonError::InvalidState(format!(
-                    "Missing prepared relationship metadata for {identity}"
-                ))
-            })?;
-            if entries.next().is_some() {
-                return Err(HolonError::InvalidState(format!(
-                    "Duplicate prepared relationship metadata for {identity}"
-                )));
-            }
+            let entry = Self::relationship_metadata(&member, prepared)?;
             if requested_name.is_some_and(|name| name != &entry.name) {
                 continue;
             }
@@ -1279,13 +1398,21 @@ mod tests {
         let (context, mut meta_parent, meta_child) = fixture()?;
         canonical(&context, "DerivedDescriptor.HolonType", "DerivedDescriptor")?;
         let mut endpoint = resolve_core_descriptor(&context, "RelationshipType.TypeDescriptor")?;
-        for (name, maximum) in [("SourceType", Some(1)), ("Extends", None)] {
-            let relationship = navigation_member(&context, &endpoint, name, name, false, maximum)?;
-            meta_parent.add_related_holons(
-                CoreRelationshipTypeName::InstanceRelationships,
-                vec![relationship],
-            )?;
-        }
+        let source_type =
+            navigation_member(&context, &endpoint, "SourceType", "SourceType", false, Some(1))?;
+        let type_descriptor = resolve_core_descriptor(&context, "TypeDescriptor")?;
+        let extends = navigation_member(
+            &context,
+            &type_descriptor,
+            "(TypeDescriptor)-[Extends]->(TypeDescriptor)",
+            "Extends",
+            false,
+            Some(1),
+        )?;
+        meta_parent.add_related_holons(
+            CoreRelationshipTypeName::InstanceRelationships,
+            vec![source_type, extends],
+        )?;
         for (name, inverse, maximum) in [
             ("OwnAncestorForward", false, Some(1)),
             ("OwnAncestorInverse", true, Some(1)),
@@ -1298,7 +1425,12 @@ mod tests {
         let HolonReference::Transient(meta_child) = meta_child else { unreachable!() };
         let meta_child: HolonReference = context.mutation().stage_new_holon(meta_child)?.into();
         let effective = construct_effective_holon_descriptor(&context, meta_child.clone())?;
-        assert!(effective.navigable_relationships()?.is_empty());
+        assert!(effective.declares_core_extends()?);
+        assert!(effective.navigable_relationships()?.iter().all(|entry| entry
+            .base_relationship_name()
+            .unwrap()
+            .to_string()
+            != "SourceType"));
         let mut staged = context
             .mutation()
             .stage_new_holon(new_test_holon(&context, "concrete-relationship")?)?;
@@ -1344,14 +1476,14 @@ mod tests {
                 "{name}"
             );
         }
-        assert_eq!(view.available(Some(true))?.len(), 2);
+        assert_eq!(view.available(Some(true))?.len(), 3);
         let holon = staged.get_holon_to_commit(&context)?;
         match &mut *holon.write().unwrap() {
             Holon::Staged(staged) => staged.to_committed(core_types::LocalId(vec![44; 39]))?,
             _ => unreachable!(),
         }
         assert!(view.get_available_relationship_by_name("OwnAncestorInverse").is_ok());
-        assert_eq!(view.available(Some(true))?.len(), 3);
+        assert_eq!(view.available(Some(true))?.len(), 4);
         // A same-named applicable definition is an ambiguity, never a winner.
         let conflict = navigation_member(
             &context,
@@ -1367,6 +1499,34 @@ mod tests {
             conflicted.get_available_relationship_by_name("SourceType"),
             Err(HolonError::AmbiguousRelationshipTraversal { .. })
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn custom_extends_channel_does_not_grant_core_inheritance() -> Result<(), HolonError> {
+        let (context, mut parent, target) = fixture()?;
+        let type_descriptor = resolve_core_descriptor(&context, "TypeDescriptor")?;
+        navigation_member(
+            &context,
+            &type_descriptor,
+            "(TypeDescriptor)-[Extends]->(TypeDescriptor)",
+            "Extends",
+            false,
+            Some(1),
+        )?;
+        let member =
+            navigation_member(&context, &parent, "ApplicationExtends", "Extends", false, Some(3))?;
+        parent.add_related_holons(CoreRelationshipTypeName::InstanceRelationships, vec![member])?;
+        let effective = construct_effective_holon_descriptor(&context, target.clone())?;
+        let mut source = new_test_holon(&context, "ordinary-application-instance")?;
+        source.add_related_holons(CoreRelationshipTypeName::DescribedBy, vec![target])?;
+        source
+            .add_related_holons(CoreRelationshipTypeName::Extends, vec![source.clone().into()])?;
+        let source: HolonReference = source.into();
+        let view = InstanceRelationshipView::from_effective(&source, &effective, None)?;
+        assert_eq!(view.available(Some(false))?.len(), 1);
+        let selected = view.get_available_relationship_by_name("Extends")?;
+        assert_eq!(selected.holon().key()?.unwrap().0, "ApplicationExtends");
         Ok(())
     }
 
