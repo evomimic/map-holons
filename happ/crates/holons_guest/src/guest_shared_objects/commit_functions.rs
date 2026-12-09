@@ -5,7 +5,7 @@ use std::{
 };
 
 use super::{
-    commit_persistence_facts::CommitPublications,
+    commit_persistence_facts::{CommitPublications, LineageRoots},
     commit_validation_findings::make_finding_holons_best_effort,
 };
 use crate::persistence_layer::{
@@ -100,6 +100,7 @@ struct CommitPerformanceMetrics {
     owns_key_lookup_micros: i64,
     owns_key_lookup_links: usize,
     lineage_target_materialization_count: usize,
+    lineage_target_materialization_skip_count: usize,
     lineage_target_materialization_micros: i64,
     exact_historical_read_count: usize,
     exact_historical_read_micros: i64,
@@ -761,6 +762,7 @@ pub fn commit(
     let owns_index_space_id = resolve_owns_index_space_id(context, staged_references)?;
     let mut key_index_maintenance = KeyIndexMaintenance::default();
     let mut inverse_dedup_context = InverseDedupContext::default();
+    let mut lineage_roots = LineageRoots::new(&publications);
 
     for staged_reference in staged_references {
         let rc_holon = staged_reference.get_holon_to_commit(context)?;
@@ -869,6 +871,7 @@ pub fn commit(
                 &mut smartlink_write_context,
                 &mut inverse_dedup_context,
                 &mut descriptor_effects,
+                &mut lineage_roots,
                 &mut performance_metrics,
             ) {
                 first_error = Some(err);
@@ -884,6 +887,7 @@ pub fn commit(
                 &owns_index_space_id,
                 &mut key_index_maintenance,
                 &mut smartlink_write_context,
+                &mut lineage_roots,
                 &mut performance_metrics,
             ) {
                 first_error = Some(error);
@@ -920,7 +924,7 @@ pub fn commit(
 
     #[cfg(feature = "commit-performance-profiling")]
     info!(
-        "[PERF-688] guest_commit: validation_ms={} validation_candidates={} pass_1_ms={} pass_2_ms={} holon_persists={} holon_persist_ms={} inverse_resolutions={} inverse_resolution_ms={} smartlink_attempts={} smartlink_total_ms={} smartlink_expansions={} smartlink_expansion_ms={} smartlink_expansion_links={} smartlink_action_creates={} smartlink_action_create_ms={} semantic_forward_attempts={} semantic_inverse_attempts={} keyed_owns_index_attempts={} smartlink_inserted={} smartlink_already_present={} owns_key_lookups={} owns_key_lookup_ms={} owns_key_lookup_links={} lineage_target_materializations={} lineage_target_materialization_ms={} exact_historical_get_details_calls={} exact_historical_batch_requests=0 exact_historical_read_ms={} inverse_dedup_expansions={} inverse_dedup_expansion_ms={} inverse_dedup_candidates={} inverse_dedup_membership_checks={} inverse_dedup_skips={}",
+        "[PERF-688] guest_commit: validation_ms={} validation_candidates={} pass_1_ms={} pass_2_ms={} holon_persists={} holon_persist_ms={} inverse_resolutions={} inverse_resolution_ms={} smartlink_attempts={} smartlink_total_ms={} smartlink_expansions={} smartlink_expansion_ms={} smartlink_expansion_links={} smartlink_action_creates={} smartlink_action_create_ms={} semantic_forward_attempts={} semantic_inverse_attempts={} keyed_owns_index_attempts={} smartlink_inserted={} smartlink_already_present={} owns_key_lookups={} owns_key_lookup_ms={} owns_key_lookup_links={} lineage_target_materializations={} lineage_target_materialization_skips={} lineage_target_materialization_ms={} exact_historical_get_details_calls={} exact_historical_batch_requests=0 exact_historical_read_ms={} inverse_dedup_expansions={} inverse_dedup_expansion_ms={} inverse_dedup_candidates={} inverse_dedup_membership_checks={} inverse_dedup_skips={}",
         performance_metrics.validation_micros / 1_000,
         attempted_count,
         performance_metrics.commit_pass_1_micros / 1_000,
@@ -945,6 +949,7 @@ pub fn commit(
         performance_metrics.owns_key_lookup_micros / 1_000,
         performance_metrics.owns_key_lookup_links,
         performance_metrics.lineage_target_materialization_count,
+        performance_metrics.lineage_target_materialization_skip_count,
         performance_metrics.lineage_target_materialization_micros / 1_000,
         performance_metrics.exact_historical_read_count,
         performance_metrics.exact_historical_read_micros / 1_000,
@@ -1124,6 +1129,7 @@ fn commit_relationship(
     smartlink_write_context: &mut SmartLinkWriteContext,
     inverse_dedup_context: &mut InverseDedupContext,
     descriptor_effects: &mut DescriptorCommitEffects,
+    lineage_roots: &mut LineageRoots<'_>,
     performance_metrics: &mut CommitPerformanceMetrics,
 ) -> Result<(), HolonError> {
     collection.is_accessible(AccessType::Commit)?;
@@ -1136,6 +1142,7 @@ fn commit_relationship(
         collection,
         no_action_targets,
         bindings,
+        lineage_roots,
         performance_metrics,
     )?;
     for link in removals {
@@ -1163,6 +1170,7 @@ fn commit_relationship(
         smartlink_write_context,
         inverse_dedup_context,
         descriptor_effects,
+        lineage_roots,
         performance_metrics,
     )?;
 
@@ -1282,6 +1290,7 @@ fn maintain_owns_key_index(
     space_id: &LocalId,
     maintenance: &mut KeyIndexMaintenance,
     smartlink_write_context: &mut SmartLinkWriteContext,
+    lineage_roots: &mut LineageRoots<'_>,
     performance_metrics: &mut CommitPerformanceMetrics,
 ) -> Result<(), HolonError> {
     let Some((key, is_lineage_root)) = key_index_entry(source)? else {
@@ -1291,6 +1300,7 @@ fn maintain_owns_key_index(
     let lineage_root = materialize_target_binding(
         source.source_local_id(),
         TargetBinding::Lineage,
+        lineage_roots,
         performance_metrics,
     )?;
     if !maintenance.observed_entries.insert((lineage_root.clone(), key.clone())) {
@@ -1326,21 +1336,20 @@ fn maintain_owns_key_index(
     )
 }
 
-/// Resolves the physical SmartLink target selected by a completed descriptor binding.
-///
-/// Storage remains descriptor-agnostic: relationship commit resolves a lineage root before
-/// constructing `PreparedSmartLink`, so a lineage-bound occurrence can never be represented by
-/// a descendant-targeted link.
+/// Resolves a physical SmartLink target and measures any exact read needed to find its root.
 fn materialize_target_binding(
     target_id: &LocalId,
     binding: TargetBinding,
+    lineage_roots: &mut LineageRoots<'_>,
     performance_metrics: &mut CommitPerformanceMetrics,
 ) -> Result<LocalId, HolonError> {
-    match binding {
-        TargetBinding::Version => Ok(target_id.clone()),
-        TargetBinding::Lineage => {
+    lineage_roots.materialize(
+        target_id,
+        binding,
+        &mut performance_metrics.lineage_target_materialization_skip_count,
+        |id| {
             let started_at = performance_timestamp_micros();
-            let stored = get_holon(target_id)?;
+            let stored = get_holon(id);
             performance_metrics.lineage_target_materialization_count += 1;
             performance_metrics.exact_historical_read_count += 1;
             record_elapsed_micros(
@@ -1351,11 +1360,11 @@ fn materialize_target_binding(
                 started_at,
                 &mut performance_metrics.exact_historical_read_micros,
             );
-            stored
-                .ok_or_else(|| HolonError::HolonNotFound(target_id.to_string()))
-                .map(|stored| stored.version_metadata.lineage_root().as_local_id().clone())
-        }
-    }
+            stored?
+                .ok_or_else(|| HolonError::HolonNotFound(id.to_string()))
+                .map(|stored| stored.version_metadata.lineage_root().into_local_id())
+        },
+    )
 }
 
 /// Observes descriptor traversal without retaining inputs or changing lookup policy.
@@ -1463,6 +1472,7 @@ fn plan_relationship_removals(
     collection: &HolonCollection,
     no_action_targets: &NoActionTargetAnchors,
     (forward_binding, inverse_binding): (TargetBinding, TargetBinding),
+    lineage_roots: &mut LineageRoots<'_>,
     performance_metrics: &mut CommitPerformanceMetrics,
 ) -> Result<Vec<SmartLink>, HolonError> {
     let Some(removed) = source.removed_targets.get(name).filter(|targets| !targets.is_empty())
@@ -1472,10 +1482,19 @@ fn plan_relationship_removals(
     let mut retained = HashSet::new();
     for (index, target) in collection.get_members().iter().enumerate() {
         let id = require_local_target(name, index, no_action_targets.resolve(target)?)?;
-        retained.insert(materialize_target_binding(&id, forward_binding, performance_metrics)?);
+        retained.insert(materialize_target_binding(
+            &id,
+            forward_binding,
+            lineage_roots,
+            performance_metrics,
+        )?);
     }
-    let inverse_target =
-        materialize_target_binding(source.source_local_id(), inverse_binding, performance_metrics)?;
+    let inverse_target = materialize_target_binding(
+        source.source_local_id(),
+        inverse_binding,
+        lineage_roots,
+        performance_metrics,
+    )?;
     let source_versions = if inverse_binding == TargetBinding::Lineage {
         relationship_source_versions(&inverse_target)?
     } else {
@@ -1486,8 +1505,12 @@ fn plan_relationship_removals(
     let mut seen_targets = HashSet::new();
     for (index, target) in removed.iter().enumerate() {
         let target = require_local_target(name, index, target.clone())?;
-        let physical_target =
-            materialize_target_binding(&target, forward_binding, performance_metrics)?;
+        let physical_target = materialize_target_binding(
+            &target,
+            forward_binding,
+            lineage_roots,
+            performance_metrics,
+        )?;
         if retained.contains(&physical_target) || !seen_targets.insert(physical_target.clone()) {
             continue;
         }
@@ -1557,6 +1580,7 @@ fn save_smartlinks_for_collection(
     smartlink_write_context: &mut SmartLinkWriteContext,
     inverse_dedup_context: &mut InverseDedupContext,
     descriptor_effects: &mut DescriptorCommitEffects,
+    lineage_roots: &mut LineageRoots<'_>,
     performance_metrics: &mut CommitPerformanceMetrics,
 ) -> Result<(), HolonError> {
     let source_id = source.source_local_id();
@@ -1613,6 +1637,7 @@ fn save_smartlinks_for_collection(
         let forward_target_id = materialize_target_binding(
             &resolved_target.target_local_id,
             forward_binding,
+            lineage_roots,
             performance_metrics,
         )?;
         let forward_smartlink = PreparedSmartLink {
@@ -1633,8 +1658,13 @@ fn save_smartlinks_for_collection(
             performance_metrics,
         )?;
 
-        let inverse_target_id =
-            materialize_target_binding(source_id, inverse_binding, performance_metrics)?;
+        // Resolve the inverse target after the forward write so a lookup failure preserves that link.
+        let inverse_target_id = materialize_target_binding(
+            source_id,
+            inverse_binding,
+            lineage_roots,
+            performance_metrics,
+        )?;
         // A version-bound forward relationship can map to one lineage-bound inverse
         // membership. The physical inverse must therefore be deduplicated by its normalized
         // `(source, relationship, lineage-root)` identity. Load each storage bucket once, then
