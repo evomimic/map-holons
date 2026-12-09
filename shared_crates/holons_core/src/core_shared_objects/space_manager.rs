@@ -12,6 +12,7 @@ use crate::dances::dance_initiator::DanceInitiator;
 use std::fmt::{Debug, Formatter};
 
 pub struct HolonSpaceManager {
+    lineage_registry: RwLock<Weak<crate::lineage_resolution::registry::LineageResolutionRegistry>>,
     session: RwLock<Arc<super::space_session::SpaceSession>>,
     descriptor_registry: RwLock<Weak<EffectiveHolonDescriptorRegistry>>,
     visualizer_evaluations:
@@ -72,6 +73,7 @@ impl HolonSpaceManager {
 
             // Step 4: Initialize and return the HolonSpaceManager with thread-safe fields
             Self {
+                lineage_registry: RwLock::new(Weak::new()),
                 session: RwLock::new(Arc::default()),
                 descriptor_registry: RwLock::new(Weak::new()),
                 visualizer_evaluations: RwLock::new(Weak::new()),
@@ -82,6 +84,31 @@ impl HolonSpaceManager {
                 transaction_manager,
             }
         })
+    }
+
+    /// Independent derived state survives domain completion and descriptor Session reset.
+    pub fn lineage_registry(
+        self: &Arc<Self>,
+    ) -> Arc<crate::lineage_resolution::registry::LineageResolutionRegistry> {
+        let mut current = self.lineage_registry.write().expect("lineage registry lock poisoned");
+        if let Some(registry) = current.upgrade() {
+            return registry;
+        }
+        let registry =
+            Arc::new(crate::lineage_resolution::registry::LineageResolutionRegistry::new(
+                Arc::downgrade(self),
+            ));
+        *current = Arc::downgrade(&registry);
+        registry
+    }
+
+    /// Guest ingress attaches a restored private owner before executing a consuming request.
+    pub fn attach_lineage_registry(
+        &self,
+        registry: Arc<crate::lineage_resolution::registry::LineageResolutionRegistry>,
+    ) {
+        *self.lineage_registry.write().expect("lineage registry lock poisoned") =
+            Arc::downgrade(&registry);
     }
 
     /// Captures the current saved-state lifetime; no transaction or cache fill is opened.

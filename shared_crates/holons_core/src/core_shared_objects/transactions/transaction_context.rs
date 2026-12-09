@@ -713,6 +713,21 @@ impl TransactionContext {
     // Runtime Execution Services (formerly trait methods)
     // ---------------------------------------------------------------------
 
+    /// Independent Space selections outlive this domain transaction and Session.
+    pub fn lineage_registry(
+        &self,
+    ) -> Arc<crate::lineage_resolution::registry::LineageResolutionRegistry> {
+        self.space_manager.lineage_registry()
+    }
+
+    /// Restores only the request-local guest participant, retaining its private owner.
+    pub fn attach_lineage_registry(
+        &self,
+        registry: Arc<crate::lineage_resolution::registry::LineageResolutionRegistry>,
+    ) {
+        self.space_manager.attach_lineage_registry(registry);
+    }
+
     /// Returns the holon service.
     pub(crate) fn get_holon_service(&self) -> Arc<dyn HolonServiceApi + Send + Sync> {
         self.space_manager.get_holon_service()

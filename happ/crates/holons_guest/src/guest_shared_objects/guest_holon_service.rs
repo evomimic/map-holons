@@ -385,6 +385,41 @@ fn is_membership_link(link: &SmartLink) -> bool {
 }
 
 impl HolonServiceApi for GuestHolonService {
+    fn relationship_cache_time_millis(&self) -> Option<u64> {
+        sys_time().ok().map(|t| (t.as_micros().max(0) as u64) / 1000)
+    }
+
+    fn lineage_affiliation_internal(
+        &self,
+        _context: &Arc<TransactionContext>,
+        root: &HolonId,
+    ) -> Result<holons_core::EuAffiliation, HolonError> {
+        use holons_core::lineage_resolution::LineageEvidence;
+        let HolonId::Local(root) = root else {
+            return Err(HolonError::NotImplemented("External lineage affiliation".into()));
+        };
+        super::lineage_evidence::NativeLineageEvidence.validate_root(
+            &core_types::LineageId(root.clone()),
+            holons_core::RelationshipReadHint::SchemaDefault,
+        )?;
+        // The supported schema has no EU affiliation association. This is an
+        // explicit unaffiliated-only scope, not a missing-field inference.
+        Ok(holons_core::EuAffiliation::Unaffiliated)
+    }
+
+    fn calculate_latest_settled_internal(
+        &self,
+        _context: &Arc<TransactionContext>,
+        root: &core_types::LineageId,
+        freshness: holons_core::RelationshipReadHint,
+    ) -> Result<Option<LocalId>, HolonError> {
+        holons_core::lineage_resolution::calculate_latest_settled(
+            &super::lineage_evidence::NativeLineageEvidence,
+            root,
+            freshness,
+        )
+    }
+
     fn construct_derived_descriptor_internal(
         &self,
         context: &Arc<TransactionContext>,
@@ -486,7 +521,7 @@ impl HolonServiceApi for GuestHolonService {
         local_id: &LocalId,
     ) -> Result<(), HolonError> {
         // Exact storage reads remain historical, including a version with a visible Delete.
-        get_holon(local_id)?
+        let stored = get_holon(local_id)?
             .ok_or_else(|| HolonError::HolonNotFound(format!("at id: {:?}", local_id.0)))?;
 
         if self.has_visible_successor(local_id)? {
@@ -494,6 +529,7 @@ impl HolonServiceApi for GuestHolonService {
                 "cannot delete a non-head holon version with visible successors".to_string(),
             ));
         }
+        _context.lineage_registry().invalidate(&stored.version_metadata.lineage_root())?;
         if has_visible_holon_delete(local_id)? == Some(true) {
             // The requested state has already been achieved. Do not create a second native
             // Delete action for a retry, but report success so DeleteHolon remains idempotent.
