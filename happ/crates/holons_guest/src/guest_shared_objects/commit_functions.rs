@@ -12,7 +12,7 @@ use super::{
 };
 use crate::persistence_layer::{
     delete_smartlink, expand_from_source, expand_from_source_by_key, get_holon, persist_holon,
-    put_smartlink_cached, SmartLinkWriteContext,
+    put_smartlink_cached, BucketAccess, SmartLinkWriteContext,
 };
 use core_types::{
     HolonWriteRequest, PreparedSmartLink, PutSmartLinkOutcome, SmartLink, VersionMetadata,
@@ -94,6 +94,7 @@ struct CommitPerformanceMetrics {
     smartlink_persist_count: usize,
     smartlink_persist_micros: i64,
     smartlink_expansion_count: usize,
+    smartlink_expansion_skip_count: usize,
     smartlink_expansion_micros: i64,
     smartlink_expansion_links: usize,
     smartlink_action_create_count: usize,
@@ -772,8 +773,8 @@ pub fn commit(
     // This avoids re-entrant locking when a relationship includes a self-edge.
     // This context is deliberately narrower than TransactionContext: it represents only the
     // bounded relationship write set for this commit invocation.
-    let mut smartlink_write_context = SmartLinkWriteContext::default();
     let pass_started_at = performance_timestamp_micros();
+    let mut smartlink_write_context = SmartLinkWriteContext::new(&publications);
     let owns_index_space_id = resolve_owns_index_space_id(context, staged_references)?;
     let mut key_index_maintenance = KeyIndexMaintenance::default();
     let mut inverse_dedup_context = InverseDedupContext::default();
@@ -944,7 +945,7 @@ pub fn commit(
 
     #[cfg(feature = "commit-performance-profiling")]
     info!(
-        "[PERF-688] guest_commit: validation_ms={} validation_candidates={} pass_1_ms={} pass_2_ms={} holon_persists={} holon_persist_ms={} inverse_resolutions={} inverse_resolution_skips={} inverse_resolution_ms={} smartlink_attempts={} smartlink_total_ms={} smartlink_expansions={} smartlink_expansion_ms={} smartlink_expansion_links={} smartlink_action_creates={} smartlink_action_create_ms={} semantic_forward_attempts={} semantic_inverse_attempts={} keyed_owns_index_attempts={} smartlink_inserted={} smartlink_already_present={} owns_key_lookups={} owns_key_lookup_ms={} owns_key_lookup_links={} lineage_target_materializations={} lineage_target_materialization_skips={} lineage_target_materialization_ms={} exact_historical_get_details_calls={} exact_historical_batch_requests=0 exact_historical_read_ms={} inverse_dedup_expansions={} inverse_dedup_expansion_ms={} inverse_dedup_candidates={} inverse_dedup_membership_checks={} inverse_dedup_skips={}",
+        "[PERF-688] guest_commit: validation_ms={} validation_candidates={} pass_1_ms={} pass_2_ms={} holon_persists={} holon_persist_ms={} inverse_resolutions={} inverse_resolution_skips={} inverse_resolution_ms={} smartlink_attempts={} smartlink_total_ms={} smartlink_expansions={} smartlink_expansion_skips={} smartlink_expansion_ms={} smartlink_expansion_links={} smartlink_action_creates={} smartlink_action_create_ms={} semantic_forward_attempts={} semantic_inverse_attempts={} keyed_owns_index_attempts={} smartlink_inserted={} smartlink_already_present={} owns_key_lookups={} owns_key_lookup_ms={} owns_key_lookup_links={} lineage_target_materializations={} lineage_target_materialization_skips={} lineage_target_materialization_ms={} exact_historical_get_details_calls={} exact_historical_batch_requests=0 exact_historical_read_ms={} inverse_dedup_expansions={} inverse_dedup_expansion_ms={} inverse_dedup_candidates={} inverse_dedup_membership_checks={} inverse_dedup_skips={}",
         performance_metrics.validation_micros / 1_000,
         attempted_count,
         performance_metrics.commit_pass_1_micros / 1_000,
@@ -957,6 +958,7 @@ pub fn commit(
         performance_metrics.smartlink_persist_count,
         performance_metrics.smartlink_persist_micros / 1_000,
         performance_metrics.smartlink_expansion_count,
+        performance_metrics.smartlink_expansion_skip_count,
         performance_metrics.smartlink_expansion_micros / 1_000,
         performance_metrics.smartlink_expansion_links,
         performance_metrics.smartlink_action_create_count,
@@ -1148,7 +1150,7 @@ fn commit_relationship(
     collection: &HolonCollection,
     descriptor_entry: &mut RelationshipDescriptorEntry,
     no_action_targets: &NoActionTargetAnchors,
-    smartlink_write_context: &mut SmartLinkWriteContext,
+    smartlink_write_context: &mut SmartLinkWriteContext<'_>,
     inverse_dedup_context: &mut InverseDedupContext,
     descriptor_effects: &mut DescriptorCommitEffects,
     lineage_roots: &mut LineageRoots<'_>,
@@ -1312,7 +1314,7 @@ fn maintain_owns_key_index(
     source: &RelationshipCommitSource,
     space_id: &LocalId,
     maintenance: &mut KeyIndexMaintenance,
-    smartlink_write_context: &mut SmartLinkWriteContext,
+    smartlink_write_context: &mut SmartLinkWriteContext<'_>,
     lineage_roots: &mut LineageRoots<'_>,
     performance_metrics: &mut CommitPerformanceMetrics,
 ) -> Result<(), HolonError> {
@@ -1627,7 +1629,7 @@ fn save_smartlinks_for_collection(
     collection: &HolonCollection,
     (forward_binding, inverse_binding): (TargetBinding, TargetBinding),
     no_action_targets: &NoActionTargetAnchors,
-    smartlink_write_context: &mut SmartLinkWriteContext,
+    smartlink_write_context: &mut SmartLinkWriteContext<'_>,
     inverse_dedup_context: &mut InverseDedupContext,
     descriptor_effects: &mut DescriptorCommitEffects,
     lineage_roots: &mut LineageRoots<'_>,
@@ -1780,7 +1782,7 @@ fn save_smartlinks_for_collection(
 /// entire observable effect of this arm is the reported outcome, which is why
 /// `commit_conflict_tests.rs` asserts the response status rather than the DHT state.
 fn persist_smartlink(
-    smartlink_write_context: &mut SmartLinkWriteContext,
+    smartlink_write_context: &mut SmartLinkWriteContext<'_>,
     prepared: PreparedSmartLink,
     category: SmartLinkWriteCategory,
     performance_metrics: &mut CommitPerformanceMetrics,
@@ -1806,11 +1808,17 @@ fn persist_smartlink(
     }
 
     let result = result?;
-    if let Some(expansion_micros) = result.expansion_micros {
-        performance_metrics.smartlink_expansion_count += 1;
-        performance_metrics.smartlink_expansion_micros += expansion_micros;
-        performance_metrics.smartlink_expansion_links +=
-            result.expanded_link_count.unwrap_or_default();
+    match result.bucket_access {
+        BucketAccess::Expanded { identity_count } => {
+            performance_metrics.smartlink_expansion_count += 1;
+            performance_metrics.smartlink_expansion_micros +=
+                result.expansion_micros.unwrap_or_default();
+            performance_metrics.smartlink_expansion_links += identity_count;
+        }
+        BucketAccess::SkippedFirstExpansion => {
+            performance_metrics.smartlink_expansion_skip_count += 1;
+        }
+        BucketAccess::Reused => {}
     }
     if let Some(action_create_micros) = result.action_create_micros {
         performance_metrics.smartlink_action_create_count += 1;

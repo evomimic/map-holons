@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use crate::persistence_layer::PublishedVersions;
 use core_types::{HolonError, VersionMetadata};
 use holons_core::{descriptors::TargetBinding, HolonReference};
 use integrity_core_types::{LocalId, RelationshipName};
@@ -15,15 +16,15 @@ impl CommitPublications {
         self.versions.insert(metadata.version_id.clone(), metadata);
     }
 
-    /// Checks whether this attempt published the exact version.
-    #[allow(dead_code)] // Used when Pass 2 begins skipping bucket reads.
-    pub(super) fn is_published_this_attempt(&self, id: &LocalId) -> bool {
-        self.versions.contains_key(id)
-    }
-
     /// Returns the lineage root reported by storage when this version was published.
     pub(super) fn root_of(&self, id: &LocalId) -> Option<LocalId> {
         self.versions.get(id).map(|metadata| metadata.lineage_root().into_local_id())
+    }
+}
+
+impl PublishedVersions for CommitPublications {
+    fn contains(&self, id: &LocalId) -> bool {
+        self.versions.contains_key(id)
     }
 }
 
@@ -98,7 +99,7 @@ mod tests {
         let mut publications = CommitPublications::default();
         publications.record(VersionMetadata::root(root.clone()));
 
-        assert!(publications.is_published_this_attempt(&root));
+        assert!(publications.contains(&root));
         assert_eq!(publications.root_of(&root), Some(root));
     }
 
@@ -110,9 +111,9 @@ mod tests {
         publications
             .record(VersionMetadata::derived(successor.clone(), LineageId(existing_root.clone())));
 
-        assert!(publications.is_published_this_attempt(&successor));
+        assert!(publications.contains(&successor));
+        assert!(!publications.contains(&existing_root));
         assert_eq!(publications.root_of(&successor), Some(existing_root.clone()));
-        assert!(!publications.is_published_this_attempt(&existing_root));
         assert_eq!(publications.root_of(&existing_root), None);
     }
 
