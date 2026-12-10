@@ -135,6 +135,7 @@ async fn load_navigator_package(runtime: &Runtime) -> Arc<TransactionContext> {
 async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
     let (runtime, initial_tx, control) =
         init_probe_test_runtime(&mut DancesTestCase::default()).await;
+    assert_scalar_array_loading(&runtime).await;
     // Personal configuration requires an established principal, independently of caller edits.
     let constitution = new_context(&runtime).await;
     let existing_space_id = constitution.get_space_holon().unwrap().unwrap().holon_id().unwrap();
@@ -1146,4 +1147,93 @@ async fn discovery_explanation_reads_existing_usage_without_committing(
     assert_eq!(subjects.read().unwrap().get_by_index(0).unwrap(), request.subject);
     command(&runtime, &destination, TransactionAction::Dispose).await.unwrap();
     command(&runtime, &context, TransactionAction::Dispose).await.unwrap();
+}
+
+/// Loads plain authored arrays through production commands, then reads them from a fresh Session.
+async fn assert_scalar_array_loading(runtime: &Runtime) {
+    use base_types::{BaseValue, MapBoolean, MapBytes, MapEnumValue, MapInteger, ValueArray};
+    use holons_core::HolonSpaceBehavior;
+    let context = new_context(runtime).await;
+    let MapResult::Reference(response) = command(
+        runtime,
+        &context,
+        TransactionAction::LoadHolons {
+            content_set: ContentSet {
+                files_to_load: vec![FileData {
+                    filename: "value-arrays.json".into(),
+                    raw_contents: include_str!(
+                        "../../../generated/json-imports/test/value-arrays.json"
+                    )
+                    .into(),
+                }],
+            },
+        },
+    )
+    .await
+    .unwrap() else {
+        panic!("loader response");
+    };
+    assert_eq!(string(&response, "LoadCommitStatus"), "Complete", "{:?}", response.into_model());
+    let space_id = context.get_space_holon().unwrap().unwrap().holon_id().unwrap();
+    let observer = holons_test::runtime_for_bootstrapped_space(
+        runtime.session().space_manager().get_dance_initiator().unwrap(),
+        space_id,
+    );
+    let fresh = new_context(&observer).await;
+    let record = fresh.lookup().get_saved_holon_by_key(&"ArraySample".into()).unwrap();
+    for (name, expected) in [
+        (
+            "ArrayStrings",
+            BaseValue::ArrayValue(ValueArray::String(vec![
+                "first".into(),
+                "".into(),
+                "first".into(),
+            ])),
+        ),
+        (
+            "ArrayBooleans",
+            BaseValue::ArrayValue(ValueArray::Boolean(vec![MapBoolean(true), MapBoolean(false)])),
+        ),
+        (
+            "ArrayIntegers",
+            BaseValue::ArrayValue(ValueArray::Integer(vec![
+                MapInteger(i64::MIN),
+                MapInteger(i64::MAX),
+            ])),
+        ),
+        (
+            "ArrayBytes",
+            BaseValue::ArrayValue(ValueArray::Bytes(vec![
+                MapBytes(vec![0, 255]),
+                MapBytes(vec![]),
+            ])),
+        ),
+        (
+            "ArrayBindings",
+            BaseValue::ArrayValue(ValueArray::Enum(vec![
+                MapEnumValue("Version".into()),
+                MapEnumValue("Lineage".into()),
+            ])),
+        ),
+        ("ArrayDigest", BaseValue::BytesValue(MapBytes(vec![1, 2, 255]))),
+    ] {
+        assert_eq!(record.property_value(name).unwrap(), Some(expected), "freshly hydrated {name}");
+    }
+    let invalid = new_context(runtime).await;
+    let MapResult::Reference(rejected) = command(runtime,&invalid,TransactionAction::LoadHolons { content_set: ContentSet { files_to_load:vec![FileData { filename:"bad-array-token.json".into(), raw_contents:r#"{"holons":[{"key":"ArrayInvalid","type":"ArrayRecord.HolonType","properties":{"TypeName":"ArrayInvalid","ArrayBindings":["Version"," unknown "]}}]}"#.into() }] } }).await.unwrap() else { panic!("rejection response"); };
+    assert_eq!(string(&rejected, "LoadCommitStatus"), "ValidationRejected");
+    let subject = invalid
+        .staged_references()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.key().unwrap().is_some_and(|key| key.0 == "ArrayInvalid"))
+        .unwrap();
+    assert!(subject.validation_findings().unwrap().iter().any(|f| matches!(&f.subject,core_types::ValidationSubjectPath::ArrayElement { property, index:1, .. } if property == "ArrayBindings")));
+    assert!(matches!(
+        fresh.lookup().get_saved_holon_by_key(&"ArrayInvalid".into()),
+        Err(core_types::HolonError::HolonNotFound(_))
+    ));
+    command(runtime, &invalid, TransactionAction::Dispose).await.unwrap();
+    command(&observer, &fresh, TransactionAction::Dispose).await.unwrap();
+    command(runtime, &context, TransactionAction::Dispose).await.unwrap();
 }

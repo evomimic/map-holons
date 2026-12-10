@@ -551,6 +551,43 @@
           ]
         }
       ]
+    },
+    {
+      "key": "MapStringArrayValueType.MapValueArrayType",
+      "type": "MetaValueArrayValueType.MetaValueType",
+      "properties": {
+        "TypeName": "MapStringArrayValueType",
+        "TypeNamePlural": "MapStringArrayValueTypes",
+        "DisplayName": "MapStringArrayValueType",
+        "DisplayNamePlural": "MapStringArrayValueTypes",
+        "Description": "An ordered, non-empty array of string values. Element constraints apply to every string; order and duplicates are preserved."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "MapValueArrayType.ValueArrayValueType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "ElementValueType",
+          "target": [
+            {
+              "$ref": "MapStringValueType.StringValueType"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -63,7 +63,7 @@
     },
     {
       "path": "imports/core/concrete-value-types.json",
-      "sha256": "fd32c15ea545dc67be36f1631106821be88cf3ca23a88b097ab8bed93be4bf41"
+      "sha256": "b8bfdc8790b5d9ca98f0a653b5bea84f424cc0930951b28f7d7c1d61eaeeeebe"
     },
     {
       "path": "imports/core/keyrules.json",
@@ -103,7 +103,7 @@
     },
     {
       "path": "imports/dance/schema.json",
-      "sha256": "c2625597a5590a2b6e802dad9fee0edc4e26a1e3e4f42f734c0ecc2419a29907"
+      "sha256": "0e26c89c65d0de2ea8ae2d7da473168f41ff3d4598969d4061fbea30ff2b9ee5"
     },
     {
       "path": "imports/dancer/schema.json",
@@ -3392,6 +3392,10 @@
       "type": "MetaHolonType.MetaTypeDescriptor"
     },
     {
+      "key": "ElementIndex.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
       "key": "EndsWithOperator.OperatorType",
       "type": "MetaOperatorType.MetaHolonType"
     },
@@ -4294,6 +4298,10 @@
     {
       "key": "MapString.PropertyType",
       "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
+      "key": "MapStringArrayValueType.MapValueArrayType",
+      "type": "MetaValueArrayValueType.MetaValueType"
     },
     {
       "key": "MapStringValueType.StringValueType",

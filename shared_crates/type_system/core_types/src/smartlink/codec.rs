@@ -1,6 +1,8 @@
 use std::{collections::BTreeSet, error::Error, fmt};
 
-use base_types::{BaseValue, MapBoolean, MapBytes, MapEnumValue, MapInteger, MapString};
+use base_types::{
+    BaseValue, MapBoolean, MapBytes, MapEnumValue, MapInteger, MapString, ValueArray,
+};
 
 use crate::{
     CanonicalKey, CanonicalKeyPrefix, DecodedSmartLinkTag, ExternalId, HolonId, LocalId,
@@ -26,6 +28,7 @@ const BOOLEAN_VALUE_TYPE: u8 = 2;
 const INTEGER_VALUE_TYPE: u8 = 3;
 const ENUM_VALUE_TYPE: u8 = 4;
 const BYTES_VALUE_TYPE: u8 = 5;
+const ARRAY_VALUE_TYPE: u8 = 6;
 
 /// NUL-delimited prefix fields decoded from the SmartLink Tag v1 grammar.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -552,6 +555,7 @@ fn encode_value(value: &BaseValue) -> (u8, Vec<u8>) {
         BaseValue::IntegerValue(value) => (INTEGER_VALUE_TYPE, value.0.to_be_bytes().to_vec()),
         BaseValue::EnumValue(value) => (ENUM_VALUE_TYPE, value.0 .0.as_bytes().to_vec()),
         BaseValue::BytesValue(value) => (BYTES_VALUE_TYPE, value.0.clone()),
+        BaseValue::ArrayValue(_) => (ARRAY_VALUE_TYPE, value.into_bytes().0),
     }
 }
 
@@ -577,8 +581,50 @@ fn decode_value(value_type: u8, bytes: &[u8]) -> Result<BaseValue, SmartLinkTagD
             SmartLinkUtf8Field::EnumPropertyValue,
         )?)))),
         BYTES_VALUE_TYPE => Ok(BaseValue::BytesValue(MapBytes(bytes.to_vec()))),
+        ARRAY_VALUE_TYPE => decode_array(bytes),
         other => Err(SmartLinkTagDecodeError::UnknownValueType(other)),
     }
+}
+
+/// Decodes bounded, length-delimited scalars; only scalar tags can occur inside an array.
+fn decode_array(bytes: &[u8]) -> Result<BaseValue, SmartLinkTagDecodeError> {
+    let mut cursor = ByteCursor::new(bytes);
+    let malformed = SmartLinkTagDecodeError::SectionBoundaryCrossing;
+    let kind = cursor.take_u8().ok_or_else(|| malformed.clone())?;
+    let count =
+        u64::from_be_bytes(cursor.take(8).ok_or_else(|| malformed.clone())?.try_into().unwrap());
+    if count == 0 || count > base_types::MAX_VALUE_ARRAY_ITEMS as u64 {
+        return Err(malformed);
+    }
+    macro_rules! read_items {
+        ($variant:ident) => {{
+            let mut values = Vec::new();
+            for _ in 0..count {
+                let length = u64::from_be_bytes(
+                    cursor.take(8).ok_or_else(|| malformed.clone())?.try_into().unwrap(),
+                );
+                let length = usize::try_from(length).map_err(|_| malformed.clone())?;
+                let item = cursor.take(length).ok_or_else(|| malformed.clone())?;
+                let BaseValue::$variant(value) = decode_value(kind, item)? else {
+                    return Err(malformed);
+                };
+                values.push(value);
+            }
+            values
+        }};
+    }
+    let array = match kind {
+        STRING_VALUE_TYPE => ValueArray::String(read_items!(StringValue)),
+        BOOLEAN_VALUE_TYPE => ValueArray::Boolean(read_items!(BooleanValue)),
+        INTEGER_VALUE_TYPE => ValueArray::Integer(read_items!(IntegerValue)),
+        ENUM_VALUE_TYPE => ValueArray::Enum(read_items!(EnumValue)),
+        BYTES_VALUE_TYPE => ValueArray::Bytes(read_items!(BytesValue)),
+        other => return Err(SmartLinkTagDecodeError::UnknownValueType(other)),
+    };
+    if cursor.take_u8().is_some() {
+        return Err(malformed);
+    }
+    Ok(BaseValue::ArrayValue(array))
 }
 
 fn relationship_bytes(relationship_name: &RelationshipName) -> &[u8] {
@@ -1277,5 +1323,47 @@ mod tests {
         target.push(section_type);
         append_u16(target, payload.len(), SmartLinkLengthField::PropertySection).unwrap();
         target.extend_from_slice(payload);
+    }
+}
+
+#[cfg(test)]
+mod array_codec_tests {
+    use super::*;
+
+    #[test]
+    fn canonical_array_codec_retains_scalar_kinds_and_item_boundaries() {
+        for array in [
+            ValueArray::String(vec!["a".into(), "".into(), "a".into()]),
+            ValueArray::Boolean(vec![MapBoolean(false)]),
+            ValueArray::Integer(vec![MapInteger(i64::MIN), MapInteger(i64::MAX)]),
+            ValueArray::Enum(vec![MapEnumValue("Version".into())]),
+            ValueArray::Bytes(vec![MapBytes(vec![]), MapBytes(vec![0, 255])]),
+        ] {
+            let value = BaseValue::ArrayValue(array);
+            let (kind, payload) = encode_value(&value);
+            assert_eq!(kind, 6);
+            assert_eq!(decode_value(kind, &payload).unwrap(), value);
+            for length in 0..payload.len() {
+                assert!(decode_value(kind, &payload[..length]).is_err());
+            }
+            let mut trailing = payload.clone();
+            trailing.push(0);
+            assert!(decode_value(kind, &trailing).is_err());
+        }
+    }
+
+    #[test]
+    fn array_codec_rejects_nested_tags_and_oversized_counts_before_allocating_items() {
+        let mut nested = vec![ARRAY_VALUE_TYPE];
+        nested.extend_from_slice(&1_u64.to_be_bytes());
+        assert!(matches!(decode_array(&nested), Err(SmartLinkTagDecodeError::UnknownValueType(6))));
+        let mut excessive = vec![STRING_VALUE_TYPE];
+        excessive.extend_from_slice(&1025_u64.to_be_bytes());
+        assert!(decode_array(&excessive).is_err());
+        assert_eq!(
+            encode_value(&BaseValue::IntegerValue(MapInteger(42))),
+            (3, 42_i64.to_be_bytes().to_vec())
+        );
+        assert_eq!(encode_value(&BaseValue::BytesValue(MapBytes(vec![1, 2]))), (5, vec![1, 2]));
     }
 }

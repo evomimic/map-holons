@@ -1,0 +1,15 @@
+{
+  "request_id": 203,
+  "result": {
+    "Ok": {
+      "Value": {
+        "ArrayValue": {
+          "Enum": [
+            "Nursery",
+            "LineageRegistry"
+          ]
+        }
+      }
+    }
+  }
+}

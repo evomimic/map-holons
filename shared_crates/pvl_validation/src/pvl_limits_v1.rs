@@ -20,7 +20,7 @@ pub const MAX_CANONICAL_KEY_BYTES: usize = 256;
 /// Maximum raw byte length of a bytes property value.
 pub const MAX_BYTES_VALUE_BYTES: usize = 131_072;
 /// Maximum number of items in a collection property value.
-pub const MAX_COLLECTION_ITEMS: usize = 1_024;
+pub const MAX_COLLECTION_ITEMS: usize = core_types::MAX_VALUE_ARRAY_ITEMS;
 /// Maximum nesting depth of a property value.
 pub const MAX_VALUE_NESTING_DEPTH: usize = 2;
 /// Maximum UTF-8 byte length of a relationship name.

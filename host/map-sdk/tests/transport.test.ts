@@ -57,6 +57,21 @@ describe('invokeMapCommand', () => {
     expect(invokeMock).toHaveBeenCalledWith('dispatch_map_command', { request });
   });
 
+  it('transports a valid typed array write', async () => {
+    const write: MapIpcRequest = { ...request, command: { Holon: { tx_id: 41, target: { Transient: { tx_id: 41, id: '11111111-1111-4111-8111-111111111111' } }, action: { Write: { WithPropertyValue: { name: 'Foo', value: { ArrayValue: { Integer: [1, 2] } } } } } } } };
+    invokeMock.mockResolvedValue({ request_id: request.request_id, result: { Ok: 'None' } });
+    await invokeMapCommand(write);
+    expect(invokeMock).toHaveBeenCalledWith('dispatch_map_command', { request: write });
+  });
+
+  it('rejects unsafe or malformed array writes before IPC serialization', async () => {
+    for (const array of [{ Integer: [Number.MAX_SAFE_INTEGER + 1] }, { Bytes: [[256]] }, { String: ['a', null] }]) {
+      const invalid = { ...request, command: { Holon: { tx_id: 41, target: { Transient: { tx_id: 41, id: '11111111-1111-4111-8111-111111111111' } }, action: { Write: { WithPropertyValue: { name: 'Foo', value: { ArrayValue: array } } } } } } } as unknown as MapIpcRequest;
+      await expect(invokeMapCommand(invalid)).rejects.toThrow(TypeError);
+    }
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
   it('correlates navigation IPC timings without mixing startup measures', async () => {
     performance.mark('map.navigation.active', { detail: 'test-run' });
     invokeMock.mockResolvedValue(okResponse);

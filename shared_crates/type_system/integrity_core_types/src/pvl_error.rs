@@ -80,6 +80,16 @@ impl fmt::Display for PvlMalformedReason {
 /// Descriptor-independent PVL v1 validation violation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PvlViolation {
+    /// An authored property array has no scalar elements.
+    EmptyCollection {
+        property_name: PropertyName,
+    },
+    /// A scalar element failed the same native checks used for scalar properties.
+    InvalidCollectionElement {
+        property_name: PropertyName,
+        item_index: u32,
+        violation: Box<PvlViolation>,
+    },
     MalformedHolonNode {
         reason: PvlMalformedReason,
     },
@@ -212,6 +222,8 @@ impl PvlViolation {
     /// `MAP-PVL-2119` are reserved for future forward-reference provenance.
     pub fn code(&self) -> &'static str {
         match self {
+            Self::EmptyCollection { .. } => "MAP-PVL-1118",
+            Self::InvalidCollectionElement { .. } => "MAP-PVL-1119",
             Self::MalformedHolonNode { .. } => "MAP-PVL-1001",
             Self::UnsupportedNativeValue { .. } => "MAP-PVL-1002",
             Self::HolonNodeTooLarge { .. } => "MAP-PVL-1003",
@@ -284,6 +296,12 @@ impl fmt::Display for PvlViolation {
             Self::CanonicalKeyTooLarge { max_bytes, .. } => {
                 write!(formatter, "canonical key exceeds {max_bytes}-byte limit")
             }
+            Self::EmptyCollection { .. } => {
+                formatter.write_str("array assignment must be non-empty")
+            }
+            Self::InvalidCollectionElement { item_index, violation, .. } => {
+                write!(formatter, "collection item {item_index}: {violation}")
+            }
             Self::CollectionTooLarge { max_items, .. } => {
                 write!(formatter, "collection exceeds {max_items}-item limit")
             }
@@ -342,6 +360,12 @@ mod tests {
     fn all_variants() -> Vec<PvlViolation> {
         let name = || property_name("status");
         vec![
+            PvlViolation::EmptyCollection { property_name: name() },
+            PvlViolation::InvalidCollectionElement {
+                property_name: name(),
+                item_index: 1,
+                violation: Box::new(PvlViolation::EmptyEnumValue { property_name: name() }),
+            },
             PvlViolation::MalformedHolonNode { reason: PvlMalformedReason::DecodeFailed },
             PvlViolation::MalformedSmartLink {
                 reason: PvlMalformedReason::MissingField(PvlField::RelationshipName),
@@ -438,14 +462,15 @@ mod tests {
         let codes: Vec<_> = variants.iter().map(exhaustive_code).collect();
         let unique: HashSet<_> = codes.iter().copied().collect();
 
-        assert_eq!(codes.len(), 30);
+        assert_eq!(codes.len(), 32);
         assert_eq!(unique.len(), codes.len());
         assert!(codes.iter().all(|code| {
             code.strip_prefix("MAP-PVL-").is_some_and(|digits| {
                 digits.len() == 4 && digits.bytes().all(|byte| byte.is_ascii_digit())
             })
         }));
-        assert!(!unique.contains("MAP-PVL-1118"));
+        assert!(unique.contains("MAP-PVL-1118"));
+        assert!(unique.contains("MAP-PVL-1119"));
         assert!(
             (2110..=2119).all(|reserved| !unique.contains(format!("MAP-PVL-{reserved}").as_str()))
         );
@@ -453,7 +478,9 @@ mod tests {
 
     fn exhaustive_code(violation: &PvlViolation) -> &'static str {
         match violation {
-            PvlViolation::MalformedHolonNode { .. }
+            PvlViolation::EmptyCollection { .. }
+            | PvlViolation::InvalidCollectionElement { .. }
+            | PvlViolation::MalformedHolonNode { .. }
             | PvlViolation::MalformedSmartLink { .. }
             | PvlViolation::UnsupportedNativeValue { .. }
             | PvlViolation::EmptyEnumValue { .. }

@@ -1,0 +1,15 @@
+{
+  "request_id": 201,
+  "result": {
+    "Ok": {
+      "Value": {
+        "ArrayValue": {
+          "Boolean": [
+            true,
+            false
+          ]
+        }
+      }
+    }
+  }
+}

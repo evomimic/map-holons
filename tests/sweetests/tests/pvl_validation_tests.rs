@@ -296,3 +296,29 @@ async fn integrity_rejects_update_targets_for_root_infrastructure_indexes() {
         );
     }
 }
+
+/// Bypasses coordinator preflight so native array validity is proven at Integrity.
+#[tokio::test(flavor = "multi_thread")]
+async fn integrity_rejects_empty_property_arrays_and_indexed_scalar_defects() {
+    let backend = setup_probe_enabled_conductor().await;
+    for (array, message) in [
+        (ValueArray::String(Vec::new()), "MAP-PVL-1118: array assignment must be non-empty"),
+        (
+            ValueArray::Enum(vec![MapEnumValue("valid".into()), MapEnumValue("".into())]),
+            "MAP-PVL-1119: collection item 1: MAP-PVL-1116: enum value is empty",
+        ),
+    ] {
+        let holon_node = HolonNodeModel::new(
+            [("Items".to_property_name(), BaseValue::ArrayValue(array))].into(),
+        );
+        let result = backend
+            .conductor
+            .call_fallible::<_, LocalId>(
+                &backend.cell.zome(PROBE_ZOME),
+                "holon_storage_author_create_for_test",
+                holon_node,
+            )
+            .await;
+        assert_commit_rejected_with_pvl(result, message);
+    }
+}

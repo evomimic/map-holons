@@ -11,7 +11,7 @@ mod fixture_cases {
 use execution_steps::dance_test_runner::run_dance_test_case;
 use fixture_cases::commit_scalar_constraints_fixture::EXPECTED_SCALAR_VIOLATIONS;
 use holochain::prelude::Signal;
-use holons_core::descriptors::value_constraints::ScalarConstraintFamily;
+use holons_core::descriptors::value_constraints::ValueConstraintFamily;
 use holons_test::harness::helpers::{
     build_core_schema_bootstrap_content_set, init_runtime_with_initiator,
     setup_probe_enabled_conductor,
@@ -103,8 +103,7 @@ async fn scalar_create_rejection_and_clean_bootstrap() {
     for file in build_core_schema_bootstrap_content_set().unwrap().files_to_load {
         let document: serde_json::Value = serde_json::from_str(&file.raw_contents).unwrap();
         for holon in document["holons"].as_array().unwrap() {
-            if holon["type"].as_str().and_then(ScalarConstraintFamily::for_concrete_type).is_some()
-            {
+            if holon["type"].as_str().and_then(ValueConstraintFamily::for_concrete_type).is_some() {
                 scalar_keys.push(holon["key"].as_str().unwrap().to_owned());
             }
         }

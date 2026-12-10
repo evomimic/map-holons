@@ -20,6 +20,7 @@ pub enum CoreValueTypeName {
     MapEnumValueType,
     MapIntegerValueType,
     MapStringValueType,
+    MapStringArrayValueType,
     /// String ValueType for positional template source.
     PositionalStringTemplateValueType,
     MapValueArrayType,

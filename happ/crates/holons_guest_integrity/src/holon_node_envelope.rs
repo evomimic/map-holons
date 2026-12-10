@@ -606,3 +606,25 @@ mod tests {
         ignored: bool,
     }
 }
+
+#[cfg(test)]
+mod scalar_encoding_tests {
+    use base_types::{BaseValue, MapBoolean, MapBytes, MapEnumValue, MapInteger};
+    use holochain_serialized_bytes::encode;
+
+    #[test]
+    fn scalar_persisted_encodings_keep_their_existing_tag_and_payload_bytes() {
+        for (tag, value, payload) in [
+            ("StringValue", BaseValue::StringValue("x".into()), vec![0xa1, b'x']),
+            ("BooleanValue", BaseValue::BooleanValue(MapBoolean(false)), vec![0xc2]),
+            ("IntegerValue", BaseValue::IntegerValue(MapInteger(42)), vec![42]),
+            ("EnumValue", BaseValue::EnumValue(MapEnumValue("x".into())), vec![0xa1, b'x']),
+            ("BytesValue", BaseValue::BytesValue(MapBytes(vec![1, 2])), vec![0x92, 1, 2]),
+        ] {
+            let mut expected = vec![0x81, 0xa0 + tag.len() as u8];
+            expected.extend_from_slice(tag.as_bytes());
+            expected.extend(payload);
+            assert_eq!(encode(&value).unwrap(), expected, "persisted {tag}");
+        }
+    }
+}

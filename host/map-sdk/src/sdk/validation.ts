@@ -9,6 +9,7 @@ export type ValidationFindingKind = 'NoDescriptor' | 'UnsupportedValidationRule'
 export type ValidationSubject = { Holon: { holon_identity: string } }
   | { Property: { holon_identity: string; name: string } }
   | { Value: { holon_identity: string; property: string } }
+  | { ArrayElement: { holon_identity: string; property: string; index: number } }
   | { Relationship: { source_identity: string; name: string; target_identity: string } } | 'Transaction';
 export interface ValidationFinding {
   kind: ValidationFindingKind;
@@ -101,6 +102,13 @@ async function readFindingCarrier(carrier: HolonReference): Promise<ValidationFi
     case 'Holon': subject = { Holon: { holon_identity: await required('HolonIdentity') } }; break;
     case 'Property': subject = { Property: { holon_identity: await required('HolonIdentity'), name: await required('MemberName') } }; break;
     case 'Value': subject = { Value: { holon_identity: await required('HolonIdentity'), property: await required('MemberName') } }; break;
+    case 'ArrayElement': {
+      const text = await required('ElementIndex');
+      const index = Number(text);
+      if (!/^(0|[1-9][0-9]*)$/.test(text) || !Number.isSafeInteger(index)) throw new Error('Invalid array element index');
+      subject = { ArrayElement: { holon_identity: await required('HolonIdentity'), property: await required('MemberName'), index } };
+      break;
+    }
     case 'Relationship': subject = { Relationship: { source_identity: await required('HolonIdentity'), name: await required('MemberName'), target_identity: await required('TargetIdentity') } }; break;
     default: throw new Error(`Unknown validation subject kind: ${subjectKind}`);
   }

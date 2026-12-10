@@ -12,6 +12,20 @@ impl HolonServiceApi for NoStorage {
     fn as_any(&self) -> &dyn Any {
         self
     }
+    fn construct_derived_descriptor_internal(
+        &self,
+        context: &Arc<TransactionContext>,
+        target: HolonReference,
+    ) -> Result<holons_core::descriptors::DerivedDescriptor, HolonError> {
+        holons_core::descriptors::construct_derived_descriptor(context, target)
+    }
+    fn get_saved_holon_by_key_internal(
+        &self,
+        _: &Arc<TransactionContext>,
+        key: &MapString,
+    ) -> Result<SmartReference, HolonError> {
+        Err(HolonError::HolonNotFound(format!("missing fixture definition {key}")))
+    }
     fn commit_internal(
         &self,
         _: &Arc<TransactionContext>,
@@ -70,7 +84,49 @@ fn context() -> Arc<TransactionContext> {
         None,
         ServiceRoutingPolicy::BlockExternal,
     );
-    space.get_transaction_manager().open_public_transaction(space.clone()).unwrap()
+    let context = space.get_transaction_manager().open_public_transaction(space.clone()).unwrap();
+    node(&context, "DerivedDescriptor.HolonType", "DerivedDescriptor").unwrap();
+    let root = node(&context, "TypeDescriptor", "TypeDescriptor").unwrap();
+    let mut value = node(&context, "ValueType.TypeDescriptor", "ValueType").unwrap();
+    relate(&mut value, "Extends", &root).unwrap();
+    for (key, name) in [
+        ("BaseValueValueType.ValueType", "BaseValueValueType"),
+        ("EnumValueType.ValueType", "EnumValueType"),
+        ("StringValueType.ValueType", "StringValueType"),
+        ("BytesValueType.ValueType", "BytesValueType"),
+        ("ValueArrayValueType.ValueType", "ValueArrayValueType"),
+    ] {
+        let mut anchor = node(&context, key, name).unwrap();
+        anchor.with_property_value("DefinesInstanceTypeKind", true).unwrap();
+        relate(&mut anchor, "Extends", &value).unwrap();
+    }
+    let mut property = node(&context, "PropertyType.TypeDescriptor", "PropertyType").unwrap();
+    relate(&mut property, "Extends", &root).unwrap();
+    let broad = context
+        .staged_references()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.key().unwrap().unwrap().0 == "BaseValueValueType.ValueType")
+        .unwrap();
+    let mut default = node(&context, "DefaultValue.PropertyType", "DefaultValue").unwrap();
+    relate(&mut default, "Extends", &property).unwrap();
+    relate(&mut default, "ValueType", &broad).unwrap();
+    context
+}
+
+/// Treats this unit fixture's staged graph as its authored import source set.
+fn complete_loaded_values(
+    context: &Arc<TransactionContext>,
+) -> Result<Vec<ErrorWithContext>, HolonError> {
+    let sources = context
+        .staged_references()?
+        .into_iter()
+        .map(|reference| {
+            let key = reference.key()?.expect("fixture source key");
+            Ok((reference, key))
+        })
+        .collect::<Result<Vec<_>, HolonError>>()?;
+    super::complete_loaded_values(context, &sources)
 }
 
 fn node(
@@ -78,9 +134,24 @@ fn node(
     key: &str,
     name: &str,
 ) -> Result<StagedReference, HolonError> {
+    if let Some(mut existing) = context
+        .staged_references()?
+        .into_iter()
+        .find(|r| r.key().ok().flatten().is_some_and(|k| k.0 == key))
+    {
+        existing.with_property_value("TypeName", name)?;
+        return Ok(existing);
+    }
     let mut transient = context.mutation().new_holon(Some(MapString(key.into())))?;
-    transient.with_property_value("TypeName", name)?;
-    context.mutation().stage_new_holon(transient)
+    transient
+        .with_property_value("TypeName", name)?
+        .with_property_value("DefinesInstanceTypeKind", false)?;
+    let mut staged = context.mutation().stage_new_holon(transient)?;
+    if key == "Text.ValueType" {
+        let anchor = node(context, "StringValueType.ValueType", "StringValueType")?;
+        relate(&mut staged, "Extends", &anchor)?;
+    }
+    Ok(staged)
 }
 
 fn relate(
@@ -263,5 +334,77 @@ fn final_pass_leaves_undescribed_holons_untouched() -> Result<(), HolonError> {
     let errors = complete_loaded_values(&context)?;
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(subject.into_model()?, before);
+    Ok(())
+}
+
+#[test]
+fn arrays_complete_enum_defaults_and_preserve_bytes_scalar_boundaries() -> Result<(), HolonError> {
+    let context = context();
+    let property_root = node(&context, "PropertyType.TypeDescriptor", "PropertyType")?;
+    let enum_type = node(&context, "EnumValueType.ValueType", "Renamed enum family")?;
+    let array_root = node(&context, "ValueArrayValueType.ValueType", "Renamed array family")?;
+    let bytes_type = node(&context, "BytesValueType.ValueType", "Bytes")?;
+    let mut enum_array = node(&context, "Tokens.ValueArrayType", "Tokens")?;
+    relate(&mut enum_array, "Extends", &array_root)?;
+    relate(&mut enum_array, "ElementValueType", &enum_type)?;
+    let mut choice = property(&context, "Choices", &property_root, &enum_array)?;
+    choice.with_property_value("IsValueRequired", true)?.with_property_value(
+        "DefaultValue",
+        ValueArray::String(vec!["Version".into(), " unknown ".into()]),
+    )?;
+    let digest = property(&context, "Digest", &property_root, &bytes_type)?;
+    let mut owner = node(&context, "Owner.HolonType", "Owner")?;
+    relate(&mut owner, "InstanceProperties", &choice)?;
+    relate(&mut owner, "InstanceProperties", &digest)?;
+    let mut subject = node(&context, "subject", "Subject")?;
+    subject
+        .with_property_value("Digest", ValueArray::Integer(vec![MapInteger(0), MapInteger(255)]))?;
+    subject.with_descriptor(owner.into())?;
+    for _ in 0..2 {
+        assert!(complete_loaded_values(&context)?.is_empty());
+        assert_eq!(
+            subject.property_value("Choices")?,
+            Some(BaseValue::ArrayValue(ValueArray::Enum(vec![
+                MapEnumValue("Version".into()),
+                MapEnumValue(" unknown ".into())
+            ])))
+        );
+        assert_eq!(subject.property_value("Choices")?, choice.property_value("DefaultValue")?);
+        assert_eq!(
+            subject.property_value("Digest")?,
+            Some(BaseValue::BytesValue(MapBytes(vec![0, 255])))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn completion_only_retypes_values_belonging_to_imported_sources() -> Result<(), HolonError> {
+    let context = context();
+    let property_root = node(&context, "PropertyType.TypeDescriptor", "PropertyType")?;
+    let enum_type = node(&context, "EnumValueType.ValueType", "EnumValueType")?;
+    let array_root = node(&context, "ValueArrayValueType.ValueType", "ValueArrayValueType")?;
+    let mut array = node(&context, "Tokens.ValueArrayType", "Tokens")?;
+    relate(&mut array, "Extends", &array_root)?;
+    relate(&mut array, "ElementValueType", &enum_type)?;
+    let choice = property(&context, "Choices", &property_root, &array)?;
+    let mut owner = node(&context, "Owner.HolonType", "Owner")?;
+    relate(&mut owner, "InstanceProperties", &choice)?;
+    let mut imported = node(&context, "imported", "Imported")?;
+    let mut ordinary = node(&context, "ordinary", "Ordinary")?;
+    for subject in [&mut imported, &mut ordinary] {
+        relate(subject, "DescribedBy", &owner)?;
+        subject.with_property_value("Choices", ValueArray::String(vec!["Version".into()]))?;
+    }
+    let errors = super::complete_loaded_values(&context, &[(imported.clone(), "imported".into())])?;
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(
+        imported.property_value("Choices")?,
+        Some(BaseValue::ArrayValue(ValueArray::Enum(vec![MapEnumValue("Version".into())])))
+    );
+    assert_eq!(
+        ordinary.property_value("Choices")?,
+        Some(BaseValue::ArrayValue(ValueArray::String(vec!["Version".into()])))
+    );
     Ok(())
 }

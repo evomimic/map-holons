@@ -120,7 +120,23 @@ pub fn create_loader_bundle_for_file(
 
     // Apply any metadata properties from the JSON meta block.
     if let Some(meta) = raw_meta {
-        apply_json_properties(&mut bundle, &meta.extra)?;
+        // Bundle metadata is opaque; authored domain properties use typed literals below.
+        let metadata = meta
+            .extra
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.clone(),
+                    match value {
+                        Value::Array(_) | Value::Object(_) | Value::Null => {
+                            Value::String(value.to_string())
+                        }
+                        other => other.clone(),
+                    },
+                )
+            })
+            .collect();
+        apply_json_properties(&mut bundle, &metadata)?;
     }
 
     // Always stamp the canonical Filename property with the provided file path.
@@ -368,12 +384,65 @@ fn json_value_to_base_value(property_name: &str, value: &Value) -> Result<BaseVa
                 )))
             }
         }
-        // For loader meta fields we occasionally receive arrays/objects; serialize them
-        // to a JSON string to preserve the content without rejecting the file.
-        Value::Array(_) | Value::Object(_) | Value::Null => {
-            Ok(BaseValue::StringValue(MapString(value.to_string())))
-        }
+        Value::Array(values) => source_array(property_name, values).map(BaseValue::ArrayValue),
+        Value::Object(_) | Value::Null => Err(HolonError::InvalidParameter(format!(
+            "Property '{property_name}' requires a scalar or a populated homogeneous array"
+        ))),
     }
+}
+
+/// Preserves populated source arrays without interpreting descriptor semantics.
+/// Strings become enum tokens only after the guest resolves ElementValueType.
+fn source_array(property: &str, values: &[Value]) -> Result<base_types::ValueArray, HolonError> {
+    use base_types::{MapBytes, ValueArray};
+    let invalid =
+        |detail: String| HolonError::InvalidParameter(format!("Property '{property}': {detail}"));
+    if values.len() > base_types::MAX_VALUE_ARRAY_ITEMS {
+        return Err(invalid("array exceeds native collection limit".into()));
+    }
+    if values.is_empty() {
+        return Err(invalid(
+            "array assignments must be non-empty; omit the property when it has no values".into(),
+        ));
+    }
+    if values.iter().all(Value::is_string) {
+        return Ok(ValueArray::String(
+            values.iter().map(|v| MapString(v.as_str().unwrap().to_owned())).collect(),
+        ));
+    }
+    if values.iter().all(Value::is_boolean) {
+        return Ok(ValueArray::Boolean(
+            values.iter().map(|v| MapBoolean(v.as_bool().unwrap())).collect(),
+        ));
+    }
+    if values.iter().all(Value::is_number) {
+        return values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                value.as_i64().map(MapInteger).ok_or_else(|| {
+                    invalid(format!("array element {index} must be a signed 64-bit integer"))
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(ValueArray::Integer);
+    }
+    if values.iter().all(Value::is_array) {
+        return values.iter().enumerate().map(|(index, value)| {
+            value.as_array().unwrap().iter().enumerate().map(|(byte_index, byte)| {
+                byte.as_u64().and_then(|v| u8::try_from(v).ok()).ok_or_else(|| invalid(format!("array element {index}, byte {byte_index} must be an integer in 0..255")))
+            }).collect::<Result<Vec<_>, _>>().map(MapBytes)
+        }).collect::<Result<Vec<_>, _>>().map(ValueArray::Bytes);
+    }
+    let index = values
+        .iter()
+        .position(|v| {
+            std::mem::discriminant(v) != std::mem::discriminant(&values[0])
+                || v.is_null()
+                || v.is_object()
+        })
+        .unwrap_or(0);
+    Err(invalid(format!("array element {index} has an unsupported or mixed source representation")))
 }
 
 /// Normalize a supported local reference string into a canonical holon key.
@@ -727,5 +796,60 @@ mod tests {
     fn deserialize_targets_rejects_id_ref_objects() {
         let error = parse_targets(json!({ "$ref": "id:abc" })).unwrap_err();
         assert!(error.to_string().contains("id:<HolonId> references are not supported yet"));
+    }
+}
+
+#[cfg(test)]
+mod array_literal_tests {
+    use super::*;
+    use base_types::{MapBytes, ValueArray};
+    use serde_json::json;
+
+    #[test]
+    fn source_arrays_keep_native_kinds_and_scalar_byte_boundaries() {
+        for (literal, expected) in [
+            (
+                json!(["Nursery", "LineageRegistry"]),
+                ValueArray::String(vec!["Nursery".into(), "LineageRegistry".into()]),
+            ),
+            (json!([true, false]), ValueArray::Boolean(vec![MapBoolean(true), MapBoolean(false)])),
+            (
+                json!([i64::MIN, i64::MAX]),
+                ValueArray::Integer(vec![MapInteger(i64::MIN), MapInteger(i64::MAX)]),
+            ),
+            (
+                json!([[0, 255], []]),
+                ValueArray::Bytes(vec![MapBytes(vec![0, 255]), MapBytes(vec![])]),
+            ),
+            (json!([1, 2]), ValueArray::Integer(vec![MapInteger(1), MapInteger(2)])),
+        ] {
+            assert_eq!(
+                json_value_to_base_value("Foo", &literal).unwrap(),
+                BaseValue::ArrayValue(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn unrepresentable_source_literals_are_explicit_errors() {
+        for literal in [
+            json!([]),
+            json!([1, true]),
+            json!([null]),
+            json!([{}]),
+            json!([[256]]),
+            json!([[-1]]),
+            json!([[[1]]]),
+            json!([1.5]),
+            json!([u64::MAX]),
+            json!({"ArrayValue":{"Enum":["x"]}}),
+        ] {
+            let error = json_value_to_base_value("Foo", &literal).unwrap_err();
+            assert!(error.to_string().contains("Foo"), "{error}");
+        }
+        assert!(json_value_to_base_value("Foo", &json!([[256]]))
+            .unwrap_err()
+            .to_string()
+            .contains("element 0, byte 0"));
     }
 }

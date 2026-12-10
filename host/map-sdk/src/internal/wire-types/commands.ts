@@ -421,6 +421,8 @@ export function isTransactionActionWire(
     (hasSingleKey(value, 'DeleteHolon') &&
       isRecord(value.DeleteHolon) &&
       isLocalId(value.DeleteHolon['local_id'])) ||
+    (hasSingleKey(value, 'GetSavedHolonByBaseKey') &&
+      isStringFieldObject(value.GetSavedHolonByBaseKey, 'key')) ||
     (hasSingleKey(value, 'UndoToMarker') &&
       isStringFieldObject(value.UndoToMarker, 'marker_id')) ||
     (hasSingleKey(value, 'RedoToMarker') &&

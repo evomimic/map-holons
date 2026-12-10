@@ -82,9 +82,19 @@ impl ValueDescriptor {
                 EnumValueDescriptor::from_holon(self.holon.clone()).is_valid(value)
             }
             ValueDescriptorKind::BaseValue(BaseValueKind::Bytes) => self.validate_bytes(value),
-            ValueDescriptorKind::AnyBaseValue => Ok(()),
+            ValueDescriptorKind::AnyBaseValue => match value {
+                BaseValue::ArrayValue(array) if array.is_empty() => {
+                    Err(HolonError::InvalidState("Array assignments must be non-empty".into()))
+                }
+                _ => Ok(()),
+            },
             ValueDescriptorKind::ValueArray => {
-                Err(HolonError::NotImplemented("ValueArray validation".to_string()))
+                super::ValueArrayDescriptor::from_holon(self.holon.clone())
+                    .validated_element_type(value)
+                    .map(|_| ())
+            }
+            ValueDescriptorKind::BaseValue(BaseValueKind::Array) => {
+                Err(self.value_kind_mismatch("Scalar", value))
             }
             ValueDescriptorKind::Unsupported(found) => Err(self.wrong_value_kind(found)),
         }
@@ -198,6 +208,7 @@ impl ValueDescriptor {
             // structurally before they have runtime semantics.
             ValueDescriptorKind::AnyBaseValue
             | ValueDescriptorKind::ValueArray
+            | ValueDescriptorKind::BaseValue(BaseValueKind::Array)
             | ValueDescriptorKind::Unsupported(_) => self.unsupported_operator(op.operator()),
         }
     }
@@ -236,7 +247,8 @@ impl ValueDescriptor {
             BaseValueKind::String
             | BaseValueKind::Integer
             | BaseValueKind::Enum
-            | BaseValueKind::Bytes => Err(self.value_kind_mismatch("Boolean", value)),
+            | BaseValueKind::Bytes
+            | BaseValueKind::Array => Err(self.value_kind_mismatch("Boolean", value)),
         }
     }
 
@@ -246,7 +258,8 @@ impl ValueDescriptor {
             BaseValueKind::String
             | BaseValueKind::Boolean
             | BaseValueKind::Integer
-            | BaseValueKind::Enum => Err(self.value_kind_mismatch("Bytes", value)),
+            | BaseValueKind::Enum
+            | BaseValueKind::Array => Err(self.value_kind_mismatch("Bytes", value)),
         }
     }
 
@@ -318,7 +331,7 @@ pub enum ValueDescriptorKind {
     BaseValue(BaseValueKind),
     /// Accepts any native `BaseValue` representation.
     AnyBaseValue,
-    /// Array representation, whose execution semantics remain deferred.
+    /// Homogeneous scalar array whose elements are governed by ElementValueType.
     ValueArray,
     /// No supported family root occurs in the lineage; carries a diagnostic label.
     Unsupported(String),
@@ -362,7 +375,7 @@ mod tests {
         for name in
             ["StringValueType", "BooleanValueType", "ValueArrayValueType", "MapValueArrayType"]
         {
-            let mut anchor = test_support::new_descriptor_holon(&context, name, name, "Value")?;
+            let mut anchor = test_support::new_kind_descriptor(&context, name, None, true)?;
             anchor.with_property_value("DefinesInstanceTypeKind", true)?;
             let mut child = test_support::new_descriptor_holon(
                 &context,
@@ -456,7 +469,7 @@ mod tests {
             ("ValueArrayValueType", ValueDescriptorKind::ValueArray),
             ("MapValueArrayType", ValueDescriptorKind::ValueArray),
         ] {
-            let mut anchor = test_support::new_descriptor_holon(&context, name, name, "Value")?;
+            let mut anchor = test_support::new_kind_descriptor(&context, name, None, true)?;
             anchor.with_property_value("DefinesInstanceTypeKind", true)?;
             let mut child = test_support::new_descriptor_holon(
                 &context,
@@ -593,7 +606,7 @@ mod tests {
     }
 
     #[test]
-    fn value_array_validation_is_explicitly_deferred() -> Result<(), HolonError> {
+    fn value_array_descriptor_rejects_a_scalar_representation() -> Result<(), HolonError> {
         let context = build_context();
         let descriptor = ValueDescriptor::from_holon(
             new_descriptor_holon(&context, "value-array-type", "ValueArrayValueType", "Value")?
@@ -602,7 +615,7 @@ mod tests {
 
         assert!(matches!(
             descriptor.is_valid(&BaseValue::StringValue(MapString("item".to_string()))),
-            Err(HolonError::NotImplemented(message)) if message == "ValueArray validation"
+            Err(HolonError::ValueKindMismatch { expected, .. }) if expected == "Array"
         ));
 
         Ok(())

@@ -1172,6 +1172,7 @@ holon CommitValidationFinding.Projection {
       SubjectKind.PropertyType,
       HolonIdentity.PropertyType,
       MemberName.PropertyType,
+      ElementIndex.PropertyType,
       TargetIdentity.PropertyType,
       Message.PropertyType,
       DescriptorIdentity.PropertyType
@@ -1284,6 +1285,18 @@ property MemberName.PropertyType {
     display_name: "MemberName"
     display_plural: "MemberName"
     plural: "MemberName"
+  }
+}
+
+property ElementIndex.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapStringValueType.StringValueType
+  header {
+    description: "Zero-based array element index in a projected validation finding, encoded as decimal text like the other projected identity/path fields."
+    display_name: "ElementIndex"
+    display_plural: "ElementIndex"
+    plural: "ElementIndex"
   }
 }
 
@@ -1571,7 +1584,7 @@ holon LoadDiagnostic.Projection {
     plural: "LoadDiagnostics"
   }
   relationships {
-    InstanceProperties -> [Message.PropertyType, Filename.PropertyType, LoaderHolonKey.PropertyType, StartUtf8ByteOffset.PropertyType, ViolationKind.PropertyType, Severity.PropertyType, RuleIdentity.PropertyType, RuleCode.PropertyType, ConstraintIdentity.PropertyType, ConstraintTypeIdentity.PropertyType, SubjectKind.PropertyType, HolonIdentity.PropertyType, MemberName.PropertyType, TargetIdentity.PropertyType, DescriptorIdentity.PropertyType, ErrorType.PropertyType, ErrorMessage.PropertyType, DiagnosticCategory.PropertyType, ParserIssueKind.PropertyType, SourceLine.PropertyType, SourceColumn.PropertyType]
+    InstanceProperties -> [Message.PropertyType, Filename.PropertyType, LoaderHolonKey.PropertyType, StartUtf8ByteOffset.PropertyType, ViolationKind.PropertyType, Severity.PropertyType, RuleIdentity.PropertyType, RuleCode.PropertyType, ConstraintIdentity.PropertyType, ConstraintTypeIdentity.PropertyType, SubjectKind.PropertyType, HolonIdentity.PropertyType, MemberName.PropertyType, ElementIndex.PropertyType, TargetIdentity.PropertyType, DescriptorIdentity.PropertyType, ErrorType.PropertyType, ErrorMessage.PropertyType, DiagnosticCategory.PropertyType, ParserIssueKind.PropertyType, SourceLine.PropertyType, SourceColumn.PropertyType]
     InstanceRelationships -> [(LoadDiagnostic.Projection)-[DiagnosticSubject]->(HolonType.TypeDescriptor), (LoadDiagnostic.Projection)-[DiagnosticEvidence]->(HolonType.TypeDescriptor), (LoadDiagnostic.Projection)-[SourceError]->(DiagnosticEvidenceValue.Projection)]
   }
 }

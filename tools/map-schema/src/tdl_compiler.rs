@@ -1879,7 +1879,7 @@ fn parse_fixed_property_clause(line: &str) -> Result<Option<(String, TdlLiteralV
     if name.is_empty() || raw_value.is_empty() || name == "variant" {
         return Ok(None);
     }
-    let value = if raw_value.starts_with('"') {
+    let value = if raw_value.starts_with('"') || raw_value.starts_with('[') {
         serde_json::from_str::<Value>(raw_value)?
     } else if raw_value == "true" || raw_value == "false" {
         json!(raw_value == "true")
@@ -2433,7 +2433,7 @@ holon Example.HolonType {
     #[test]
     fn core_schema_check_accepts_tdl_v09_corpus() -> Result<()> {
         let fixture_root = fixture_dir();
-        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 29);
+        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 30);
 
         let diagnostics = check_inputs(&[fixture_root])?;
 
@@ -2455,8 +2455,8 @@ holon Example.HolonType {
         let parsed = parse_inputs(&[fixture_root.clone()])?;
         let compilation = build_r6_compilation(parsed)?;
 
-        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 29);
-        assert_eq!(compilation.files.len(), 29);
+        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 30);
+        assert_eq!(compilation.files.len(), 30);
         assert!(compilation
             .files
             .iter()
@@ -2471,8 +2471,8 @@ holon Example.HolonType {
         let out_dir = temp_out_dir();
         let compiled_files = compile_inputs(&[fixture_root.clone()], &out_dir)?;
 
-        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 29);
-        assert_eq!(compiled_files.len(), 29);
+        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 30);
+        assert_eq!(compiled_files.len(), 30);
 
         let root_json = fs::read_to_string(out_dir.join("core/root.json"))?;
         assert!(root_json.contains(r#""TypeName""#));

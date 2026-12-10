@@ -379,11 +379,12 @@ impl HolonLoaderController {
         }
 
         // ─────────────────────────────────────────────────────────────────────
-        // Final default-population and enum-materialization pass over the exact
-        // nursery-staged set after Pass-2 relationship resolution.
+        // Complete imported defaults and values after Pass-2 relationship resolution.
+        // The mapper's source association excludes unrelated typed assignments.
         // ─────────────────────────────────────────────────────────────────────
         let default_population_started_at = performance_timestamp_micros();
-        let population_errors = crate::enum_materialization::complete_loaded_values(context)?;
+        let population_errors =
+            crate::value_materialization::complete_loaded_values(context, &staged_sources)?;
 
         if !population_errors.is_empty() {
             let population_error_count = population_errors.len() as i64;

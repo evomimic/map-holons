@@ -4068,6 +4068,9 @@
               "$ref": "MemberName.PropertyType"
             },
             {
+              "$ref": "ElementIndex.PropertyType"
+            },
+            {
               "$ref": "TargetIdentity.PropertyType"
             },
             {
@@ -4457,6 +4460,51 @@
         "DisplayName": "MemberName",
         "DisplayNamePlural": "MemberName",
         "Description": "Projected MemberName field of a Commit validation finding."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Dance Schema-v0.1.4"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapStringValueType.StringValueType"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ElementIndex.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ElementIndex",
+        "TypeNamePlural": "ElementIndex",
+        "DisplayName": "ElementIndex",
+        "DisplayNamePlural": "ElementIndex",
+        "Description": "Zero-based array element index in a projected validation finding, encoded as decimal text like the other projected identity/path fields."
       },
       "relationships": [
         {
@@ -5566,6 +5614,9 @@
             },
             {
               "$ref": "MemberName.PropertyType"
+            },
+            {
+              "$ref": "ElementIndex.PropertyType"
             },
             {
               "$ref": "TargetIdentity.PropertyType"

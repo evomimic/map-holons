@@ -1,0 +1,164 @@
+meta {
+  export_mode: "test-fixture"
+}
+schema ValueArrayTestSchema {
+  depends_on "MAP Core Schema-v0.0.12"
+  header {
+    description: "Scalar-array loading, native completion, defaults and persistence fixtures."
+  }
+}
+
+value ArrayBooleans.MapValueArrayType {
+  type MetaValueArrayValueType.MetaValueType
+  extends MapValueArrayType.ValueArrayValueType
+  relationships {
+    ElementValueType -> MapBooleanValueType.BooleanValueType
+  }
+  header {
+    description: "Test array contract for ArrayBooleans."
+    display_name: "ArrayBooleans"
+    display_plural: "ArrayBooleans arrays"
+    plural: "ArrayBooleansArrays"
+  }
+}
+
+value ArrayIntegers.MapValueArrayType {
+  type MetaValueArrayValueType.MetaValueType
+  extends MapValueArrayType.ValueArrayValueType
+  relationships {
+    ElementValueType -> MapIntegerValueType.IntegerValueType
+  }
+  header {
+    description: "Test array contract for ArrayIntegers."
+    display_name: "ArrayIntegers"
+    display_plural: "ArrayIntegers arrays"
+    plural: "ArrayIntegersArrays"
+  }
+}
+
+value ArrayBytes.MapValueArrayType {
+  type MetaValueArrayValueType.MetaValueType
+  extends MapValueArrayType.ValueArrayValueType
+  relationships {
+    ElementValueType -> MapBytesValueType.BytesValueType
+  }
+  header {
+    description: "Test array contract for ArrayBytes."
+    display_name: "ArrayBytes"
+    display_plural: "ArrayBytes arrays"
+    plural: "ArrayBytesArrays"
+  }
+}
+
+value ArrayBindings.MapValueArrayType {
+  type MetaValueArrayValueType.MetaValueType
+  extends MapValueArrayType.ValueArrayValueType
+  relationships {
+    ElementValueType -> TargetBinding.MapEnumValueType
+  }
+  header {
+    description: "Test array contract for ArrayBindings."
+    display_name: "ArrayBindings"
+    display_plural: "ArrayBindings arrays"
+    plural: "ArrayBindingsArrays"
+  }
+}
+
+property ArrayStrings.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapStringArrayValueType.MapValueArrayType
+  header {
+    description: "Test property ArrayStrings."
+    display_name: "ArrayStrings"
+    display_plural: "ArrayStrings properties"
+    plural: "ArrayStringsProperties"
+  }
+}
+
+property ArrayBooleans.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value ArrayBooleans.MapValueArrayType
+  header {
+    description: "Test property ArrayBooleans."
+    display_name: "ArrayBooleans"
+    display_plural: "ArrayBooleans properties"
+    plural: "ArrayBooleansProperties"
+  }
+}
+
+property ArrayIntegers.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value ArrayIntegers.MapValueArrayType
+  header {
+    description: "Test property ArrayIntegers."
+    display_name: "ArrayIntegers"
+    display_plural: "ArrayIntegers properties"
+    plural: "ArrayIntegersProperties"
+  }
+}
+
+property ArrayBytes.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value ArrayBytes.MapValueArrayType
+  header {
+    description: "Test property ArrayBytes."
+    display_name: "ArrayBytes"
+    display_plural: "ArrayBytes properties"
+    plural: "ArrayBytesProperties"
+  }
+}
+
+property ArrayBindings.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value ArrayBindings.MapValueArrayType
+  IsValueRequired true
+  DefaultValue ["Version", "Lineage"]
+  header {
+    description: "Test property ArrayBindings."
+    display_name: "ArrayBindings"
+    display_plural: "ArrayBindings properties"
+    plural: "ArrayBindingsProperties"
+  }
+}
+
+property ArrayDigest.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapBytesValueType.BytesValueType
+  header {
+    description: "Test property ArrayDigest."
+    display_name: "ArrayDigest"
+    display_plural: "ArrayDigest properties"
+    plural: "ArrayDigestProperties"
+  }
+}
+
+holon ArrayRecord.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends HolonType.TypeDescriptor
+  instance_keyrule Canonical.TypeNameRule
+  header {
+    description: "A test record containing every supported scalar-array representation."
+    display_name: "ArrayRecord"
+    display_plural: "ArrayRecords"
+    plural: "ArrayRecords"
+  }
+  relationships {
+    InstanceProperties -> [TypeName.PropertyType, ArrayStrings.PropertyType, ArrayBooleans.PropertyType, ArrayIntegers.PropertyType, ArrayBytes.PropertyType, ArrayBindings.PropertyType, ArrayDigest.PropertyType]
+  }
+}
+
+instance ArraySample {
+  type ArrayRecord.HolonType
+  TypeName "ArraySample"
+  ArrayStrings ["first", "", "first"]
+  ArrayBooleans [true, false]
+  ArrayIntegers [-9223372036854775808, 9223372036854775807]
+  ArrayBytes [[0, 255], []]
+  ArrayDigest [1, 2, 255]
+}

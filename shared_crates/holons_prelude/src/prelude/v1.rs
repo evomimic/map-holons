@@ -33,7 +33,8 @@
 //! - ❌ Internal modules within `holons_core` (should import directly)
 
 pub use base_types::{
-    BaseValue, MapBoolean, MapBytes, MapEnumValue, MapInteger, MapString, ToBaseValue,
+    BaseValue, BaseValueKind, MapBoolean, MapBytes, MapEnumValue, MapInteger, MapString,
+    ToBaseValue, ValueArray,
 };
 pub use core_types::HolonId;
 pub use integrity_core_types::{
@@ -49,6 +50,7 @@ pub use holons_core::core_shared_objects::{HolonCollection, RelationshipMap};
 pub use holons_core::dances::{
     DanceInitiator, DanceRequest, DanceResponse, ResponseBody, ResponseStatusCode,
 };
+pub use holons_core::descriptors::ValueArrayDescriptor;
 pub use holons_core::query_layer::{Node, NodeCollection, QueryExpression, QueryPathMap};
 pub use holons_core::reference_layer::{
     Divergence, EquivalenceOutcome, EquivalenceResolver, HolonReference, HolonSpaceBehavior,

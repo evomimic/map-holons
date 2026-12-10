@@ -19,9 +19,9 @@ pub use interpretation::{
     ConstraintInterpretation, ConstraintTypeDefect,
 };
 pub use parameters::{
-    Bound, ConstraintParameters, IntegerInterval, MeasureBounds, ScalarConstraintParameters,
+    Bound, ConstraintParameters, IntegerInterval, MeasureBounds, ValueConstraintParameters,
 };
-pub use support::{ConstraintFamily, ScalarConstraintFamily};
+pub use support::{ConstraintFamily, ValueConstraintFamily};
 
 #[cfg(test)]
 mod tests;

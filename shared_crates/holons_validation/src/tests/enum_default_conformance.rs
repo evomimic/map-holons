@@ -6,7 +6,7 @@ use holons_core::core_shared_objects::holon::ValidationState;
 use holons_core::{HolonReference, StagedReference, WritableHolon};
 use type_names::{CoreRelationshipTypeName as R, CoreValidationRuleName as Rule};
 
-fn enum_fixture() -> Result<Fixture, HolonError> {
+pub(super) fn enum_fixture() -> Result<Fixture, HolonError> {
     let mut fixture = core_fixture()?;
     fixture
         .node("DeclaredRelationshipType.RelationshipType")?
@@ -551,8 +551,7 @@ fn default_constraints_preserve_declaration_attribution_and_contributing_provena
 }
 
 #[test]
-fn populated_array_defaults_reject_with_and_without_unsupported_constraints(
-) -> Result<(), HolonError> {
+fn array_default_contract_rejects_scalar_substitutes() -> Result<(), HolonError> {
     for attached in [false, true] {
         let mut fixture = default_fixture()?;
         fixture.link("ValueArrayValueType.ValueType", R::Extends, "ValueType.TypeDescriptor")?;
@@ -572,19 +571,8 @@ fn populated_array_defaults_reject_with_and_without_unsupported_constraints(
             &fixture.context,
             &[candidate(&fixture, "Title.PropertyType")],
         )?;
-        assert_eq!(
-            findings(&assessment, "UnsupportedValueRepresentation"),
-            1,
-            "{:?}",
-            assessment.report
-        );
-        assert_eq!(assessment.report.violation_count(), 1 + usize::from(attached));
-        if attached {
-            assert!(assessment.report.violations.iter().any(|f| matches!(
-                f.kind,
-                CommitValidationViolationKind::UnsupportedConstraintType { .. }
-            )));
-        }
+        assert_eq!(findings(&assessment, "BaseValueKindMismatch"), 1, "{:?}", assessment.report);
+        assert_eq!(assessment.report.violation_count(), 1);
     }
     Ok(())
 }
@@ -828,6 +816,56 @@ fn contract_guard_attributes_only_bound_populated_collisions() -> Result<(), Hol
                     .iter()
                     .any(|f| f.kind == CommitValidationViolationKind::UnresolvedLocalDependency));
             }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn array_defaults_use_the_contextual_type_and_index_element_constraint_findings(
+) -> Result<(), HolonError> {
+    use base_types::ValueArray;
+    let mut fixture = default_fixture()?;
+    fixture.link("ValueArrayValueType.ValueType", R::Extends, "ValueType.TypeDescriptor")?;
+    fixture.node("DefaultArray")?.with_property_value("DefinesInstanceTypeKind", false)?;
+    fixture.link("DefaultArray", R::Extends, "ValueArrayValueType.ValueType")?;
+    fixture.node("DefaultElement")?.with_property_value("DefinesInstanceTypeKind", false)?;
+    fixture.link("DefaultElement", R::Extends, "StringValueType.ValueType")?;
+    fixture.link("DefaultArray", R::ElementValueType, "DefaultElement")?;
+    bounded_constraint(
+        &mut fixture,
+        "DefaultLength",
+        "StringLengthConstraint.ConstraintType",
+        "DefaultElement",
+        None,
+        Some(2),
+    )?;
+    select_default_type(&mut fixture, "DefaultArray")?;
+    for (last, accepted) in [("bb", true), ("bbb", false)] {
+        fixture.node("Title.PropertyType")?.with_property_value(
+            "DefaultValue",
+            ValueArray::String(vec!["a".into(), last.into()]),
+        )?;
+        let assessment = assess_commit_candidates(
+            &fixture.context,
+            &[candidate(&fixture, "Title.PropertyType")],
+        )?;
+        assert_eq!(assessment.report.is_accepted(), accepted, "{:?}", assessment.report);
+        if !accepted {
+            let finding = assessment.report.violations.iter().find(|f| matches!(&f.kind,CommitValidationViolationKind::ConstraintViolation { code, .. } if code == "StringLengthOutOfRange")).unwrap();
+            assert_eq!(finding.rule_key.as_deref(), Some(Rule::DefaultValueConformance.as_str()));
+            assert_eq!(
+                finding.subject,
+                core_types::ValidationSubjectPath::ArrayElement {
+                    holon_identity: fixture.nodes["Title.PropertyType"].full_reference_id_string(),
+                    property: "DefaultValue".into(),
+                    index: 1
+                }
+            );
+            assert_eq!(
+                finding.descriptor_identity,
+                Some(fixture.nodes["DefaultElement"].reference_id_string())
+            );
         }
     }
     Ok(())

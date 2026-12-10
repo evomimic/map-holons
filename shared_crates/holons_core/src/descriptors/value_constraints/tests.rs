@@ -229,34 +229,30 @@ fn presence_only_families_reject_all_authored_bounds_and_flags() {
 }
 
 #[test]
-fn executable_support_requires_exact_scalar_type_keys() {
+fn executable_support_requires_exact_value_type_keys() {
     for (role, family) in [
-        (Role::StringLengthConstraint, ScalarConstraintFamily::StringLength),
-        (Role::BytesLengthConstraint, ScalarConstraintFamily::BytesLength),
-        (Role::NumericRangeConstraint, ScalarConstraintFamily::NumericRange),
+        (Role::ItemCountConstraint, ValueConstraintFamily::ItemCount),
+        (Role::UniqueItemsConstraint, ValueConstraintFamily::UniqueItems),
+        (Role::StringLengthConstraint, ValueConstraintFamily::StringLength),
+        (Role::BytesLengthConstraint, ValueConstraintFamily::BytesLength),
+        (Role::NumericRangeConstraint, ValueConstraintFamily::NumericRange),
         (
             Role::PositionalStringTemplateSyntaxConstraint,
-            ScalarConstraintFamily::PositionalStringTemplateSyntax,
+            ValueConstraintFamily::PositionalStringTemplateSyntax,
         ),
     ] {
-        assert_eq!(ScalarConstraintFamily::for_concrete_type(role.key()), Some(family));
+        assert_eq!(ValueConstraintFamily::for_concrete_type(role.key()), Some(family));
     }
-    for key in [
-        Role::ItemCountConstraint.key(),
-        Role::CardinalityConstraint.key(),
-        Role::UniqueItemsConstraint.key(),
-        "Extension.StringLengthConstraint",
-        "unknown",
-    ] {
-        assert_eq!(ScalarConstraintFamily::for_concrete_type(key), None);
+    for key in [Role::CardinalityConstraint.key(), "Extension.StringLengthConstraint", "unknown"] {
+        assert_eq!(ValueConstraintFamily::for_concrete_type(key), None);
     }
 }
 
 #[test]
 fn template_syntax_support_consumes_strings_only() {
-    let family = ScalarConstraintFamily::for_concrete_type(
+    let family = ValueConstraintFamily::for_concrete_type(
         "PositionalStringTemplateSyntaxConstraint.ConstraintType",
     );
-    assert_eq!(family, Some(ScalarConstraintFamily::PositionalStringTemplateSyntax));
+    assert_eq!(family, Some(ValueConstraintFamily::PositionalStringTemplateSyntax));
     assert_eq!(family.unwrap().expected_kind(), base_types::BaseValueKind::String);
 }

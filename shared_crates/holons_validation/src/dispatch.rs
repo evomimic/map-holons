@@ -1,6 +1,6 @@
 use core_types::{BaseValue, BaseValueKind, HolonError, ValidationSubjectPath};
 use holons_core::descriptors::value_constraints::{
-    ConstraintEvaluationOutcome, ScalarConstraintFamily, ScalarConstraintParameters,
+    ConstraintEvaluationOutcome, ValueConstraintFamily, ValueConstraintParameters,
 };
 use holons_core::descriptors::value_descriptor_subtypes::{EnumMembers, EnumMembership};
 use type_names::{CoreDefinitionRole, CoreValidationRuleName};
@@ -46,9 +46,9 @@ pub enum RuleOutcome {
 pub type StaticRuleHandler =
     fn(ValidationInvocation<'_>, &mut ValidationCollector) -> Result<RuleOutcome, HolonError>;
 
-/// Pure scalar execution over prepared parameters and an actual value.
+/// Pure scalar or array execution over prepared parameters and an actual value.
 pub type StaticValueConstraintEvaluator =
-    fn(&ScalarConstraintParameters, &BaseValue) -> ConstraintEvaluationOutcome;
+    fn(&ValueConstraintParameters, &BaseValue) -> ConstraintEvaluationOutcome;
 
 /// Subject-specific evaluator selected by the single constraint registry.
 #[derive(Clone, Copy)]
@@ -459,8 +459,8 @@ impl StaticConstraintRegistry {
         key: &ConstraintTypeKey,
         level: SubjectLevel,
     ) -> Option<StaticConstraintEvaluator> {
-        ScalarConstraintFamily::for_concrete_type(&key.0)?;
-        let evaluator = StaticConstraintEvaluator::Value(ScalarConstraintParameters::evaluate);
+        ValueConstraintFamily::for_concrete_type(&key.0)?;
+        let evaluator = StaticConstraintEvaluator::Value(ValueConstraintParameters::evaluate);
         evaluator.supports(level).then_some(evaluator)
     }
 }

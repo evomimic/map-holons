@@ -31,13 +31,22 @@ export interface ExternalId {
 // Externally-tagged enum: { Local: [...] } | { External: { ... } }
 export type HolonId = { Local: LocalId } | { External: ExternalId };
 
-// Externally-tagged scalar enum used across wire results and command payloads.
+/** Homogeneous scalar arrays; empty shapes decode but are invalid property assignments. */
+export type ValueArray =
+  | { String: string[] }
+  | { Boolean: boolean[] }
+  | { Integer: number[] }
+  | { Enum: string[] }
+  | { Bytes: MapBytes[] };
+
+// Externally-tagged values used across wire results and command payloads.
 export type BaseValue =
   | { StringValue: string }
   | { BooleanValue: boolean }
   | { IntegerValue: number }
   | { EnumValue: string }
-  | { BytesValue: MapBytes };
+  | { BytesValue: MapBytes }
+  | { ArrayValue: ValueArray };
 
 // BTreeMap<PropertyName, BaseValue> serialized with string keys.
 export type PropertyMap = Record<string, BaseValue>;
@@ -145,6 +154,7 @@ export type ValidationSubjectPathWire =
   | { Holon: { holon_identity: string } }
   | { Property: { holon_identity: string; name: string } }
   | { Value: { holon_identity: string; property: string } }
+  | { ArrayElement: { holon_identity: string; property: string; index: number } }
   | { Relationship: { source_identity: string; name: string; target_identity: string } }
   | 'Transaction';
 
@@ -348,6 +358,8 @@ export type PvlMalformedReasonWire =
   | { InvalidLength: PvlFieldWire };
 
 export type PvlViolationWire =
+  | { EmptyCollection: { property_name: PropertyName } }
+  | { InvalidCollectionElement: { property_name: PropertyName; item_index: number; violation: PvlViolationWire } }
   | { MalformedHolonNode: { reason: PvlMalformedReasonWire } }
   | { MalformedSmartLink: { reason: PvlMalformedReasonWire } }
   | {
@@ -738,6 +750,18 @@ export function isHolonId(value: unknown): value is HolonId {
   );
 }
 
+/** Checks typed array shape, preserving the SDK's exact safe-integer boundary. */
+export function isValueArray(value: unknown): value is ValueArray {
+  const items = <T>(guard: (item: unknown) => item is T) =>
+    (candidate: unknown): candidate is T[] => Array.isArray(candidate) &&
+      candidate.length <= 1024 && candidate.every(guard);
+  return isTaggedValue(value, 'String', items(isString)) ||
+    isTaggedValue(value, 'Boolean', items((item): item is boolean => typeof item === 'boolean')) ||
+    isTaggedValue(value, 'Integer', items((item): item is number => typeof item === 'number' && Number.isSafeInteger(item))) ||
+    isTaggedValue(value, 'Enum', items(isString)) ||
+    isTaggedValue(value, 'Bytes', items(isMapBytes));
+}
+
 export function isBaseValue(value: unknown): value is BaseValue {
   return (
     isTaggedValue(value, 'StringValue', isString) ||
@@ -746,7 +770,8 @@ export function isBaseValue(value: unknown): value is BaseValue {
     ) ||
     isTaggedValue(value, 'IntegerValue', isNumber) ||
     isTaggedValue(value, 'EnumValue', isString) ||
-    isTaggedValue(value, 'BytesValue', isMapBytes)
+    isTaggedValue(value, 'BytesValue', isMapBytes) ||
+    isTaggedValue(value, 'ArrayValue', isValueArray)
   );
 }
 
@@ -966,6 +991,10 @@ export function isPvlViolationWire(value: unknown): value is PvlViolationWire {
   return (
     value === 'EmptyPropertyName' ||
     value === 'EmptyRelationshipName' ||
+    isTaggedValue(value, 'EmptyCollection', (candidate): candidate is { property_name: PropertyName } => isRecord(candidate) && isString(candidate['property_name'])) ||
+    isTaggedValue(value, 'InvalidCollectionElement', (candidate): candidate is { property_name: PropertyName; item_index: number; violation: PvlViolationWire } =>
+      isRecord(candidate) && isString(candidate['property_name']) && typeof candidate['item_index'] === 'number' && Number.isInteger(candidate['item_index']) && candidate['item_index'] >= 0 &&
+      !hasSingleKey(candidate['violation'], 'InvalidCollectionElement') && isPvlViolationWire(candidate['violation'])) ||
     isTaggedValue(value, 'MalformedHolonNode', isMalformedPvlPayload) ||
     isTaggedValue(value, 'MalformedSmartLink', isMalformedPvlPayload) ||
     isTaggedValue(
@@ -1479,6 +1508,8 @@ export function isValidationSubjectPathWire(
 ): value is ValidationSubjectPathWire {
   return (
     value === 'Transaction' ||
+    isTaggedValue(value, 'ArrayElement', (candidate): candidate is { holon_identity: string; property: string; index: number } =>
+      isRecord(candidate) && isString(candidate['holon_identity']) && isString(candidate['property']) && typeof candidate['index'] === 'number' && Number.isSafeInteger(candidate['index']) && candidate['index'] >= 0) ||
     isTaggedValue(
       value,
       'Holon',

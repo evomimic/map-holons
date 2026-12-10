@@ -28,7 +28,7 @@ impl MapString {
 // ===============================
 // 📦 MapBoolean
 // ===============================
-#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Hash)]
 pub struct MapBoolean(pub bool);
 
 impl fmt::Display for MapBoolean {
@@ -41,7 +41,7 @@ impl fmt::Display for MapBoolean {
 // ===============================
 // 📦 MapInteger
 // ===============================
-#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Hash)]
 pub struct MapInteger(pub i64);
 
 impl fmt::Display for MapInteger {
@@ -54,7 +54,7 @@ impl fmt::Display for MapInteger {
 // ===============================
 // 📦 MapEnumValue
 // ===============================
-#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Hash)]
 pub struct MapEnumValue(pub MapString);
 
 impl fmt::Display for MapEnumValue {
@@ -67,7 +67,7 @@ impl fmt::Display for MapEnumValue {
 // ===============================
 // 📦 MapBytes
 // ===============================
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct MapBytes(pub Vec<u8>);
 
 impl fmt::Display for MapBytes {
@@ -76,6 +76,114 @@ impl fmt::Display for MapBytes {
     /// Example: `MapBytes([1, 2, 3])` → `0x010203`
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "0x{}", hex::encode(&self.0))
+    }
+}
+
+/// An ordered, homogeneous array of scalar values. Empty vectors can be decoded,
+/// but are invalid property assignments; omit the property when it has no values.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum ValueArray {
+    String(#[serde(deserialize_with = "deserialize_array_elements")] Vec<MapString>),
+    Boolean(#[serde(deserialize_with = "deserialize_array_elements")] Vec<MapBoolean>),
+    Integer(#[serde(deserialize_with = "deserialize_array_elements")] Vec<MapInteger>),
+    Enum(#[serde(deserialize_with = "deserialize_array_elements")] Vec<MapEnumValue>),
+    Bytes(#[serde(deserialize_with = "deserialize_array_elements")] Vec<MapBytes>),
+}
+
+/// Native collection ceiling shared by array decoders and PVL v1.
+/// Changing this bound changes protocol acceptance and requires deliberate versioning.
+pub const MAX_VALUE_ARRAY_ITEMS: usize = 1_024;
+
+/// Reads incrementally without trusting a peer-supplied collection allocation hint.
+fn deserialize_array_elements<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    struct Elements<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Elements<T> {
+        type Value = Vec<T>;
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("a bounded array of scalar elements")
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(
+            self,
+            mut sequence: A,
+        ) -> Result<Self::Value, A::Error> {
+            if sequence.size_hint().is_some_and(|count| count > MAX_VALUE_ARRAY_ITEMS) {
+                return Err(serde::de::Error::custom("array exceeds native collection limit"));
+            }
+            let mut values = Vec::new();
+            while let Some(value) = sequence.next_element()? {
+                if values.len() == MAX_VALUE_ARRAY_ITEMS {
+                    return Err(serde::de::Error::custom("array exceeds native collection limit"));
+                }
+                values.push(value);
+            }
+            Ok(values)
+        }
+    }
+    deserializer.deserialize_seq(Elements(std::marker::PhantomData))
+}
+
+impl ValueArray {
+    /// Returns the scalar representation shared by every element.
+    pub fn element_kind(&self) -> BaseValueKind {
+        match self {
+            Self::String(_) => BaseValueKind::String,
+            Self::Boolean(_) => BaseValueKind::Boolean,
+            Self::Integer(_) => BaseValueKind::Integer,
+            Self::Enum(_) => BaseValueKind::Enum,
+            Self::Bytes(_) => BaseValueKind::Bytes,
+        }
+    }
+
+    /// Returns the number of scalar elements, including duplicates.
+    pub fn len(&self) -> usize {
+        match self {
+            Self::String(v) => v.len(),
+            Self::Boolean(v) => v.len(),
+            Self::Integer(v) => v.len(),
+            Self::Enum(v) => v.len(),
+            Self::Bytes(v) => v.len(),
+        }
+    }
+
+    /// Identifies an invalid empty property assignment.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Projects one scalar for reuse by existing scalar validation operations.
+    pub fn element(&self, index: usize) -> Option<BaseValue> {
+        match self {
+            Self::String(v) => v.get(index).cloned().map(BaseValue::StringValue),
+            Self::Boolean(v) => v.get(index).cloned().map(BaseValue::BooleanValue),
+            Self::Integer(v) => v.get(index).cloned().map(BaseValue::IntegerValue),
+            Self::Enum(v) => v.get(index).cloned().map(BaseValue::EnumValue),
+            Self::Bytes(v) => v.get(index).cloned().map(BaseValue::BytesValue),
+        }
+    }
+
+    /// Tests typed scalar equality without sorting or changing the array.
+    pub fn has_duplicates(&self) -> bool {
+        fn repeated<T: Eq + std::hash::Hash>(values: &[T]) -> bool {
+            let mut seen = std::collections::HashSet::with_capacity(values.len());
+            values.iter().any(|value| !seen.insert(value))
+        }
+        match self {
+            Self::String(v) => repeated(v),
+            Self::Boolean(v) => repeated(v),
+            Self::Integer(v) => repeated(v),
+            Self::Enum(v) => repeated(v),
+            Self::Bytes(v) => repeated(v),
+        }
+    }
+}
+
+impl ToBaseValue for ValueArray {
+    fn to_base_value(self) -> BaseValue {
+        BaseValue::ArrayValue(self)
     }
 }
 
@@ -89,6 +197,7 @@ pub enum BaseValue {
     IntegerValue(MapInteger),
     EnumValue(MapEnumValue), // for simple enum variants
     BytesValue(MapBytes),
+    ArrayValue(ValueArray),
 }
 
 /// Payload-free discriminant for every runtime [`BaseValue`] representation.
@@ -99,6 +208,7 @@ pub enum BaseValueKind {
     Integer,
     Enum,
     Bytes,
+    Array,
 }
 
 impl fmt::Display for BaseValueKind {
@@ -109,6 +219,7 @@ impl fmt::Display for BaseValueKind {
             Self::Integer => write!(f, "Integer"),
             Self::Enum => write!(f, "Enum"),
             Self::Bytes => write!(f, "Bytes"),
+            Self::Array => write!(f, "Array"),
         }
     }
 }
@@ -128,6 +239,7 @@ impl fmt::Display for BaseValue {
             BaseValue::IntegerValue(val) => write!(f, "IntegerValue({})", val),
             BaseValue::EnumValue(val) => write!(f, "EnumValue({})", val),
             BaseValue::BytesValue(val) => write!(f, "BytesValue({})", val),
+            BaseValue::ArrayValue(val) => write!(f, "ArrayValue({val:?})"),
         }
     }
 }
@@ -141,6 +253,7 @@ impl BaseValue {
             Self::IntegerValue(_) => BaseValueKind::Integer,
             Self::EnumValue(_) => BaseValueKind::Enum,
             Self::BytesValue(_) => BaseValueKind::Bytes,
+            Self::ArrayValue(_) => BaseValueKind::Array,
         }
     }
 
@@ -152,6 +265,24 @@ impl BaseValue {
             Self::IntegerValue(map_int) => MapBytes(map_int.0.to_be_bytes().to_vec()),
             Self::EnumValue(map_enum) => MapBytes(map_enum.0 .0.clone().into_bytes()),
             Self::BytesValue(map_bytes) => map_bytes.clone(),
+            Self::ArrayValue(array) => {
+                // Preserve scalar kind and element boundaries in compound byte conversion.
+                let mut bytes = vec![match array.element_kind() {
+                    BaseValueKind::String => 1,
+                    BaseValueKind::Boolean => 2,
+                    BaseValueKind::Integer => 3,
+                    BaseValueKind::Enum => 4,
+                    BaseValueKind::Bytes => 5,
+                    BaseValueKind::Array => unreachable!(),
+                }];
+                bytes.extend_from_slice(&(array.len() as u64).to_be_bytes());
+                for i in 0..array.len() {
+                    let element = array.element(i).expect("index is within array").into_bytes();
+                    bytes.extend_from_slice(&(element.0.len() as u64).to_be_bytes());
+                    bytes.extend_from_slice(&element.0);
+                }
+                MapBytes(bytes)
+            }
         }
     }
 }
@@ -172,6 +303,11 @@ mod base_value_kind_tests {
                 "Enum",
             ),
             (BaseValue::BytesValue(MapBytes(vec![1, 2, 3])), BaseValueKind::Bytes, "Bytes"),
+            (
+                BaseValue::ArrayValue(ValueArray::String(vec!["item".into()])),
+                BaseValueKind::Array,
+                "Array",
+            ),
         ];
 
         for (value, expected_kind, expected_display) in cases {
@@ -191,6 +327,7 @@ impl Into<String> for &BaseValue {
             BaseValue::BooleanValue(val) => val.0.to_string(),
             BaseValue::EnumValue(val) => val.0 .0.clone(),
             BaseValue::BytesValue(val) => val.to_string(),
+            BaseValue::ArrayValue(_) => self.to_string(),
         }
     }
 }
