@@ -30,6 +30,7 @@ pub const PROBE_WASM_FILEPATH: &str =
     "../../happ/target/wasm32-unknown-unknown/release/holons_test_probes.wasm";
 const PRODUCTION_COORDINATOR_ZOME: &str = "holons";
 const PROBE_COORDINATOR_ZOME: &str = "holons_test_probes";
+pub const PROBE_APP_ID: &str = "probe-enabled-app";
 const INTEGRITY_ZOME: &str = "holons_integrity";
 const PROBE_DISPATCH_FUNCTION: &str = "holon_storage_author_create_for_test";
 // This helper supplies a fresh unanchored ordinary session, so the id only needs to be
@@ -316,8 +317,7 @@ pub async fn setup_probe_enabled_conductor() -> Arc<MockConductorConfig> {
     let mut conductor = create_local_conductor().await;
     let holochain_agent = SweetAgents::one(conductor.keystore()).await;
     let cell =
-        setup_cell_for_agent(&mut conductor, "probe-enabled-app", holochain_agent.clone(), &dna)
-            .await;
+        setup_cell_for_agent(&mut conductor, PROBE_APP_ID, holochain_agent.clone(), &dna).await;
     let cell_id = cell.cell_id().clone();
     let installed_dna_hash = cell.dna_hash().clone();
 

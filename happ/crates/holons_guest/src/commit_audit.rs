@@ -1,6 +1,9 @@
-//! Opt-in request diagnostics. Counts host-call attempts, including calls that fail.
+//! Opt-in request diagnostics for Commit validation and persistence.
+use crate::guest_shared_objects::commit_functions::CommitPerformanceMetrics;
+
 #[cfg(feature = "commit-audit")]
 mod enabled {
+    use super::CommitPerformanceMetrics;
     use hdk::prelude::*;
     use holons_validation::{AssessmentEvent, ValidationObservations};
     use std::{cell::RefCell, collections::BTreeSet};
@@ -11,6 +14,19 @@ mod enabled {
         node_creates: u64,
         node_updates: u64,
         smartlink_creates: u64,
+        /// Expansions reported by the Pass 2 write context.
+        smartlink_bucket_loads: usize,
+        smartlink_write_bucket_loads: usize,
+        smartlink_already_present: usize,
+        owns_bucket_loads: usize,
+        owns_key_lookups: usize,
+        lineage_root_reads: usize,
+        inverse_resolutions: usize,
+        relationship_descriptor_resolutions: usize,
+        semantic_forward_attempts: usize,
+        semantic_inverse_attempts: usize,
+        successful_removal_effects: usize,
+        relationship_write_effects: usize,
         prepared_parameters: usize,
         pub(super) violations: Option<usize>,
         reached_constraints: usize,
@@ -19,6 +35,27 @@ mod enabled {
         dispatched_rule_keys: BTreeSet<String>,
     }
     thread_local! { pub(super) static AUDIT: RefCell<Option<Audit>> = const { RefCell::new(None) }; }
+
+    pub(super) fn pass_2(metrics: &CommitPerformanceMetrics) {
+        AUDIT.with_borrow_mut(|audit| {
+            if let Some(audit) = audit {
+                audit.smartlink_bucket_loads =
+                    metrics.smartlink_expansion_count + metrics.inverse_dedup_expansion_count;
+                audit.smartlink_write_bucket_loads = metrics.smartlink_expansion_count;
+                audit.smartlink_already_present = metrics.smartlink_already_present_count;
+                audit.owns_bucket_loads = metrics.owns_bucket_loads;
+                audit.owns_key_lookups = metrics.owns_key_lookup_count;
+                audit.lineage_root_reads = metrics.lineage_target_materialization_count;
+                audit.inverse_resolutions = metrics.inverse_resolution_count;
+                audit.relationship_descriptor_resolutions =
+                    metrics.relationship_descriptor_resolution_count;
+                audit.semantic_forward_attempts = metrics.semantic_forward_attempt_count;
+                audit.semantic_inverse_attempts = metrics.semantic_inverse_attempt_count;
+                audit.successful_removal_effects = metrics.successful_removal_effects;
+                audit.relationship_write_effects = metrics.relationship_write_effects;
+            }
+        });
+    }
 
     pub(super) fn observe(event: &AssessmentEvent) {
         AUDIT.with_borrow_mut(|audit| {
@@ -103,6 +140,13 @@ pub(crate) fn smartlink_create() {
     #[cfg(feature = "commit-audit")]
     enabled::count(enabled::WriteKind::SmartLinkCreate);
 }
+
+#[inline]
+pub(crate) fn pass_2(_metrics: &CommitPerformanceMetrics) {
+    #[cfg(feature = "commit-audit")]
+    enabled::pass_2(_metrics);
+}
+
 #[inline]
 pub(crate) fn observe(_event: &holons_validation::AssessmentEvent) {
     #[cfg(feature = "commit-audit")]
