@@ -49,10 +49,11 @@ pub(crate) trait PublishedVersions {
 
 /// Commit-local cache for SmartLink identity checks.
 ///
-/// A write can skip expansion if either its source or its persisted local target is an exact ID
-/// published by this commit attempt. Identity includes both endpoints, and publication and link
-/// writes happen in one zome call, so only this attempt can have written a matching link. A new
-/// successor does not make its existing lineage root new; the cache checks the prepared target.
+/// A write or membership check can skip expansion if either its source or its persisted local
+/// target is an exact ID published by this commit attempt. Identity includes both endpoints, and
+/// publication and link writes happen in one zome call, so only this attempt can have written a
+/// matching link. A new successor leaves its existing lineage root unchanged, so the cache checks
+/// the physical target ID selected by the binding.
 ///
 /// A skipped expansion also skips decode errors from unrelated malformed rows in the bucket.
 /// Required expansions remain fail-closed. The cache is discarded when this commit returns.
@@ -68,11 +69,8 @@ struct SmartLinkBucketKey {
 }
 
 impl SmartLinkBucketKey {
-    fn from_prepared(prepared: &PreparedSmartLink) -> Self {
-        Self {
-            source_id: prepared.source_id.clone(),
-            relationship_name: prepared.relationship_name.clone(),
-        }
+    fn new(source: &LocalId, name: &RelationshipName) -> Self {
+        Self { source_id: source.clone(), relationship_name: name.clone() }
     }
 }
 
@@ -196,20 +194,65 @@ impl<'a> SmartLinkWriteContext<'a> {
     /// Discards a bucket changed by deletion before subsequent insertion checks.
     pub(crate) fn invalidate(&mut self, source: &LocalId, name: &RelationshipName) {
         self.buckets.insert(
-            SmartLinkBucketKey { source_id: source.clone(), relationship_name: name.clone() },
+            SmartLinkBucketKey::new(source, name),
             SmartLinkBucket::empty(BucketState::Invalidated),
         );
     }
 
+    /// Checks membership independent of the link's key or relationship properties.
+    pub(crate) fn contains_occurrence_free_member(
+        &mut self,
+        source: &LocalId,
+        name: &RelationshipName,
+        target: &HolonId,
+        expand: impl FnOnce() -> Result<Vec<SmartLink>, HolonError>,
+    ) -> Result<(bool, BucketAccess), HolonError> {
+        let (bucket, access) = self.bucket_for_write(source, name, target, expand)?;
+        let identity = SmartLinkIdentity {
+            source_id: source.clone(),
+            target_id: target.clone(),
+            relationship_name: name.clone(),
+            occurrence_id: None,
+        };
+        Ok((bucket.identities.contains_key(&identity), access))
+    }
+
+    /// Reports key presence when the bucket can answer without a storage lookup.
+    pub(crate) fn known_link_with_key(
+        &self,
+        source: &LocalId,
+        name: &RelationshipName,
+        target: &HolonId,
+        key: &CanonicalKey,
+    ) -> Option<bool> {
+        match self.buckets.get(&SmartLinkBucketKey::new(source, name)) {
+            Some(bucket)
+                if bucket.state == BucketState::Loaded
+                    || (bucket.state == BucketState::WriteOnly
+                        && self.has_new_endpoint(source, target)) =>
+            {
+                Some(bucket.keyed_targets.contains(&(target.clone(), key.clone())))
+            }
+            None if self.has_new_endpoint(source, target) => Some(false),
+            _ => None,
+        }
+    }
+
+    fn has_new_endpoint(&self, source: &LocalId, target: &HolonId) -> bool {
+        self.published_versions.contains(source)
+            || matches!(target, HolonId::Local(id) if self.published_versions.contains(id))
+    }
+
     fn bucket_for_write(
         &mut self,
-        prepared: &PreparedSmartLink,
+        source: &LocalId,
+        name: &RelationshipName,
+        target: &HolonId,
         expand: impl FnOnce() -> Result<Vec<SmartLink>, HolonError>,
     ) -> Result<(&mut SmartLinkBucket, BucketAccess), HolonError> {
-        let has_new_endpoint = self.published_versions.contains(&prepared.source_id)
-            || matches!(&prepared.target_id, HolonId::Local(id) if self.published_versions.contains(id));
+        let has_new_endpoint = self.has_new_endpoint(source, target);
 
-        match self.buckets.entry(SmartLinkBucketKey::from_prepared(prepared)) {
+        match self.buckets.entry(SmartLinkBucketKey::new(source, name)) {
             Entry::Occupied(entry)
                 if entry.get().state == BucketState::Loaded
                     || (entry.get().state == BucketState::WriteOnly && has_new_endpoint) =>
@@ -495,7 +538,12 @@ fn put_smartlink_cached_with(
     let validated_tag = prepare_validated_smartlink_tag(prepared)?;
     let identity = SmartLinkIdentity::from_prepared(prepared);
     let expansion_started_at = crate::performance::timestamp_micros();
-    let (bucket, bucket_access) = context.bucket_for_write(prepared, expand)?;
+    let (bucket, bucket_access) = context.bucket_for_write(
+        &prepared.source_id,
+        &prepared.relationship_name,
+        &prepared.target_id,
+        expand,
+    )?;
     let expansion_micros = matches!(bucket_access, BucketAccess::Expanded { .. }).then(|| {
         expansion_started_at
             .and_then(|started_at| {
@@ -894,8 +942,11 @@ mod tests {
         assert_eq!(written.bucket_access, BucketAccess::Expanded { identity_count: 1 });
         assert_eq!(written.outcome, PutSmartLinkOutcome::Inserted(SmartLinkId(local_id(9))));
 
-        let (bucket, access) =
-            context.bucket_for_write(&saved, || panic!("the mixed bucket is now loaded")).unwrap();
+        let (bucket, access) = context
+            .bucket_for_write(&saved.source_id, &saved.relationship_name, &saved.target_id, || {
+                panic!("the mixed bucket is now loaded")
+            })
+            .unwrap();
         assert_eq!(access, BucketAccess::Reused);
         assert_eq!(bucket.identities.len(), 3);
         for (link, id) in [(&first, 3), (&second, 8), (&saved, 9)] {
@@ -915,7 +966,11 @@ mod tests {
         let mut link = prepared("Related");
         link.canonical_key = CanonicalKey::new("deleted-key").unwrap();
         let other = prepared("Other");
-        context.bucket_for_write(&other, || panic!("the other target is new")).unwrap();
+        context
+            .bucket_for_write(&other.source_id, &other.relationship_name, &other.target_id, || {
+                panic!("the other target is new")
+            })
+            .unwrap();
         put_smartlink_cached_with(
             &mut context,
             &link,
@@ -937,11 +992,17 @@ mod tests {
         assert_eq!(found.bucket_access, BucketAccess::Expanded { identity_count: 1 });
         assert_eq!(found.outcome, PutSmartLinkOutcome::AlreadyPresent(SmartLinkId(local_id(3))));
 
-        let (bucket, _) =
-            context.bucket_for_write(&link, || panic!("the refreshed bucket is loaded")).unwrap();
+        let (bucket, _) = context
+            .bucket_for_write(&link.source_id, &link.relationship_name, &link.target_id, || {
+                panic!("the refreshed bucket is loaded")
+            })
+            .unwrap();
         assert!(!bucket.keyed_targets.contains(&(link.target_id, deleted_key)));
-        let (_, access) =
-            context.bucket_for_write(&other, || panic!("unrelated buckets stay cached")).unwrap();
+        let (_, access) = context
+            .bucket_for_write(&other.source_id, &other.relationship_name, &other.target_id, || {
+                panic!("unrelated buckets stay cached")
+            })
+            .unwrap();
         assert_eq!(access, BucketAccess::Reused);
     }
 
@@ -954,11 +1015,14 @@ mod tests {
 
         let error = malformed_link_error(&SmartLinkId(local_id(7)), "invalid test tag");
         assert!(matches!(
-            context.bucket_for_write(&link, || Err(error.clone())),
+            context.bucket_for_write(&link.source_id, &link.relationship_name, &link.target_id, || {
+                Err(error.clone())
+            }),
             Err(actual) if actual == error
         ));
         assert_eq!(
-            context.buckets[&SmartLinkBucketKey::from_prepared(&link)].state,
+            context.buckets[&SmartLinkBucketKey::new(&link.source_id, &link.relationship_name)]
+                .state,
             BucketState::Invalidated
         );
 
@@ -978,22 +1042,126 @@ mod tests {
         let publications = HashSet::new();
         let mut context = SmartLinkWriteContext::new(&publications);
         let link = prepared("Related");
-        let (bucket, _) = context
-            .bucket_for_write(&link, || {
-                Ok(vec![
-                    decoded_smartlink(3, "current-key"),
-                    decoded_smartlink(9, "historical-key"),
-                ])
-            })
+        let (present, access) = context
+            .contains_occurrence_free_member(
+                &link.source_id,
+                &link.relationship_name,
+                &link.target_id,
+                || {
+                    Ok(vec![
+                        decoded_smartlink(3, "current-key"),
+                        decoded_smartlink(9, "historical-key"),
+                    ])
+                },
+            )
             .unwrap();
+        assert!(present);
+        assert_eq!(access, BucketAccess::Expanded { identity_count: 1 });
 
-        assert_eq!(bucket.identities.len(), 1);
+        for (key, expected) in
+            [("current-key", true), ("historical-key", true), ("unused-key", false)]
+        {
+            assert_eq!(
+                context.known_link_with_key(
+                    &link.source_id,
+                    &link.relationship_name,
+                    &link.target_id,
+                    &CanonicalKey::new(key).unwrap(),
+                ),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn inverse_dedup_for_a_new_root_sees_members_written_in_this_attempt() {
+        let root = local_id(2);
+        let publications = HashSet::from([root]);
+        let mut context = SmartLinkWriteContext::new(&publications);
+        let link = prepared("Related");
+        let (source, name, target) = (&link.source_id, &link.relationship_name, &link.target_id);
+        let no_expansion = || panic!("dedup for a new root needs no expansion");
         assert_eq!(
-            bucket.keyed_targets,
-            HashSet::from([
-                (link.target_id.clone(), CanonicalKey::new("current-key").unwrap()),
-                (link.target_id, CanonicalKey::new("historical-key").unwrap()),
-            ])
+            context.contains_occurrence_free_member(source, name, target, no_expansion).unwrap(),
+            (false, BucketAccess::SkippedFirstExpansion)
         );
+
+        let write = put_smartlink_cached_with(&mut context, &link, no_expansion, |_, _| {
+            Ok(SmartLinkId(local_id(7)))
+        })
+        .unwrap();
+        assert_eq!(write.bucket_access, BucketAccess::Reused);
+        assert_eq!(
+            context.contains_occurrence_free_member(source, name, target, no_expansion).unwrap(),
+            (true, BucketAccess::Reused)
+        );
+    }
+
+    #[test]
+    fn inverse_dedup_for_an_existing_root_loads_once_and_ignores_keyed_occurrences() {
+        let publications = HashSet::new();
+        let mut context = SmartLinkWriteContext::new(&publications);
+        let link = prepared("Related");
+        let (source, name, target) = (&link.source_id, &link.relationship_name, &link.target_id);
+        let mut keyed_row = decoded_smartlink(3, "historical-key");
+        keyed_row.occurrence_id = Some(core_types::OccurrenceId([1; 16]));
+        assert_eq!(
+            context
+                .contains_occurrence_free_member(source, name, target, || Ok(vec![keyed_row]))
+                .unwrap(),
+            (false, BucketAccess::Expanded { identity_count: 1 })
+        );
+
+        let no_expansion = || panic!("dedup already loaded the bucket");
+        let write = put_smartlink_cached_with(&mut context, &link, no_expansion, |_, _| {
+            Ok(SmartLinkId(local_id(7)))
+        })
+        .unwrap();
+        assert_eq!(write.outcome, PutSmartLinkOutcome::Inserted(SmartLinkId(local_id(7))));
+        assert_eq!(write.bucket_access, BucketAccess::Reused);
+        assert_eq!(
+            context.contains_occurrence_free_member(source, name, target, no_expansion).unwrap(),
+            (true, BucketAccess::Reused)
+        );
+    }
+
+    #[test]
+    fn key_presence_in_unloaded_buckets_requires_a_new_endpoint_and_no_invalidation() {
+        let publications = HashSet::from([local_id(2), local_id(4)]);
+        let mut context = SmartLinkWriteContext::new(&publications);
+        let link = prepared("Related");
+        let (source, name, target, key) =
+            (&link.source_id, &link.relationship_name, &link.target_id, &link.canonical_key);
+        let saved_target = HolonId::Local(local_id(5));
+        let new_source = local_id(4);
+        assert_eq!(context.known_link_with_key(source, name, &saved_target, key), None);
+        assert_eq!(context.known_link_with_key(source, name, target, key), Some(false));
+        assert_eq!(context.known_link_with_key(&new_source, name, &saved_target, key), Some(false));
+
+        context
+            .contains_occurrence_free_member(source, name, target, || panic!("the target is new"))
+            .unwrap();
+        assert_eq!(context.known_link_with_key(source, name, target, key), Some(false));
+        assert_eq!(context.known_link_with_key(source, name, &saved_target, key), None);
+
+        put_smartlink_cached_with(
+            &mut context,
+            &link,
+            || panic!("the target is new"),
+            |_, _| Ok(SmartLinkId(local_id(7))),
+        )
+        .unwrap();
+        assert_eq!(context.known_link_with_key(source, name, target, key), Some(true));
+        assert_eq!(context.known_link_with_key(source, name, &saved_target, key), None);
+
+        context.invalidate(source, name);
+        assert_eq!(context.known_link_with_key(source, name, target, key), None);
+        assert_eq!(
+            context
+                .contains_occurrence_free_member(source, name, target, || Ok(Vec::new()))
+                .unwrap(),
+            (false, BucketAccess::Expanded { identity_count: 0 })
+        );
+        assert_eq!(context.known_link_with_key(source, name, target, key), Some(false));
     }
 }

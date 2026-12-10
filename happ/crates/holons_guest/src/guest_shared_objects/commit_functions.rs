@@ -105,6 +105,7 @@ struct CommitPerformanceMetrics {
     smartlink_inserted_count: usize,
     smartlink_already_present_count: usize,
     owns_key_lookup_count: usize,
+    owns_key_lookup_skip_count: usize,
     owns_key_lookup_micros: i64,
     owns_key_lookup_links: usize,
     lineage_target_materialization_count: usize,
@@ -113,6 +114,7 @@ struct CommitPerformanceMetrics {
     exact_historical_read_count: usize,
     exact_historical_read_micros: i64,
     inverse_dedup_expansion_count: usize,
+    inverse_dedup_expansion_skip_count: usize,
     inverse_dedup_expansion_micros: i64,
     inverse_dedup_candidate_count: usize,
     inverse_dedup_membership_check_count: usize,
@@ -141,71 +143,10 @@ enum SmartLinkWriteCategory {
 /// Tracks `(lineage root, key)` entries already observed during this commit.
 ///
 /// This avoids a repeated DHT query when a transaction creates several versions of
-/// one lineage, while the exact keyed lookup below preserves idempotence across
-/// transactions and concurrent writers.
+/// one lineage, while the shared bucket or exact keyed lookup supplies storage evidence.
 #[derive(Default)]
 struct KeyIndexMaintenance {
     observed_entries: HashSet<(LocalId, MapString)>,
-}
-
-/// Tracks occurrence-free inverse members observed within one commit invocation.
-///
-/// A lineage-bound inverse can collapse several version-bound forward links into
-/// one membership. Each inverse `(source, relationship)` bucket is loaded once
-/// from storage so pre-existing memberships remain authoritative; successful
-/// writes are then recorded locally to avoid rescanning the growing bucket.
-#[derive(Default)]
-struct InverseDedupContext {
-    members_by_bucket: HashMap<(LocalId, RelationshipName), HashSet<LocalId>>,
-}
-
-impl InverseDedupContext {
-    fn contains_or_load(
-        &mut self,
-        inverse_source_id: &LocalId,
-        inverse_name: &RelationshipName,
-        inverse_target_id: &LocalId,
-        performance_metrics: &mut CommitPerformanceMetrics,
-    ) -> Result<bool, HolonError> {
-        let bucket_key = (inverse_source_id.clone(), inverse_name.clone());
-
-        if !self.members_by_bucket.contains_key(&bucket_key) {
-            let dedup_started_at = performance_timestamp_micros();
-            let existing_inverse_links = expand_from_source(inverse_source_id, inverse_name)?;
-            performance_metrics.inverse_dedup_expansion_count += 1;
-            performance_metrics.inverse_dedup_candidate_count += existing_inverse_links.len();
-            record_elapsed_micros(
-                dedup_started_at,
-                &mut performance_metrics.inverse_dedup_expansion_micros,
-            );
-
-            let members = existing_inverse_links
-                .into_iter()
-                .filter_map(|link| match (link.target_id, link.occurrence_id) {
-                    (HolonId::Local(target_id), None) => Some(target_id),
-                    _ => None,
-                })
-                .collect();
-            self.members_by_bucket.insert(bucket_key.clone(), members);
-        }
-
-        performance_metrics.inverse_dedup_membership_check_count += 1;
-        Ok(self
-            .members_by_bucket
-            .get(&bucket_key)
-            .is_some_and(|members| members.contains(inverse_target_id)))
-    }
-
-    fn record_successful_write(
-        &mut self,
-        inverse_source_id: &LocalId,
-        inverse_name: &RelationshipName,
-        inverse_target_id: LocalId,
-    ) {
-        let bucket_key = (inverse_source_id.clone(), inverse_name.clone());
-        let members = self.members_by_bucket.entry(bucket_key).or_default();
-        members.insert(inverse_target_id);
-    }
 }
 
 fn performance_timestamp_micros() -> Option<i64> {
@@ -777,7 +718,6 @@ pub fn commit(
     let mut smartlink_write_context = SmartLinkWriteContext::new(&publications);
     let owns_index_space_id = resolve_owns_index_space_id(context, staged_references)?;
     let mut key_index_maintenance = KeyIndexMaintenance::default();
-    let mut inverse_dedup_context = InverseDedupContext::default();
     let mut lineage_roots = LineageRoots::new(&publications);
     let mut descriptor_facts = RelationshipDescriptorFacts::default();
 
@@ -889,7 +829,6 @@ pub fn commit(
                 descriptor_entry,
                 &no_action_targets,
                 &mut smartlink_write_context,
-                &mut inverse_dedup_context,
                 &mut descriptor_effects,
                 &mut lineage_roots,
                 &mut performance_metrics,
@@ -945,7 +884,7 @@ pub fn commit(
 
     #[cfg(feature = "commit-performance-profiling")]
     info!(
-        "[PERF-688] guest_commit: validation_ms={} validation_candidates={} pass_1_ms={} pass_2_ms={} holon_persists={} holon_persist_ms={} inverse_resolutions={} inverse_resolution_skips={} inverse_resolution_ms={} smartlink_attempts={} smartlink_total_ms={} smartlink_expansions={} smartlink_expansion_skips={} smartlink_expansion_ms={} smartlink_expansion_links={} smartlink_action_creates={} smartlink_action_create_ms={} semantic_forward_attempts={} semantic_inverse_attempts={} keyed_owns_index_attempts={} smartlink_inserted={} smartlink_already_present={} owns_key_lookups={} owns_key_lookup_ms={} owns_key_lookup_links={} lineage_target_materializations={} lineage_target_materialization_skips={} lineage_target_materialization_ms={} exact_historical_get_details_calls={} exact_historical_batch_requests=0 exact_historical_read_ms={} inverse_dedup_expansions={} inverse_dedup_expansion_ms={} inverse_dedup_candidates={} inverse_dedup_membership_checks={} inverse_dedup_skips={}",
+        "[PERF-688] guest_commit: validation_ms={} validation_candidates={} pass_1_ms={} pass_2_ms={} holon_persists={} holon_persist_ms={} inverse_resolutions={} inverse_resolution_skips={} inverse_resolution_ms={} smartlink_attempts={} smartlink_total_ms={} smartlink_expansions={} smartlink_expansion_skips={} smartlink_expansion_ms={} smartlink_expansion_links={} smartlink_action_creates={} smartlink_action_create_ms={} semantic_forward_attempts={} semantic_inverse_attempts={} keyed_owns_index_attempts={} smartlink_inserted={} smartlink_already_present={} owns_key_lookups={} owns_key_lookup_skips={} owns_key_lookup_ms={} owns_key_lookup_links={} lineage_target_materializations={} lineage_target_materialization_skips={} lineage_target_materialization_ms={} exact_historical_get_details_calls={} exact_historical_batch_requests=0 exact_historical_read_ms={} inverse_dedup_expansions={} inverse_dedup_expansion_skips={} inverse_dedup_expansion_ms={} inverse_dedup_candidates={} inverse_dedup_membership_checks={} inverse_dedup_skips={}",
         performance_metrics.validation_micros / 1_000,
         attempted_count,
         performance_metrics.commit_pass_1_micros / 1_000,
@@ -969,6 +908,7 @@ pub fn commit(
         performance_metrics.smartlink_inserted_count,
         performance_metrics.smartlink_already_present_count,
         performance_metrics.owns_key_lookup_count,
+        performance_metrics.owns_key_lookup_skip_count,
         performance_metrics.owns_key_lookup_micros / 1_000,
         performance_metrics.owns_key_lookup_links,
         performance_metrics.lineage_target_materialization_count,
@@ -977,6 +917,7 @@ pub fn commit(
         performance_metrics.exact_historical_read_count,
         performance_metrics.exact_historical_read_micros / 1_000,
         performance_metrics.inverse_dedup_expansion_count,
+        performance_metrics.inverse_dedup_expansion_skip_count,
         performance_metrics.inverse_dedup_expansion_micros / 1_000,
         performance_metrics.inverse_dedup_candidate_count,
         performance_metrics.inverse_dedup_membership_check_count,
@@ -1151,7 +1092,6 @@ fn commit_relationship(
     descriptor_entry: &mut RelationshipDescriptorEntry,
     no_action_targets: &NoActionTargetAnchors,
     smartlink_write_context: &mut SmartLinkWriteContext<'_>,
-    inverse_dedup_context: &mut InverseDedupContext,
     descriptor_effects: &mut DescriptorCommitEffects,
     lineage_roots: &mut LineageRoots<'_>,
     performance_metrics: &mut CommitPerformanceMetrics,
@@ -1171,12 +1111,9 @@ fn commit_relationship(
         performance_metrics,
     )?;
     for link in removals {
-        // Invalidate both commit-local views even on a partially successful deletion
+        // Invalidate the shared bucket even on a partially successful deletion
         // sequence. An Incomplete retry re-expands live links and reuses exact deletes.
         smartlink_write_context.invalidate(&link.source_id, &link.relationship_name);
-        inverse_dedup_context
-            .members_by_bucket
-            .remove(&(link.source_id.clone(), link.relationship_name.clone()));
         delete_smartlink(&link.smartlink_id)?;
         descriptor_effects.record_relationship_write(&link.source_id, &link.relationship_name);
     }
@@ -1193,7 +1130,6 @@ fn commit_relationship(
         bindings,
         no_action_targets,
         smartlink_write_context,
-        inverse_dedup_context,
         descriptor_effects,
         lineage_roots,
         performance_metrics,
@@ -1334,19 +1270,37 @@ fn maintain_owns_key_index(
 
     let canonical_key = CanonicalKey::new(key.0.clone())?;
     let owns = CoreRelationshipTypeName::Owns.as_relationship_name();
-    let lookup_started_at = performance_timestamp_micros();
-    let existing =
-        expand_from_source_by_key(space_id, &owns, KeyMatch::Exact(canonical_key.clone()))?;
-    performance_metrics.owns_key_lookup_count += 1;
-    performance_metrics.owns_key_lookup_links += existing.len();
-    record_elapsed_micros(lookup_started_at, &mut performance_metrics.owns_key_lookup_micros);
-    if existing.into_iter().any(|link| link.target_id == HolonId::Local(lineage_root.clone())) {
+    let target_id = HolonId::Local(lineage_root);
+    let already_indexed = match smartlink_write_context.known_link_with_key(
+        space_id,
+        &owns,
+        &target_id,
+        &canonical_key,
+    ) {
+        Some(present) => {
+            performance_metrics.owns_key_lookup_skip_count += 1;
+            present
+        }
+        None => {
+            let lookup_started_at = performance_timestamp_micros();
+            let existing =
+                expand_from_source_by_key(space_id, &owns, KeyMatch::Exact(canonical_key.clone()))?;
+            performance_metrics.owns_key_lookup_count += 1;
+            performance_metrics.owns_key_lookup_links += existing.len();
+            record_elapsed_micros(
+                lookup_started_at,
+                &mut performance_metrics.owns_key_lookup_micros,
+            );
+            existing.into_iter().any(|link| link.target_id == target_id)
+        }
+    };
+    if already_indexed {
         return Ok(());
     }
 
     let keyed_owns = PreparedSmartLink {
         source_id: space_id.clone(),
-        target_id: HolonId::Local(lineage_root),
+        target_id,
         relationship_name: owns,
         canonical_key,
         occurrence_id: (!is_lineage_root).then(|| owns_key_index_occurrence_id(&key)),
@@ -1630,7 +1584,6 @@ fn save_smartlinks_for_collection(
     (forward_binding, inverse_binding): (TargetBinding, TargetBinding),
     no_action_targets: &NoActionTargetAnchors,
     smartlink_write_context: &mut SmartLinkWriteContext<'_>,
-    inverse_dedup_context: &mut InverseDedupContext,
     descriptor_effects: &mut DescriptorCommitEffects,
     lineage_roots: &mut LineageRoots<'_>,
     performance_metrics: &mut CommitPerformanceMetrics,
@@ -1711,30 +1664,45 @@ fn save_smartlinks_for_collection(
         )?;
 
         // Resolve the inverse target after the forward write so a lookup failure preserves that link.
-        let inverse_target_id = materialize_target_binding(
+        let inverse_target_id = HolonId::Local(materialize_target_binding(
             source_id,
             inverse_binding,
             lineage_roots,
             performance_metrics,
-        )?;
+        )?);
         // A version-bound forward relationship can map to one lineage-bound inverse
         // membership. The physical inverse must therefore be deduplicated by its normalized
-        // `(source, relationship, lineage-root)` identity. Load each storage bucket once, then
-        // retain successful writes locally so later members do not rescan the growing bucket.
+        // `(source, relationship, lineage-root)` identity, including when a successor changes its key.
         if inverse_binding == TargetBinding::Lineage {
-            if inverse_dedup_context.contains_or_load(
-                &resolved_target.target_local_id,
+            let inverse_source_id = &resolved_target.target_local_id;
+            let (present, access) = smartlink_write_context.contains_occurrence_free_member(
+                inverse_source_id,
                 &inverse_name,
                 &inverse_target_id,
-                performance_metrics,
-            )? {
+                || {
+                    let started_at = performance_timestamp_micros();
+                    let links = expand_from_source(inverse_source_id, &inverse_name)?;
+                    performance_metrics.inverse_dedup_expansion_count += 1;
+                    performance_metrics.inverse_dedup_candidate_count += links.len();
+                    record_elapsed_micros(
+                        started_at,
+                        &mut performance_metrics.inverse_dedup_expansion_micros,
+                    );
+                    Ok(links)
+                },
+            )?;
+            if access == BucketAccess::SkippedFirstExpansion {
+                performance_metrics.inverse_dedup_expansion_skip_count += 1;
+            }
+            performance_metrics.inverse_dedup_membership_check_count += 1;
+            if present {
                 performance_metrics.inverse_dedup_skip_count += 1;
                 continue;
             }
         }
         let inverse_smartlink = PreparedSmartLink {
             source_id: resolved_target.target_local_id.clone(),
-            target_id: HolonId::Local(inverse_target_id.clone()),
+            target_id: inverse_target_id,
             relationship_name: inverse_name.clone(),
             canonical_key: inverse_canonical_key.clone(),
             occurrence_id: None,
@@ -1749,13 +1717,6 @@ fn save_smartlinks_for_collection(
             SmartLinkWriteCategory::SemanticInverse,
             performance_metrics,
         )?;
-        if inverse_binding == TargetBinding::Lineage {
-            inverse_dedup_context.record_successful_write(
-                &resolved_target.target_local_id,
-                &inverse_name,
-                inverse_target_id,
-            );
-        }
     }
 
     Ok(())
