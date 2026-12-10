@@ -1615,7 +1615,9 @@
         "DisplayNamePlural": "Rule Of Relationships",
         "Description": "Records the sole origin schema of an ordinary configured rule.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1685,8 +1687,12 @@
         "DisplayName": "Rules",
         "DisplayNamePlural": "Rules Relationships",
         "Description": "Materialized inverse of RuleOf from an origin schema to its rules.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -1749,7 +1755,9 @@
         "DisplayNamePlural": "Constraints Relationships",
         "Description": "Attaches configured definitional constraints to a type definition. Inherited and local declarations accumulate.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1819,7 +1827,9 @@
         "DisplayName": "Constrains Relationship",
         "DisplayNamePlural": "Constrains Relationships",
         "Description": "Inverse of Constraints from a configured constraint to the type definitions it constrains.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1882,7 +1892,9 @@
         "DisplayNamePlural": "Applicable To Descriptor Types Relationships",
         "Description": "Declares the descriptor families to which instances of a constraint type may attach.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1952,7 +1964,9 @@
         "DisplayName": "Has Applicable Constraint Types",
         "DisplayNamePlural": "Has Applicable Constraint Types Relationships",
         "Description": "Inverse of ApplicableToDescriptorTypes from a descriptor family to compatible constraint types.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

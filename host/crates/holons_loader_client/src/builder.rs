@@ -385,16 +385,31 @@ fn json_value_to_base_value(property_name: &str, value: &Value) -> Result<BaseVa
             }
         }
         Value::Array(values) => source_array(property_name, values).map(BaseValue::ArrayValue),
+        Value::Object(object) if object.len() == 1 => {
+            if let Some(Value::String(token)) = object.get("EnumValue") {
+                return Ok(BaseValue::EnumValue(base_types::MapEnumValue(token.clone().into())));
+            }
+            if let Some(Value::Array(values)) = object.get("BytesValue") {
+                let bytes = values.iter().enumerate().map(|(index, value)| {
+                    value.as_u64().and_then(|n| u8::try_from(n).ok()).ok_or_else(||
+                        HolonError::InvalidParameter(format!("Property '{property_name}', byte {index} must be an integer in 0..255")))
+                }).collect::<Result<Vec<_>, _>>()?;
+                return Ok(BaseValue::BytesValue(base_types::MapBytes(bytes)));
+            }
+            Err(HolonError::InvalidParameter(format!(
+                "Property '{property_name}' requires an EnumValue string or BytesValue byte list"
+            )))
+        }
         Value::Object(_) | Value::Null => Err(HolonError::InvalidParameter(format!(
             "Property '{property_name}' requires a scalar or a populated homogeneous array"
         ))),
     }
 }
 
-/// Preserves populated source arrays without interpreting descriptor semantics.
-/// Strings become enum tokens only after the guest resolves ElementValueType.
+/// Constructs one typed array from explicitly typed scalar literals, preserving order and duplicates.
+/// Every element must have the same native kind; descriptors never choose its representation.
 fn source_array(property: &str, values: &[Value]) -> Result<base_types::ValueArray, HolonError> {
-    use base_types::{MapBytes, ValueArray};
+    use base_types::ValueArray;
     let invalid =
         |detail: String| HolonError::InvalidParameter(format!("Property '{property}': {detail}"));
     if values.len() > base_types::MAX_VALUE_ARRAY_ITEMS {
@@ -405,44 +420,44 @@ fn source_array(property: &str, values: &[Value]) -> Result<base_types::ValueArr
             "array assignments must be non-empty; omit the property when it has no values".into(),
         ));
     }
-    if values.iter().all(Value::is_string) {
-        return Ok(ValueArray::String(
-            values.iter().map(|v| MapString(v.as_str().unwrap().to_owned())).collect(),
-        ));
-    }
-    if values.iter().all(Value::is_boolean) {
-        return Ok(ValueArray::Boolean(
-            values.iter().map(|v| MapBoolean(v.as_bool().unwrap())).collect(),
-        ));
-    }
-    if values.iter().all(Value::is_number) {
-        return values
-            .iter()
-            .enumerate()
-            .map(|(index, value)| {
-                value.as_i64().map(MapInteger).ok_or_else(|| {
-                    invalid(format!("array element {index} must be a signed 64-bit integer"))
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map(ValueArray::Integer);
-    }
-    if values.iter().all(Value::is_array) {
-        return values.iter().enumerate().map(|(index, value)| {
-            value.as_array().unwrap().iter().enumerate().map(|(byte_index, byte)| {
-                byte.as_u64().and_then(|v| u8::try_from(v).ok()).ok_or_else(|| invalid(format!("array element {index}, byte {byte_index} must be an integer in 0..255")))
-            }).collect::<Result<Vec<_>, _>>().map(MapBytes)
-        }).collect::<Result<Vec<_>, _>>().map(ValueArray::Bytes);
-    }
-    let index = values
+    let scalars = values
         .iter()
-        .position(|v| {
-            std::mem::discriminant(v) != std::mem::discriminant(&values[0])
-                || v.is_null()
-                || v.is_object()
+        .enumerate()
+        .map(|(index, value)| {
+            let location = format!("{property}[{index}]");
+            if value.is_array() {
+                return Err(invalid(format!(
+                    "array element {index} is a nested list; use a BytesValue scalar for bytes"
+                )));
+            }
+            json_value_to_base_value(&location, value)
         })
-        .unwrap_or(0);
-    Err(invalid(format!("array element {index} has an unsupported or mixed source representation")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let kind = std::mem::discriminant(&scalars[0]);
+    if let Some(index) = scalars.iter().position(|v| std::mem::discriminant(v) != kind) {
+        return Err(invalid(format!("array element {index} has a different native scalar kind")));
+    }
+    macro_rules! array {
+        ($scalar:ident, $array:ident) => {
+            ValueArray::$array(
+                scalars
+                    .into_iter()
+                    .map(|value| match value {
+                        BaseValue::$scalar(value) => value,
+                        _ => unreachable!("all scalar kinds were checked above"),
+                    })
+                    .collect(),
+            )
+        };
+    }
+    Ok(match &scalars[0] {
+        BaseValue::StringValue(_) => array!(StringValue, String),
+        BaseValue::BooleanValue(_) => array!(BooleanValue, Boolean),
+        BaseValue::IntegerValue(_) => array!(IntegerValue, Integer),
+        BaseValue::EnumValue(_) => array!(EnumValue, Enum),
+        BaseValue::BytesValue(_) => array!(BytesValue, Bytes),
+        BaseValue::ArrayValue(_) => unreachable!("nested source lists were rejected above"),
+    })
 }
 
 /// Normalize a supported local reference string into a canonical holon key.
@@ -802,7 +817,7 @@ mod tests {
 #[cfg(test)]
 mod array_literal_tests {
     use super::*;
-    use base_types::{MapBytes, ValueArray};
+    use base_types::{MapBytes, MapEnumValue, ValueArray};
     use serde_json::json;
 
     #[test]
@@ -818,10 +833,17 @@ mod array_literal_tests {
                 ValueArray::Integer(vec![MapInteger(i64::MIN), MapInteger(i64::MAX)]),
             ),
             (
-                json!([[0, 255], []]),
+                json!([{"BytesValue": [0, 255]}, {"BytesValue": []}]),
                 ValueArray::Bytes(vec![MapBytes(vec![0, 255]), MapBytes(vec![])]),
             ),
             (json!([1, 2]), ValueArray::Integer(vec![MapInteger(1), MapInteger(2)])),
+            (
+                json!([{"EnumValue":"Version"}, {"EnumValue":" unknown "}]),
+                ValueArray::Enum(vec![
+                    MapEnumValue("Version".into()),
+                    MapEnumValue(" unknown ".into()),
+                ]),
+            ),
         ] {
             assert_eq!(
                 json_value_to_base_value("Foo", &literal).unwrap(),
@@ -843,13 +865,43 @@ mod array_literal_tests {
             json!([1.5]),
             json!([u64::MAX]),
             json!({"ArrayValue":{"Enum":["x"]}}),
+            json!({"EnumValue": "Version", "extra": true}),
+            json!({"EnumValue": 1}),
+            json!({"BytesValue": "0xff"}),
+            json!({"BytesValue": [256]}),
+            json!({"BytesValue": [1.0]}),
+            json!(["Version", {"EnumValue":"Version"}]),
+            json!([{"BytesValue": []}, [1]]),
         ] {
             let error = json_value_to_base_value("Foo", &literal).unwrap_err();
             assert!(error.to_string().contains("Foo"), "{error}");
         }
-        assert!(json_value_to_base_value("Foo", &json!([[256]]))
+        assert!(json_value_to_base_value("Foo", &json!([{"BytesValue":[256]}]))
             .unwrap_err()
             .to_string()
-            .contains("element 0, byte 0"));
+            .contains("Foo[0]\', byte 0"));
+    }
+}
+
+#[cfg(test)]
+mod explicit_scalar_tests {
+    use super::*;
+    use base_types::{MapBytes, MapEnumValue};
+    use serde_json::json;
+
+    #[test]
+    fn explicit_scalar_kinds_need_no_descriptor_and_preserve_tokens() {
+        assert_eq!(
+            json_value_to_base_value("AnyName", &json!({"EnumValue":" unknown "})).unwrap(),
+            BaseValue::EnumValue(MapEnumValue(" unknown ".into()))
+        );
+        assert_eq!(
+            json_value_to_base_value("DefaultValue", &json!({"BytesValue":[]})).unwrap(),
+            BaseValue::BytesValue(MapBytes(vec![]))
+        );
+        assert_eq!(
+            json_value_to_base_value("TargetBinding", &json!("Version")).unwrap(),
+            BaseValue::StringValue("Version".into())
+        );
     }
 }

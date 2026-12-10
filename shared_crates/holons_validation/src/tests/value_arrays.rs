@@ -126,8 +126,13 @@ fn inherited_array_and_element_constraints_are_mandatory() -> Result<(), HolonEr
                         index: 1
                     }
                 );
-                assert_eq!(finding.descriptor_identity, Some(fixture.nodes["StringParent"].reference_id_string()));
-                assert!(finding.message.contains(&fixture.nodes["StringElement"].reference_id_string()));
+                assert_eq!(
+                    finding.descriptor_identity,
+                    Some(fixture.nodes["StringParent"].reference_id_string())
+                );
+                assert!(finding
+                    .message
+                    .contains(&fixture.nodes["StringElement"].reference_id_string()));
             } else {
                 assert!(
                     matches!(&finding.subject, ValidationSubjectPath::Value { property, .. } if property == "Title")
@@ -193,19 +198,26 @@ fn array_assessment_uses_prepared_element_facts_without_reads_or_derivation(
 }
 
 #[test]
-fn programmatic_empty_arrays_remain_present_but_cannot_pass_commit_assessment() -> Result<(), HolonError> {
-    for required in [false,true] {
+fn programmatic_empty_arrays_remain_present_but_cannot_pass_commit_assessment(
+) -> Result<(), HolonError> {
+    for required in [false, true] {
         let mut fixture = array_fixture(false)?;
-        fixture.node("Title.PropertyType")?.with_property_value("IsValueRequired",required)?;
+        fixture.node("Title.PropertyType")?.with_property_value("IsValueRequired", required)?;
         let mut subject = fixture.staged_subject("empty-array")?;
-        subject.with_property_value("Title",ValueArray::String(vec!["kept".into()]))?;
-        subject.with_property_value("Title",ValueArray::String(vec![]))?;
-        assert_eq!(subject.property_value("Title")?,Some(BaseValue::ArrayValue(ValueArray::String(vec![]))));
-        let report = crate::assess_commit_candidates(&fixture.context,&[subject.clone()])?.report;
+        subject.with_property_value("Title", ValueArray::String(vec!["kept".into()]))?;
+        subject.with_property_value("Title", ValueArray::String(vec![]))?;
+        assert_eq!(
+            subject.property_value("Title")?,
+            Some(BaseValue::ArrayValue(ValueArray::String(vec![])))
+        );
+        let report = crate::assess_commit_candidates(&fixture.context, &[subject.clone()])?.report;
         assert!(!report.is_accepted());
         assert!(report.violations.iter().any(|f| matches!(&f.kind,Kind::RuleViolation { code } if code == "EmptyArrayValue") && matches!(&f.subject,ValidationSubjectPath::Value { property, .. } if property == "Title")));
         subject.remove_property_value("Title")?;
-        assert_eq!(crate::assess_commit_candidates(&fixture.context,&[subject])?.report.is_accepted(),!required);
+        assert_eq!(
+            crate::assess_commit_candidates(&fixture.context, &[subject])?.report.is_accepted(),
+            !required
+        );
     }
     Ok(())
 }

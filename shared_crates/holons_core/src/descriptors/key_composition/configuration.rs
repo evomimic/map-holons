@@ -386,11 +386,8 @@ pub(super) fn has_version_bound_definition(selector: &HolonReference) -> Result<
     {
         return Ok(false);
     }
-    // Completed bootstrap state may represent an enum token as a string.
     Ok(match selector.property_value(P::TargetBinding)? {
-        Some(
-            BaseValue::EnumValue(base_types::MapEnumValue(value)) | BaseValue::StringValue(value),
-        ) => value.0 == "Version",
+        Some(BaseValue::EnumValue(base_types::MapEnumValue(value))) => value.0 == "Version",
         _ => false,
     })
 }

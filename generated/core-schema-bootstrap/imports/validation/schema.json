@@ -169,7 +169,9 @@
         "DisplayNamePlural": "Validate Operators",
         "Description": "Local operator contract for evaluating a ValidationRule in a validation context. Initial execution is wrapper-based and does not require generic operator or Dance dispatch.",
         "Arity": 1,
-        "OperatorCategory": "Equality"
+        "OperatorCategory": {
+          "EnumValue": "Equality"
+        }
       },
       "relationships": [
         {
@@ -208,7 +210,9 @@
         "DisplayNamePlural": "AffordsOperator Relationships",
         "Description": "Links a ValidationRule family descriptor to the local operator descriptors available for rules in that family.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -278,7 +282,9 @@
         "DisplayName": "ValidationRuleAffordedBy Relationship",
         "DisplayNamePlural": "ValidationRuleAffordedBy Relationships",
         "Description": "Inverse of AffordsOperator for ValidationRule family descriptors.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

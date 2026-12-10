@@ -212,8 +212,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -277,8 +281,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -334,8 +342,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -399,8 +411,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -456,8 +472,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -521,8 +541,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -578,8 +602,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": true,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -643,8 +671,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": true,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -700,8 +732,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": true,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -765,8 +801,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": true,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -822,8 +862,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -887,8 +931,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -944,8 +992,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1009,8 +1061,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1066,8 +1122,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1131,8 +1191,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1188,8 +1252,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1253,8 +1321,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1310,8 +1382,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1375,8 +1451,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1432,8 +1512,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1497,8 +1581,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1554,8 +1642,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1619,8 +1711,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1676,8 +1772,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1741,8 +1841,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -1884,7 +1988,9 @@
         "DisplayName": "Construct Effective Descriptor",
         "Description": "Resolve the complete schema of a HolonType once in the authoritative Space.",
         "DanceDescription": "Constructs a transaction-scoped resolved schema without allocating contribution Holons.",
-        "RequiredExecutionContext": "SpaceAuthoritative"
+        "RequiredExecutionContext": {
+          "EnumValue": "SpaceAuthoritative"
+        }
       },
       "relationships": [
         {
@@ -1957,8 +2063,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2022,8 +2132,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2079,8 +2193,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2144,8 +2262,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2284,8 +2406,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2339,8 +2465,12 @@
         "Description": "Registry selecting this prepared Holon descriptor.",
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2495,8 +2625,12 @@
         "IsDefinitional": true,
         "IsOrdered": true,
         "AllowsDuplicates": true,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2559,8 +2693,12 @@
         "Description": "Inverse discovery for DerivedLineage.",
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2616,8 +2754,12 @@
         "IsDefinitional": true,
         "IsOrdered": true,
         "AllowsDuplicates": true,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2680,8 +2822,12 @@
         "Description": "Inverse discovery for DerivedConstraints.",
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2737,8 +2883,12 @@
         "IsDefinitional": true,
         "IsOrdered": true,
         "AllowsDuplicates": true,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2801,8 +2951,12 @@
         "Description": "Inverse discovery for DerivedValidationBindings.",
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2858,8 +3012,12 @@
         "IsDefinitional": true,
         "IsOrdered": true,
         "AllowsDuplicates": true,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2922,8 +3080,12 @@
         "Description": "Inverse discovery for DerivedOperators.",
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -2979,8 +3141,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -3043,8 +3209,12 @@
         "Description": "Inverse discovery for PreparedDerivedDescriptors.",
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -3186,7 +3356,9 @@
         "DisplayName": "Construct Effective Descriptor",
         "Description": "Resolve the complete schema of a descriptor once in the authoritative Space.",
         "DanceDescription": "Constructs a transaction-scoped resolved schema without allocating contribution Holons.",
-        "RequiredExecutionContext": "SpaceAuthoritative"
+        "RequiredExecutionContext": {
+          "EnumValue": "SpaceAuthoritative"
+        }
       },
       "relationships": [
         {
@@ -3259,8 +3431,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -3324,8 +3500,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {

@@ -511,7 +511,7 @@ def relationship (Rule.HolonType)-[RuleOf]->(Schema.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source Rule.HolonType
   target Schema.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Records the sole origin schema of an ordinary configured rule."
     display_name: "Rule Of"
@@ -525,11 +525,11 @@ inverse relationship (Schema.HolonType)-[Rules]->(Rule.HolonType) {
   extends InverseRelationshipType.RelationshipType
   source Schema.HolonType
   target Rule.HolonType
-  TargetBinding Lineage
+  TargetBinding enum("Lineage")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Materialized inverse of RuleOf from an origin schema to its rules."
     display_name: "Rules"
@@ -547,7 +547,7 @@ def relationship (TypeDescriptor)-[Constraints]->(Constraint.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source TypeDescriptor
   target Constraint.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Attaches configured definitional constraints to a type definition. Inherited and local declarations accumulate."
     display_name: "Constraints Relationship"
@@ -564,7 +564,7 @@ inverse relationship (Constraint.HolonType)-[Constrains]->(TypeDescriptor) {
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of Constraints from a configured constraint to the type definitions it constrains."
     display_name: "Constrains Relationship"
@@ -582,7 +582,7 @@ def relationship (MetaConstraintType.MetaHolonType)-[ApplicableToDescriptorTypes
   extends DeclaredRelationshipType.RelationshipType
   source MetaConstraintType.MetaHolonType
   target TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Declares the descriptor families to which instances of a constraint type may attach."
     display_name: "Applicable To Descriptor Types"
@@ -599,7 +599,7 @@ inverse relationship (TypeDescriptor)-[HasApplicableConstraintTypes]->(MetaConst
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ApplicableToDescriptorTypes from a descriptor family to compatible constraint types."
     display_name: "Has Applicable Constraint Types"

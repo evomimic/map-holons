@@ -37,7 +37,7 @@ relationship (Book.HolonType)-[ReferencesProperty]->(PropertyType.TypeDescriptor
   extends DeclaredRelationshipType.RelationshipType
   source Book.HolonType
   target PropertyType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Non-definitional test relationship used to verify graph-only update anchoring and duplicate suppression."
     display_name: "ReferencesProperty"
@@ -54,7 +54,7 @@ inverse relationship (PropertyType.TypeDescriptor)-[ReferencedByBook]->(Book.Hol
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ReferencesProperty for graph-only update tests."
     display_name: "ReferencedByBook"
@@ -87,7 +87,7 @@ def relationship (Book.HolonType)-[AuthoredBy]->(Person.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source Book.HolonType
   target Person.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Defines the author of a book."
     display_name: "AuthoredBy"
@@ -104,7 +104,7 @@ inverse relationship (Person.HolonType)-[AuthorOf]->(Book.HolonType) {
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Specifies a book that a Person has authored. Inverse of AuthoredBy."
     display_name: "AuthorOf"
@@ -148,7 +148,7 @@ def relationship (Person.HolonType)-[LivesIn]->(City.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source Person.HolonType
   target City.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "A city a person lives in."
     display_name: "LivesIn"
@@ -165,7 +165,7 @@ inverse relationship (City.HolonType)-[HomeOf]->(Person.HolonType) {
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "A person living in a city. Inverse of LivesIn."
     display_name: "HomeOf"

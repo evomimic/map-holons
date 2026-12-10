@@ -139,7 +139,7 @@ holon LoadHolons.DanceType {
   type MetaDanceType.MetaHolonType
   extends DanceType.HolonType
   DanceDescription "Loads a transient HolonLoadSet, stages and commits valid imported holons, and returns a transient HolonLoadResponse."
-  RequiredExecutionContext SpaceAuthoritative
+  RequiredExecutionContext enum("SpaceAuthoritative")
   header {
     description: "Concrete standalone dance type for the holon data loader."
     display_name: "Load Holons Dance"
@@ -240,7 +240,7 @@ relationship (HolonLoadResponse.DanceResponseType)-[HasLoadError]->(HolonLoadErr
   extends DeclaredRelationshipType.RelationshipType
   source HolonLoadResponse.DanceResponseType
   target HolonLoadError.HolonError
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declared relationship from a HolonLoadResponse to one or more HolonError holons."
     display_name: "HasLoadError"
@@ -257,7 +257,7 @@ inverse relationship (HolonLoadError.HolonError)-[LoadErrorOf]->(HolonLoadRespon
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of HasLoadError. Points from HolonError back to the response that reported it."
     display_name: "LoadErrorOf"
@@ -275,7 +275,7 @@ def relationship (DanceType.HolonType)-[DanceAffordedBy]->(HolonType.TypeDescrip
   extends DeclaredRelationshipType.RelationshipType
   source DanceType.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares that a DanceType is afforded by a HolonType."
     display_name: "Dance Afforded By Relationship"
@@ -294,7 +294,7 @@ inverse relationship (HolonType.TypeDescriptor)-[AffordsDance]->(DanceType.Holon
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of DanceAffordedBy, exposing Dances afforded by a HolonType."
     display_name: "Affords Dance Relationship"
@@ -313,7 +313,7 @@ def relationship (TypeDescriptor)-[ImplementsDance]->(DanceImplementation.HolonT
   extends DeclaredRelationshipType.RelationshipType
   source TypeDescriptor
   target DanceImplementation.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Binds a TypeDescriptor to a specific DanceImplementation that can be dispatched."
     display_name: "ImplementsDance Relationship"
@@ -331,7 +331,7 @@ inverse relationship (DanceImplementation.HolonType)-[ImplementedFor]->(TypeDesc
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ImplementsDance, from DanceImplementation to TypeDescriptor."
     display_name: "ImplementedFor Relationship"
@@ -350,7 +350,7 @@ def relationship (DanceImplementation.HolonType)-[ForDance]->(MetaDanceType.Meta
   extends DeclaredRelationshipType.RelationshipType
   source DanceImplementation.HolonType
   target MetaDanceType.MetaHolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Pins a DanceImplementation to exactly one DanceType interface it satisfies."
     display_name: "ForDance Relationship"
@@ -369,7 +369,7 @@ inverse relationship (MetaDanceType.MetaHolonType)-[HasImplementation]->(DanceIm
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ForDance, from DanceType to DanceImplementation."
     display_name: "HasImplementation Relationship"
@@ -388,7 +388,7 @@ def relationship (DanceType.HolonType)-[RequestType]->(HolonType.TypeDescriptor)
   extends DeclaredRelationshipType.RelationshipType
   source DanceType.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a DanceType to the holon type used as its request contract."
     display_name: "Request Type Relationship"
@@ -406,7 +406,7 @@ inverse relationship (HolonType.TypeDescriptor)-[RequestTypeFor]->(DanceType.Hol
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of RequestType, from HolonType to DanceType."
     display_name: "Request Type For Relationship"
@@ -425,7 +425,7 @@ def relationship (DanceType.HolonType)-[Response]->(DanceResponseType.HolonType)
   extends DeclaredRelationshipType.RelationshipType
   source DanceType.HolonType
   target DanceResponseType.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a DanceType to the DanceResponseType used to structure its response."
     display_name: "Response Relationship"
@@ -443,7 +443,7 @@ inverse relationship (DanceResponseType.HolonType)-[ResponseFor]->(DanceType.Hol
   relationships {
     Constraints -> OneOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of Response, from DanceResponseType to DanceType."
     display_name: "ResponseFor Relationship"
@@ -462,7 +462,7 @@ def relationship (DanceResponseType.HolonType)-[ResponseBody]->(HolonType.TypeDe
   extends DeclaredRelationshipType.RelationshipType
   source DanceResponseType.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a DanceResponseType to the concrete holon type that will serve as the structured response body."
     display_name: "ResponseBody Relationship"
@@ -480,7 +480,7 @@ inverse relationship (HolonType.TypeDescriptor)-[ResponseBodyFor]->(DanceRespons
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ResponseBody, from HolonType to DanceResponseType."
     display_name: "ResponseBodyFor Relationship"
@@ -499,7 +499,7 @@ def relationship (DanceInvocation.HolonType)-[AffordingHolon]->(HolonType.TypeDe
   extends DeclaredRelationshipType.RelationshipType
   source DanceInvocation.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a DanceInvocation to the holon whose effective affordances resolve the invocation's DanceName."
     display_name: "AffordingHolon Relationship"
@@ -517,7 +517,7 @@ inverse relationship (HolonType.TypeDescriptor)-[AffordsDanceInvocation]->(Dance
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of AffordingHolon, from HolonType to DanceInvocation."
     display_name: "AffordsDanceInvocation Relationship"
@@ -536,7 +536,7 @@ def relationship (DanceInvocation.HolonType)-[Request]->(HolonType.TypeDescripto
   extends DeclaredRelationshipType.RelationshipType
   source DanceInvocation.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a DanceInvocation holon to the concrete request holon supplied for that invocation."
     display_name: "Request Relationship"
@@ -554,7 +554,7 @@ inverse relationship (HolonType.TypeDescriptor)-[RequestFor]->(DanceInvocation.H
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of Request, from HolonType to DanceInvocation."
     display_name: "RequestFor Relationship"
@@ -573,7 +573,7 @@ def relationship (DanceResponseType.HolonType)-[Diagnostics]->(DanceDiagnostic.H
   extends DeclaredRelationshipType.RelationshipType
   source DanceResponseType.HolonType
   target DanceDiagnostic.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a DanceResponseType to zero or more DanceDiagnostic holons that carry non-fatal notes."
     display_name: "Diagnostics Relationship"
@@ -591,7 +591,7 @@ inverse relationship (DanceDiagnostic.HolonType)-[DiagnosticFor]->(DanceResponse
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of Diagnostics, from DanceDiagnostic to DanceResponseType."
     display_name: "DiagnosticFor Relationship"
@@ -632,7 +632,7 @@ property RequiredExecutionContext.PropertyType {
   extends PropertyType.TypeDescriptor
   value RequiredExecutionContext.MapEnumValueType
   IsValueRequired true
-  DefaultValue SpaceAuthoritative
+  DefaultValue enum("SpaceAuthoritative")
   header {
     description: "Declarative execution context required by a DanceType, independent of ingress, routing, and implementation placement. Concrete DanceTypes default to SpaceAuthoritative at authoring time; ContainerLocal and HostAuthoritative must be explicit."
     display_name: "required_execution_context"
@@ -1440,7 +1440,7 @@ relationship (CommitResponse.Projection)-[HasValidationFinding]->(CommitValidati
   extends DeclaredRelationshipType.RelationshipType
   source CommitResponse.Projection
   target CommitValidationFinding.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Findings without a staged candidate carrier returned by Commit."
     display_name: "HasValidationFinding"
@@ -1457,7 +1457,7 @@ inverse relationship (CommitValidationFinding.Projection)-[ValidationFindingOf]-
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse link from a finding to its Commit response."
     display_name: "ValidationFindingOf"
@@ -1475,7 +1475,7 @@ relationship (CommitResponse.Projection)-[SavedHolons]->(HolonType.TypeDescripto
   extends DeclaredRelationshipType.RelationshipType
   source CommitResponse.Projection
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declared relationship from a CommitResponse to each holon successfully saved by this commit."
     display_name: "SavedHolons Relationship"
@@ -1493,7 +1493,7 @@ inverse relationship (HolonType.TypeDescriptor)-[SavedByCommit]->(CommitResponse
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of SavedHolons. Links a holon to a CommitResponse that successfully saved it."
     display_name: "SavedByCommit Relationship"
@@ -1512,7 +1512,7 @@ relationship (CommitResponse.Projection)-[RejectedHolons]->(HolonType.TypeDescri
   extends DeclaredRelationshipType.RelationshipType
   source CommitResponse.Projection
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declared relationship from a rejected CommitResponse to each assessed staged candidate with semantic validation findings."
     display_name: "RejectedHolons Relationship"
@@ -1530,7 +1530,7 @@ inverse relationship (HolonType.TypeDescriptor)-[RejectedByCommit]->(CommitRespo
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of RejectedHolons. Links a finding-bearing staged candidate to the CommitResponse that rejected persistence."
     display_name: "RejectedByCommit Relationship"
@@ -1550,7 +1550,7 @@ relationship (HolonLoadResponse.DanceResponseType)-[LoadCommitResponse]->(Commit
   extends DeclaredRelationshipType.RelationshipType
   source HolonLoadResponse.DanceResponseType
   target CommitResponse.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> CommitResponseForLoad
@@ -1568,7 +1568,7 @@ inverse relationship (CommitResponse.Projection)-[CommitResponseForLoad]->(Holon
   extends InverseRelationshipType.RelationshipType
   source CommitResponse.Projection
   target HolonLoadResponse.DanceResponseType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }
@@ -1616,7 +1616,7 @@ relationship (HolonLoadResponse.DanceResponseType)-[HasValidationSource]->(LoadV
   extends DeclaredRelationshipType.RelationshipType
   source HolonLoadResponse.DanceResponseType
   target LoadValidationSource.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> ValidationSourceForLoad
@@ -1634,7 +1634,7 @@ inverse relationship (LoadValidationSource.Projection)-[ValidationSourceForLoad]
   extends InverseRelationshipType.RelationshipType
   source LoadValidationSource.Projection
   target HolonLoadResponse.DanceResponseType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1651,7 +1651,7 @@ relationship (LoadValidationSource.Projection)-[ValidationSourceSubject]->(Holon
   extends DeclaredRelationshipType.RelationshipType
   source LoadValidationSource.Projection
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> HasLoadValidationSource
@@ -1669,7 +1669,7 @@ inverse relationship (HolonType.TypeDescriptor)-[HasLoadValidationSource]->(Load
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target LoadValidationSource.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1734,7 +1734,7 @@ relationship (LoadDiagnostic.Projection)-[DiagnosticSubject]->(HolonType.TypeDes
   }
   source LoadDiagnostic.Projection
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> (HolonType.TypeDescriptor)-[DiagnosticSubjectOf]->(LoadDiagnostic.Projection)
@@ -1751,7 +1751,7 @@ inverse relationship (HolonType.TypeDescriptor)-[DiagnosticSubjectOf]->(LoadDiag
   }
   source HolonType.TypeDescriptor
   target LoadDiagnostic.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1768,7 +1768,7 @@ relationship (LoadDiagnostic.Projection)-[DiagnosticEvidence]->(HolonType.TypeDe
   }
   source LoadDiagnostic.Projection
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> (HolonType.TypeDescriptor)-[DiagnosticEvidenceOf]->(LoadDiagnostic.Projection)
@@ -1785,7 +1785,7 @@ inverse relationship (HolonType.TypeDescriptor)-[DiagnosticEvidenceOf]->(LoadDia
   }
   source HolonType.TypeDescriptor
   target LoadDiagnostic.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1802,7 +1802,7 @@ relationship (HolonLoadResponse.DanceResponseType)-[HasDiagnostic]->(LoadDiagnos
   }
   source HolonLoadResponse.DanceResponseType
   target LoadDiagnostic.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (LoadDiagnostic.Projection)-[HasDiagnosticOf]->(HolonLoadResponse.DanceResponseType)
@@ -1819,7 +1819,7 @@ inverse relationship (LoadDiagnostic.Projection)-[HasDiagnosticOf]->(HolonLoadRe
   }
   source LoadDiagnostic.Projection
   target HolonLoadResponse.DanceResponseType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1875,7 +1875,7 @@ relationship (LoadDiagnostic.Projection)-[SourceError]->(DiagnosticEvidenceValue
   }
   source LoadDiagnostic.Projection
   target DiagnosticEvidenceValue.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> (DiagnosticEvidenceValue.Projection)-[SourceErrorOf]->(LoadDiagnostic.Projection)
@@ -1893,7 +1893,7 @@ inverse relationship (DiagnosticEvidenceValue.Projection)-[SourceErrorOf]->(Load
   }
   source DiagnosticEvidenceValue.Projection
   target LoadDiagnostic.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1910,7 +1910,7 @@ relationship (DiagnosticEvidenceValue.Projection)-[EvidenceMembers]->(Diagnostic
   }
   source DiagnosticEvidenceValue.Projection
   target DiagnosticEvidenceValue.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (DiagnosticEvidenceValue.Projection)-[EvidenceMemberOf]->(DiagnosticEvidenceValue.Projection)
@@ -1928,7 +1928,7 @@ inverse relationship (DiagnosticEvidenceValue.Projection)-[EvidenceMemberOf]->(D
   }
   source DiagnosticEvidenceValue.Projection
   target DiagnosticEvidenceValue.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2012,7 +2012,7 @@ relationship (LoadRequest.Projection)-[SubmittedSources]->(LoadSourceSet.Project
   }
   source LoadRequest.Projection
   target LoadSourceSet.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> (LoadSourceSet.Projection)-[SubmittedFor]->(LoadRequest.Projection)
@@ -2029,7 +2029,7 @@ inverse relationship (LoadSourceSet.Projection)-[SubmittedFor]->(LoadRequest.Pro
   }
   source LoadSourceSet.Projection
   target LoadRequest.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2046,7 +2046,7 @@ relationship (LoadSourceSet.Projection)-[Sources]->(LoadSource.Projection) {
   }
   source LoadSourceSet.Projection
   target LoadSource.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (LoadSource.Projection)-[SourceIn]->(LoadSourceSet.Projection)
@@ -2063,7 +2063,7 @@ inverse relationship (LoadSource.Projection)-[SourceIn]->(LoadSourceSet.Projecti
   }
   source LoadSource.Projection
   target LoadSourceSet.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2080,7 +2080,7 @@ relationship (LoadRequest.Projection)-[PreparedLoadSet]->(HolonLoadSet.HolonType
   }
   source LoadRequest.Projection
   target HolonLoadSet.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> (HolonLoadSet.HolonType)-[PreparedFor]->(LoadRequest.Projection)
@@ -2097,7 +2097,7 @@ inverse relationship (HolonLoadSet.HolonType)-[PreparedFor]->(LoadRequest.Projec
   }
   source HolonLoadSet.HolonType
   target LoadRequest.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2114,7 +2114,7 @@ relationship (LoadRequest.Projection)-[LoadResponse]->(HolonLoadResponse.DanceRe
   }
   source LoadRequest.Projection
   target HolonLoadResponse.DanceResponseType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> (HolonLoadResponse.DanceResponseType)-[ResponseFor]->(LoadRequest.Projection)
@@ -2131,7 +2131,7 @@ inverse relationship (HolonLoadResponse.DanceResponseType)-[ResponseFor]->(LoadR
   }
   source HolonLoadResponse.DanceResponseType
   target LoadRequest.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2148,7 +2148,7 @@ relationship (HolonLoadResponse.DanceResponseType)-[LoadRequest]->(LoadRequest.P
   }
   source HolonLoadResponse.DanceResponseType
   target LoadRequest.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> (LoadRequest.Projection)-[RequestForResponse]->(HolonLoadResponse.DanceResponseType)
@@ -2165,7 +2165,7 @@ inverse relationship (LoadRequest.Projection)-[RequestForResponse]->(HolonLoadRe
   }
   source LoadRequest.Projection
   target HolonLoadResponse.DanceResponseType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2182,7 +2182,7 @@ relationship (LoadRequest.Projection)-[Diagnostics]->(LoadDiagnostic.Projection)
   }
   source LoadRequest.Projection
   target LoadDiagnostic.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (LoadDiagnostic.Projection)-[DiagnosticsForRequest]->(LoadRequest.Projection)
@@ -2199,7 +2199,7 @@ inverse relationship (LoadDiagnostic.Projection)-[DiagnosticsForRequest]->(LoadR
   }
   source LoadDiagnostic.Projection
   target LoadRequest.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2216,7 +2216,7 @@ relationship (DanceInvocation.HolonType)-[LoadRequest]->(LoadRequest.Projection)
   }
   source DanceInvocation.HolonType
   target LoadRequest.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> (LoadRequest.Projection)-[RequestForInvocation]->(DanceInvocation.HolonType)
@@ -2233,7 +2233,7 @@ inverse relationship (LoadRequest.Projection)-[RequestForInvocation]->(DanceInvo
   }
   source LoadRequest.Projection
   target DanceInvocation.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }

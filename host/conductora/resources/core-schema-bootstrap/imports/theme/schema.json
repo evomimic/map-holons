@@ -250,7 +250,9 @@
         "DisplayName": "For Meta Design System",
         "DisplayNamePlural": "For Meta Design System Relationships",
         "Description": "Records the one MetaDesignSystem whose complete DesignToken contract a Theme realizes.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -320,7 +322,9 @@
         "DisplayName": "Has Theme",
         "DisplayNamePlural": "Has Theme Relationships",
         "Description": "Inverse of ForMetaDesignSystem.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -382,7 +386,9 @@
         "DisplayName": "Has Theme Token Assignment",
         "DisplayNamePlural": "Has Theme Token Assignment Relationships",
         "Description": "Defines what Design Tokens implementers of this Theme need to assign values for.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -452,7 +458,9 @@
         "DisplayName": "Assigned For Theme",
         "DisplayNamePlural": "Assigned For Theme Relationships",
         "Description": "Inverse of HasThemeTokenAssignment. Each assignment belongs to exactly one Theme.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -515,7 +523,9 @@
         "DisplayNamePlural": "For Design Token Relationships",
         "Description": "Identifies the DesignToken whose value is supplied by one ThemeTokenAssignment.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -585,7 +595,9 @@
         "DisplayName": "Has Theme Token Assignment For",
         "DisplayNamePlural": "Has Theme Token Assignment For Relationships",
         "Description": "Inverse of ForDesignToken.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -647,7 +659,9 @@
         "DisplayName": "Offered By Holon Space",
         "DisplayNamePlural": "Offered By Holon Space Relationships",
         "Description": "Associates a Theme with a HolonSpace that offers it for user selection without binding the Theme to any Dancer.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -717,7 +731,9 @@
         "DisplayName": "Offers Theme",
         "DisplayNamePlural": "Offers Theme Relationships",
         "Description": "Inverse of OfferedByHolonSpace, exposing Themes offered by a HolonSpace.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -774,9 +790,13 @@
       "key": "ThemeTokenAssignmentPairUniqueness.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "THEME-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A Theme may have exactly one ThemeTokenAssignment for each DesignToken."
       },
       "relationships": [
@@ -802,9 +822,13 @@
       "key": "ThemeTokenAssignmentDesignTokenType.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "THEME-002",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A ThemeTokenAssignment PresentationValue must conform to its DesignToken's DesignTokenType."
       },
       "relationships": [
@@ -830,9 +854,13 @@
       "key": "ThemeCompleteDesignTokenCoverage.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "THEME-003",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A Theme must assign exactly one value to every DesignToken defined by its ForMetaDesignSystem target."
       },
       "relationships": [
@@ -910,7 +938,9 @@
         "DisplayNamePlural": "LoadTheme results",
         "Description": "Loads the selected Theme in its authoritative Space and returns consolidated semantic token bindings.",
         "DanceDescription": "Load the affording Theme's token bindings as one browser-independent projection.",
-        "RequiredExecutionContext": "SpaceAuthoritative"
+        "RequiredExecutionContext": {
+          "EnumValue": "SpaceAuthoritative"
+        }
       },
       "relationships": [
         {
@@ -1139,7 +1169,9 @@
         "DisplayName": "LoadedThemeSource",
         "DisplayNamePlural": "LoadedThemeSource results",
         "Description": "Exact Theme version whose bindings were loaded.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -1209,7 +1241,9 @@
         "DisplayName": "LoadedThemeProjectionOf",
         "DisplayNamePlural": "LoadedThemeProjectionOf results",
         "Description": "Transient loading projections sourced from this Theme.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -1271,7 +1305,9 @@
         "DisplayName": "LoadedMetaDesignSystem",
         "DisplayNamePlural": "LoadedMetaDesignSystem results",
         "Description": "Exact MetaDesignSystem governing the loaded Theme.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -1341,7 +1377,9 @@
         "DisplayName": "LoadedMetaDesignSystemProjectionOf",
         "DisplayNamePlural": "LoadedMetaDesignSystemProjectionOf results",
         "Description": "Transient Theme projections for this MetaDesignSystem.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -1405,7 +1443,9 @@
         "Description": "Exact token versions in the same order as the consolidated scalar bindings.",
         "IsOrdered": true,
         "AllowsDuplicates": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -1475,7 +1515,9 @@
         "DisplayName": "LoadedDesignTokenProjectionOf",
         "DisplayNamePlural": "LoadedDesignTokenProjectionOf results",
         "Description": "Transient projections containing a binding for this DesignToken version.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {

@@ -117,7 +117,7 @@ property ArrayBindings.PropertyType {
   extends PropertyType.TypeDescriptor
   value ArrayBindings.MapValueArrayType
   IsValueRequired true
-  DefaultValue ["Version", "Lineage"]
+  DefaultValue [enum("Version"), enum("Lineage")]
   header {
     description: "Test property ArrayBindings."
     display_name: "ArrayBindings"
@@ -159,6 +159,6 @@ instance ArraySample {
   ArrayStrings ["first", "", "first"]
   ArrayBooleans [true, false]
   ArrayIntegers [-9223372036854775808, 9223372036854775807]
-  ArrayBytes [[0, 255], []]
-  ArrayDigest [1, 2, 255]
+  ArrayBytes [bytes([0, 255]), bytes([])]
+  ArrayDigest bytes([1, 2, 255])
 }

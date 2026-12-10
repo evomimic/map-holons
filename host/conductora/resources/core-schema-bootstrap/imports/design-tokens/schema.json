@@ -673,7 +673,9 @@
         "DisplayNamePlural": "Has Design Token Type Relationships",
         "Description": "Declares the DTCG-aligned type that constrains values assigned to a DesignToken.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -743,7 +745,9 @@
         "DisplayName": "Types Design Token",
         "DisplayNamePlural": "Types Design Token Relationships",
         "Description": "Inverse of HasDesignTokenType.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

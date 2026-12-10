@@ -16,6 +16,17 @@ describe('import schema snapshot', () => {
     expect(invalid.valid).toBe(false);
     expect(invalid.diagnostics.length).toBeGreaterThan(0);
   });
+  it('accepts explicit enum/bytes scalars and homogeneous arrays and rejects ambiguous shapes', async () => {
+    respond(readFileSync('ui/public/bootstrap-import.schema.json', 'utf8'));
+    const validate = await loadImportValidator();
+    const literal = (value: unknown) => JSON.stringify({ holons: [{ key: 'Sample', type: 'Unresolved.Record', properties: { Foo: value } }] });
+    for (const value of [{ EnumValue: ' unknown ' }, { BytesValue: [] }, [{ EnumValue: 'Version' }, { EnumValue: 'Lineage' }], [{ BytesValue: [0, 255] }, { BytesValue: [] }], [1, 2], ['Version']]) {
+      expect((await validate(literal(value))).valid).toBe(true);
+    }
+    for (const value of [[], [[1, 2]], ['Version', { EnumValue: 'Version' }], { EnumValue: 'Version', extra: true }, { EnumValue: 1 }, { BytesValue: [256] }, { BytesValue: [1.5] }, { BytesValue: ['1'] }, null, { ArrayValue: { Enum: ['Version'] } }]) {
+      expect((await validate(literal(value))).valid).toBe(false);
+    }
+  });
   it('validates in a packaged context that prohibits runtime code generation', async () => {
     respond(readFileSync('ui/public/bootstrap-import.schema.json', 'utf8'));
     vi.stubGlobal('Function', function () { throw new EvalError('Content Security Policy blocks unsafe-eval'); });

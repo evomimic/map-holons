@@ -377,7 +377,12 @@ fn schema_membership_bindings_preserve_directional_version_ownership() -> Result
             .with_context(|| format!("missing relationship {key}"))?;
         // Omitted TargetBinding retains the kernel's Version default.
         assert_eq!(
-            holon["properties"]["TargetBinding"].as_str().unwrap_or("Version"),
+            holon["properties"]
+                .get("TargetBinding")
+                .map(|literal| literal["EnumValue"]
+                    .as_str()
+                    .expect("TargetBinding must use an explicit EnumValue literal"))
+                .unwrap_or("Version"),
             binding,
             "{key}"
         );
@@ -410,8 +415,8 @@ fn key_uniqueness_is_holon_contextual_and_key_inputs_are_definitional() -> Resul
         .iter()
         .find(|h| h["key"] == "KeyUniqueness.ValidationRule")
         .context("key uniqueness rule")?;
-    assert_eq!(rule["properties"]["ValidationLevel"], "Holon");
-    assert_eq!(rule["properties"]["DeterminismClass"], "Contextual");
+    assert_eq!(rule["properties"]["ValidationLevel"]["EnumValue"], "Holon");
+    assert_eq!(rule["properties"]["DeterminismClass"]["EnumValue"], "Contextual");
     assert_eq!(rule["properties"]["SemanticAuthority"], "DS-KEY-006");
     assert_eq!(rule["type"], "HolonValidationRule.HolonType");
     assert!(rule["relationships"]
@@ -619,7 +624,12 @@ fn enum_ownership_binds_members_by_version_and_owner_by_lineage() -> Result<()> 
         assert!(relationships.next().is_none(), "duplicate relationship {name}");
         // Omitted TargetBinding retains the kernel's Version default.
         assert_eq!(
-            relationship["properties"]["TargetBinding"].as_str().unwrap_or("Version"),
+            relationship["properties"]
+                .get("TargetBinding")
+                .map(|literal| literal["EnumValue"]
+                    .as_str()
+                    .expect("TargetBinding must use an explicit EnumValue literal"))
+                .unwrap_or("Version"),
             binding,
             "{name}"
         );
@@ -650,8 +660,8 @@ fn enum_non_retroactivity_is_retained_as_unbound_vocabulary() -> Result<()> {
         ("EnumTokenMembership.ValidationRule", "Value"),
     ] {
         let rule = holons(&documents).find(|holon| holon["key"] == key).context("enum rule")?;
-        assert_eq!(rule["properties"]["ValidationLevel"], level);
-        assert_eq!(rule["properties"]["DeterminismClass"], "Deterministic");
+        assert_eq!(rule["properties"]["ValidationLevel"]["EnumValue"], level);
+        assert_eq!(rule["properties"]["DeterminismClass"]["EnumValue"], "Deterministic");
     }
     Ok(())
 }
@@ -666,8 +676,8 @@ fn default_declaration_rules_are_deterministic_holon_rules() -> Result<()> {
         let rule = holons(&documents)
             .find(|holon| holon["key"] == key)
             .context("default declaration rule")?;
-        assert_eq!(rule["properties"]["ValidationLevel"], "Holon");
-        assert_eq!(rule["properties"]["DeterminismClass"], "Deterministic");
+        assert_eq!(rule["properties"]["ValidationLevel"]["EnumValue"], "Holon");
+        assert_eq!(rule["properties"]["DeterminismClass"]["EnumValue"], "Deterministic");
     }
     Ok(())
 }
@@ -786,7 +796,7 @@ fn authored_key_rule_selections_use_instances_and_preserve_configured_selections
         assert!(instance["type"].as_str().unwrap().ends_with(".KeyRuleType"), "{target}");
     }
     assert_eq!(selected, configured);
-    assert_eq!(canonical_selections, 16);
+    assert_eq!(canonical_selections, 17);
     Ok(())
 }
 
@@ -809,10 +819,15 @@ fn relationship_pair_vocabulary_is_core_owned_and_theme_configuration_stays_boun
             .as_str()
             .is_some_and(|name| !name.is_empty()));
         assert_eq!(
-            selector["properties"]["TargetBinding"].as_str().unwrap_or("Version"),
+            selector["properties"]
+                .get("TargetBinding")
+                .map(|literal| literal["EnumValue"]
+                    .as_str()
+                    .expect("TargetBinding must use an explicit EnumValue literal"))
+                .unwrap_or("Version"),
             "Version"
         );
-        assert_eq!(selector["properties"]["DeletionSemantic"], "Block");
+        assert_eq!(selector["properties"]["DeletionSemantic"]["EnumValue"], "Block");
         assert_eq!(
             relationship_targets(selector, "Constraints"),
             ["ExactlyOne.CardinalityConstraint"]
@@ -831,7 +846,7 @@ fn relationship_pair_vocabulary_is_core_owned_and_theme_configuration_stays_boun
         let inverse = all[inverse_key.as_str()];
         assert_eq!(inverse["type"], "MetaInverseRelationshipType.MetaRelationshipType");
         assert!(inverse["properties"]["DisplayName"].as_str().is_some_and(|name| !name.is_empty()));
-        assert_eq!(inverse["properties"]["DeletionSemantic"], "Block");
+        assert_eq!(inverse["properties"]["DeletionSemantic"]["EnumValue"], "Block");
         assert_eq!(
             relationship_targets(inverse, "SourceType"),
             ["MetaRelationshipType.MetaTypeDescriptor"]

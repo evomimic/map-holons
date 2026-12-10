@@ -252,10 +252,16 @@
       "key": "PreferenceTestA.Slot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "value",
-        "CompositionSubject": "ScalarPropertyValue",
-        "VisualizerKind": "Value"
+        "CompositionSubject": {
+          "EnumValue": "ScalarPropertyValue"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Value"
+        }
       },
       "relationships": [
         {
@@ -334,10 +340,16 @@
       "key": "PreferenceTestB.Slot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "value",
-        "CompositionSubject": "ScalarPropertyValue",
-        "VisualizerKind": "Value"
+        "CompositionSubject": {
+          "EnumValue": "ScalarPropertyValue"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Value"
+        }
       },
       "relationships": [
         {
@@ -416,10 +428,16 @@
       "key": "PreferenceTestRange.Slot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "value",
-        "CompositionSubject": "ScalarPropertyValue",
-        "VisualizerKind": "Value"
+        "CompositionSubject": {
+          "EnumValue": "ScalarPropertyValue"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Value"
+        }
       },
       "relationships": [
         {
@@ -1438,10 +1456,16 @@
       "key": "PreferenceTestInitialInspector.CollectionSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "collection",
-        "CompositionSubject": "SelectedCollection",
-        "VisualizerKind": "Collection"
+        "CompositionSubject": {
+          "EnumValue": "SelectedCollection"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Collection"
+        }
       },
       "relationships": [
         {

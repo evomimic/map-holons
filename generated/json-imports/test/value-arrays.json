@@ -328,8 +328,12 @@
         "Description": "Test property ArrayBindings.",
         "IsValueRequired": true,
         "DefaultValue": [
-          "Version",
-          "Lineage"
+          {
+            "EnumValue": "Version"
+          },
+          {
+            "EnumValue": "Lineage"
+          }
         ]
       },
       "relationships": [
@@ -469,17 +473,23 @@
           false
         ],
         "ArrayBytes": [
-          [
-            0,
+          {
+            "BytesValue": [
+              0,
+              255
+            ]
+          },
+          {
+            "BytesValue": []
+          }
+        ],
+        "ArrayDigest": {
+          "BytesValue": [
+            1,
+            2,
             255
-          ],
-          []
-        ],
-        "ArrayDigest": [
-          1,
-          2,
-          255
-        ],
+          ]
+        },
         "ArrayIntegers": [
           -9223372036854775808,
           9223372036854775807

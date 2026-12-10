@@ -88,7 +88,7 @@ relationship (Theme.HolonType)-[ForMetaDesignSystem]->(MetaDesignSystem.HolonTyp
   extends DeclaredRelationshipType.RelationshipType
   source Theme.HolonType
   target MetaDesignSystem.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Records the one MetaDesignSystem whose complete DesignToken contract a Theme realizes."
     display_name: "For Meta Design System"
@@ -105,7 +105,7 @@ inverse relationship (MetaDesignSystem.HolonType)-[HasTheme]->(Theme.HolonType) 
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ForMetaDesignSystem."
     display_name: "Has Theme"
@@ -123,7 +123,7 @@ relationship (Theme.HolonType)-[HasThemeTokenAssignment]->(ThemeTokenAssignment.
   extends DeclaredRelationshipType.RelationshipType
   source Theme.HolonType
   target ThemeTokenAssignment.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Defines what Design Tokens implementers of this Theme need to assign values for."
     display_name: "Has Theme Token Assignment"
@@ -140,7 +140,7 @@ inverse relationship (ThemeTokenAssignment.HolonType)-[AssignedForTheme]->(Theme
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of HasThemeTokenAssignment. Each assignment belongs to exactly one Theme."
     display_name: "Assigned For Theme"
@@ -158,7 +158,7 @@ def relationship (ThemeTokenAssignment.HolonType)-[ForDesignToken]->(DesignToken
   extends DeclaredRelationshipType.RelationshipType
   source ThemeTokenAssignment.HolonType
   target DesignToken.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Identifies the DesignToken whose value is supplied by one ThemeTokenAssignment."
     display_name: "For Design Token"
@@ -175,7 +175,7 @@ inverse relationship (DesignToken.HolonType)-[HasThemeTokenAssignmentFor]->(Them
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ForDesignToken."
     display_name: "Has Theme Token Assignment For"
@@ -193,7 +193,7 @@ relationship (Theme.HolonType)-[OfferedByHolonSpace]->(HolonSpace.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source Theme.HolonType
   target HolonSpace.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Associates a Theme with a HolonSpace that offers it for user selection without binding the Theme to any Dancer."
     display_name: "Offered By Holon Space"
@@ -210,7 +210,7 @@ inverse relationship (HolonSpace.HolonType)-[OffersTheme]->(Theme.HolonType) {
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of OfferedByHolonSpace, exposing Themes offered by a HolonSpace."
     display_name: "Offers Theme"
@@ -221,8 +221,8 @@ inverse relationship (HolonSpace.HolonType)-[OffersTheme]->(Theme.HolonType) {
 
 instance ThemeTokenAssignmentPairUniqueness.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "THEME-001"
   ValidationRuleDescription "A Theme may have exactly one ThemeTokenAssignment for each DesignToken."
   rule_of "MAP Theme Schema-v0.1.4"
@@ -230,8 +230,8 @@ instance ThemeTokenAssignmentPairUniqueness.ValidationRule {
 
 instance ThemeTokenAssignmentDesignTokenType.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "THEME-002"
   ValidationRuleDescription "A ThemeTokenAssignment PresentationValue must conform to its DesignToken's DesignTokenType."
   rule_of "MAP Theme Schema-v0.1.4"
@@ -239,8 +239,8 @@ instance ThemeTokenAssignmentDesignTokenType.ValidationRule {
 
 instance ThemeCompleteDesignTokenCoverage.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "THEME-003"
   ValidationRuleDescription "A Theme must assign exactly one value to every DesignToken defined by its ForMetaDesignSystem target."
   rule_of "MAP Theme Schema-v0.1.4"
@@ -268,7 +268,7 @@ holon LoadTheme.DanceType {
   }
   type MetaDanceType.MetaHolonType
   extends DanceType.HolonType
-  RequiredExecutionContext SpaceAuthoritative
+  RequiredExecutionContext enum("SpaceAuthoritative")
   DanceDescription "Load the affording Theme's token bindings as one browser-independent projection."
   relationships {
     DanceAffordedBy -> Theme.HolonType
@@ -341,7 +341,7 @@ relationship (LoadedTheme.Projection)-[LoadedThemeSource]->(Theme.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source LoadedTheme.Projection
   target Theme.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> LoadedThemeProjectionOf
@@ -359,7 +359,7 @@ inverse relationship (Theme.HolonType)-[LoadedThemeProjectionOf]->(LoadedTheme.P
   extends InverseRelationshipType.RelationshipType
   source Theme.HolonType
   target LoadedTheme.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -376,7 +376,7 @@ relationship (LoadedTheme.Projection)-[LoadedMetaDesignSystem]->(MetaDesignSyste
   extends DeclaredRelationshipType.RelationshipType
   source LoadedTheme.Projection
   target MetaDesignSystem.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> LoadedMetaDesignSystemProjectionOf
@@ -394,7 +394,7 @@ inverse relationship (MetaDesignSystem.HolonType)-[LoadedMetaDesignSystemProject
   extends InverseRelationshipType.RelationshipType
   source MetaDesignSystem.HolonType
   target LoadedTheme.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -411,7 +411,7 @@ relationship (LoadedTheme.Projection)-[LoadedDesignTokens]->(DesignToken.HolonTy
   extends DeclaredRelationshipType.RelationshipType
   source LoadedTheme.Projection
   target DesignToken.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   ordered
   duplicates
   relationships {
@@ -431,7 +431,7 @@ inverse relationship (DesignToken.HolonType)-[LoadedDesignTokenProjectionOf]->(L
   extends InverseRelationshipType.RelationshipType
   source DesignToken.HolonType
   target LoadedTheme.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }

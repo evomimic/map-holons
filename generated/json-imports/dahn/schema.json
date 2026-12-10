@@ -123,7 +123,9 @@
         "DisplayNamePlural": "Materialize Visualizer Dances",
         "Description": "Visualizer-afforded dance that retrieves one executable realization without making frontend caches an authority.",
         "DanceDescription": "Materializes executable code for one selected Visualizer Holon through the Rust-owned artifact backend.",
-        "RequiredExecutionContext": "HostAuthoritative"
+        "RequiredExecutionContext": {
+          "EnumValue": "HostAuthoritative"
+        }
       },
       "relationships": [
         {
@@ -333,7 +335,9 @@
         "DisplayName": "Canvas Visualizer",
         "DisplayNamePlural": "Canvas Visualizers",
         "Description": "Concrete Visualizer Holon Type for visualizers that compose a canvas experience.",
-        "VisualizerKind": "Canvas"
+        "VisualizerKind": {
+          "EnumValue": "Canvas"
+        }
       },
       "relationships": [
         {
@@ -469,7 +473,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:0beb61de47c1c6fb9ea7ced7f7062b576f8ceb7e42501019f98c50b9d4c3395a",
         "VisualizerImplementationKey": "dahn.bootstrap-canvas",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -603,10 +609,16 @@
       "key": "HolonInspector.PropertyMapSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "propertyMap",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "PropertyMap",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "PropertyMap"
+        },
         "VisualizerSlotDescription": "Show the details recorded for this item."
       },
       "relationships": [
@@ -624,10 +636,16 @@
       "key": "HolonInspector.ActionsSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "action",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "ActionBar",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "ActionBar"
+        },
         "VisualizerSlotDescription": "Show the actions available for this item and provide access to them."
       },
       "relationships": [
@@ -653,10 +671,16 @@
       "key": "HolonInspector.VisualizerControlsSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "visualizerActions",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "ActionBar",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "ActionBar"
+        },
         "VisualizerSlotDescription": "Present the centrally declared Visualizer controls within the title band."
       },
       "relationships": [
@@ -690,10 +714,16 @@
       "key": "HolonInspector.CollectionsSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Demand",
+        "CompositionActivation": {
+          "EnumValue": "Demand"
+        },
         "CompositionRole": "collection",
-        "CompositionSubject": "SelectedCollection",
-        "VisualizerKind": "Collection",
+        "CompositionSubject": {
+          "EnumValue": "SelectedCollection"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Collection"
+        },
         "VisualizerSlotDescription": "Present a group of related items so you can examine its members and open an item."
       },
       "relationships": [
@@ -711,10 +741,16 @@
       "key": "HolonInspector.SingleValueSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Demand",
+        "CompositionActivation": {
+          "EnumValue": "Demand"
+        },
         "CompositionRole": "singleValue",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "Node",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Node"
+        },
         "VisualizerSlotDescription": "Inspect the item reached through a connection that has a single destination."
       },
       "relationships": [
@@ -818,7 +854,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:1d24c08fa4ef0bd8a6331063c15901799580ef94e9a94f922d9c667b66533575",
         "VisualizerImplementationKey": "dahn.actions",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -829,7 +867,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:d0e70a31a5b7f50227f59da0bb9cca7739d862e80329b100f877fb9106173377",
         "VisualizerImplementationKey": "dahn.holon-inspector",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -842,7 +882,9 @@
         "DisplayName": "Node Visualizer",
         "DisplayNamePlural": "Node Visualizers",
         "Description": "Concrete Visualizer Holon Type for visualizers that represent individual holons.",
-        "VisualizerKind": "Node"
+        "VisualizerKind": {
+          "EnumValue": "Node"
+        }
       },
       "relationships": [
         {
@@ -872,7 +914,9 @@
         "DisplayName": "Structure Visualizer",
         "DisplayNamePlural": "Structure Visualizers",
         "Description": "Concrete Visualizer Holon Type for visualizers that realize a multi-Holon semantic structure organized by a topology.",
-        "VisualizerKind": "Structure"
+        "VisualizerKind": {
+          "EnumValue": "Structure"
+        }
       },
       "relationships": [
         {
@@ -902,7 +946,9 @@
         "DisplayName": "Rooted Navigation Visualizer",
         "DisplayNamePlural": "Rooted Navigation Visualizers",
         "Description": "Structure Visualizer subkind for interaction-derived navigation rooted at one Holon.",
-        "VisualizerKind": "RootedNavigation"
+        "VisualizerKind": {
+          "EnumValue": "RootedNavigation"
+        }
       },
       "relationships": [
         {
@@ -1000,10 +1046,16 @@
       "key": "PathInspector.RootNodeSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Demand",
+        "CompositionActivation": {
+          "EnumValue": "Demand"
+        },
         "CompositionRole": "node",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "Node",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Node"
+        },
         "VisualizerSlotDescription": "Show an item’s details, provide access to its actions, and let you explore its connections."
       },
       "relationships": [
@@ -1032,7 +1084,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:1e4009784a9a3310c0160796fdd7080969cbf56f1112c773dc9beb6d2857dd16",
         "VisualizerImplementationKey": "dahn.path-inspector",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -1045,7 +1099,9 @@
         "DisplayName": "Collection Visualizer",
         "DisplayNamePlural": "Collection Visualizers",
         "Description": "Concrete Visualizer Holon Type for visualizers that represent holon collections.",
-        "VisualizerKind": "Collection"
+        "VisualizerKind": {
+          "EnumValue": "Collection"
+        }
       },
       "relationships": [
         {
@@ -1075,7 +1131,9 @@
         "DisplayName": "Property Map Visualizer",
         "DisplayNamePlural": "Property Map Visualizers",
         "Description": "Concrete Visualizer Holon Type for visualizers that represent a set of Properties within one presentation strategy.",
-        "VisualizerKind": "PropertyMap"
+        "VisualizerKind": {
+          "EnumValue": "PropertyMap"
+        }
       },
       "relationships": [
         {
@@ -1211,10 +1269,16 @@
       "key": "DefaultPropertyMapVisualizer.PropertySlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "property",
-        "CompositionSubject": "ScalarPropertyValue",
-        "VisualizerKind": "Value",
+        "CompositionSubject": {
+          "EnumValue": "ScalarPropertyValue"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Value"
+        },
         "VisualizerSlotDescription": "Identify one property and present its value."
       },
       "relationships": [
@@ -1235,7 +1299,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:af6f63d46ded3dbf5045b14beb89308edbfc2474abb21e0a40e5a97460e0bd28",
         "VisualizerImplementationKey": "dahn.properties",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -1283,10 +1349,16 @@
       "key": "GenericProperty.ValueSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "value",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "Value",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Value"
+        },
         "VisualizerSlotDescription": "Present this property’s value in a form suited to its value type."
       },
       "relationships": [
@@ -1307,7 +1379,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:ef7f7be233db9a2c6e54f19688694537fcb0681150166e266922519ddaecfbd9",
         "VisualizerImplementationKey": "dahn.property",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -1320,7 +1394,9 @@
         "DisplayName": "Value Visualizer",
         "DisplayNamePlural": "Value Visualizers",
         "Description": "Concrete Visualizer Holon Type for visualizers that represent values.",
-        "VisualizerKind": "Value"
+        "VisualizerKind": {
+          "EnumValue": "Value"
+        }
       },
       "relationships": [
         {
@@ -1481,7 +1557,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:39d844c96752c03b626efe327778ea572da431caa18641af8494579d63174ad9",
         "VisualizerImplementationKey": "dahn.scalar-value",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -1494,7 +1572,9 @@
         "DisplayName": "Action Bar Visualizer",
         "DisplayNamePlural": "Action Bar Visualizers",
         "Description": "Composes contextual actions into uniformly allocated slots and groups.",
-        "VisualizerKind": "ActionBar"
+        "VisualizerKind": {
+          "EnumValue": "ActionBar"
+        }
       },
       "relationships": [
         {
@@ -1548,7 +1628,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:e1e8cd6283283262560407e5248f36afec5cd44796ec5ba1972397469f16691f",
         "VisualizerImplementationKey": "dahn.unsupported-action",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -1582,10 +1664,16 @@
       "key": "LoadHolons.DiagnosticsSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Demand",
+        "CompositionActivation": {
+          "EnumValue": "Demand"
+        },
         "CompositionRole": "diagnostics",
-        "CompositionSubject": "SelectedCollection",
-        "VisualizerKind": "Collection",
+        "CompositionSubject": {
+          "EnumValue": "SelectedCollection"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Collection"
+        },
         "VisualizerSlotDescription": "Present the problems and validation findings from a data load so you can review what needs attention."
       },
       "relationships": [
@@ -1603,10 +1691,16 @@
       "key": "LoadHolons.CommittedHolonsSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Demand",
+        "CompositionActivation": {
+          "EnumValue": "Demand"
+        },
         "CompositionRole": "committed",
-        "CompositionSubject": "SelectedCollection",
-        "VisualizerKind": "Collection",
+        "CompositionSubject": {
+          "EnumValue": "SelectedCollection"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Collection"
+        },
         "VisualizerSlotDescription": "Present the items saved by a data load so you can examine them and open an item."
       },
       "relationships": [
@@ -1627,7 +1721,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:3807fa07cd0134aa26f019bdec264b51d7dfeab1a7fcb4eb204ad0feb13dc5b8",
         "VisualizerImplementationKey": "dahn.load-holons-action",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -1640,7 +1736,9 @@
         "DisplayName": "Action Visualizer",
         "DisplayNamePlural": "Action Visualizers",
         "Description": "Concrete Visualizer Holon Type for visualizers that represent actions.",
-        "VisualizerKind": "Action"
+        "VisualizerKind": {
+          "EnumValue": "Action"
+        }
       },
       "relationships": [
         {
@@ -1872,7 +1970,9 @@
         "DisplayName": "ImplementedBy Relationship",
         "DisplayNamePlural": "ImplementedBy Relationships",
         "Description": "Relates a Visualizer Holon to one or more executable realization identities without making any realization the Visualizer's durable semantic identity.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -1934,7 +2034,9 @@
         "DisplayName": "ImplementsVisualizer Relationship",
         "DisplayNamePlural": "ImplementsVisualizer Relationships",
         "Description": "Inverse of ImplementedBy. Each first-cut VisualizerImplementation realizes exactly one Visualizer Holon.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1988,7 +2090,9 @@
         "DisplayName": "ApplicableToType Relationship",
         "DisplayNamePlural": "ApplicableToType Relationships",
         "Description": "Declares a descriptor Type against which a selector evaluates a Visualizer Holon's applicability using its type lineage. Node and Properties visualizers target HolonType lineages; Property and Value visualizers may target PropertyType and ValueType lineages.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -2050,7 +2154,9 @@
         "DisplayName": "HasApplicableVisualizer Relationship",
         "DisplayNamePlural": "HasApplicableVisualizer Relationships",
         "Description": "Inverse of ApplicableToType, exposing the Visualizer Holons applicable to a descriptor Type.",
-        "DeletionSemantic": "Block",
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
         "MembershipCacheMaxAgeMillis": 30000
       },
       "relationships": [
@@ -2106,7 +2212,9 @@
         "DisplayNamePlural": "HasSlot Relationships",
         "Description": "Declares the semantic VisualizerSlots that a Visualizer requires for its internal composition.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -2168,7 +2276,9 @@
         "DisplayName": "SlotForVisualizer Relationship",
         "DisplayNamePlural": "SlotForVisualizer Relationships",
         "Description": "Inverse of HasSlot. Each composition Slot belongs to a Visualizer type definition.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2223,7 +2333,9 @@
         "DisplayNamePlural": "AcceptsVisualizerType Relationships",
         "Description": "Declares one or more Visualizer Holon Type roles accepted by a semantic Slot. Its cardinality applies to accepted role declarations, not runtime occupancy; contract fulfillment belongs to the selected Visualizer; usage anchors configuration and successful-choice associations.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -2285,7 +2397,9 @@
         "DisplayName": "AcceptedByVisualizerSlot Relationship",
         "DisplayNamePlural": "AcceptedByVisualizerSlot Relationships",
         "Description": "Inverse of AcceptsVisualizerType, exposing the semantic slots that accept a Visualizer Holon Type role.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2339,7 +2453,9 @@
         "DisplayName": "Uses Visualizer Relationship",
         "DisplayNamePlural": "Uses Visualizer Relationships",
         "Description": "Identifies the shared Visualizer capability used by one context-owned VisualizerUsage.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -2401,7 +2517,9 @@
         "DisplayName": "Used By Visualizer Usage Relationship",
         "DisplayNamePlural": "Used By Visualizer Usage Relationships",
         "Description": "Inverse of UsesVisualizer, exposing context-owned usages of a shared Visualizer.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2455,7 +2573,9 @@
         "DisplayName": "Selected For Slot Relationship",
         "DisplayNamePlural": "Selected For Slot Relationships",
         "Description": "Records successful presentation of this usage at a slot; the selected Visualizer, not usage, fulfills the slot contract.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -2517,7 +2637,9 @@
         "DisplayName": "Has Selected Usage Relationship",
         "DisplayNamePlural": "Has Selected Usage Relationships",
         "Description": "Inverse of SelectedForSlot, exposing retained successful usages selected at this slot.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2859,7 +2981,9 @@
         "DisplayName": "Uses Meta Design System",
         "DisplayNamePlural": "Uses Meta Design System Relationships",
         "Description": "Binds a Canvas to the one MetaDesignSystem that governs all contained Visualizers and Theme selection.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -2921,7 +3045,9 @@
         "DisplayName": "Used By Canvas",
         "DisplayNamePlural": "Used By Canvas Relationships",
         "Description": "Inverse of UsesMetaDesignSystem.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2975,7 +3101,9 @@
         "DisplayName": "Contains Visualizer",
         "DisplayNamePlural": "Contains Visualizer Relationships",
         "Description": "Contains a Visualizer whose supported MetaDesignSystems include the Canvas's one UsesMetaDesignSystem target.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -3037,7 +3165,9 @@
         "DisplayName": "Contained By Canvas",
         "DisplayNamePlural": "Contained By Canvas Relationships",
         "Description": "Inverse of ContainsVisualizer.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3091,7 +3221,9 @@
         "DisplayName": "Consumes Design Token",
         "DisplayNamePlural": "Consumes Design Token Relationships",
         "Description": "Declares the small semantic set of DesignTokens a Visualizer consumes.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -3153,7 +3285,9 @@
         "DisplayName": "Consumed By Visualizer",
         "DisplayNamePlural": "Consumed By Visualizer Relationships",
         "Description": "Inverse of ConsumesDesignToken.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3254,7 +3388,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:f3dab58a014a16aa270f101027c49370adb996ddcd9d873a3772148ef00860dc",
         "VisualizerImplementationKey": "dahn.load-holons-inspector",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -3262,10 +3398,16 @@
       "key": "LoadHolonsResult.PropertyMapSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "propertyMap",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "PropertyMap",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "PropertyMap"
+        },
         "VisualizerSlotDescription": "Explain the outcome of this data load, including its status and result counts."
       },
       "relationships": [
@@ -3283,10 +3425,16 @@
       "key": "LoadHolonsResult.ActionsSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "action",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "ActionBar",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "ActionBar"
+        },
         "VisualizerSlotDescription": "Provide access to the actions available for this load result."
       },
       "relationships": [
@@ -3312,10 +3460,16 @@
       "key": "LoadHolonsResult.VisualizerControlsSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "visualizerActions",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "ActionBar",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "ActionBar"
+        },
         "VisualizerSlotDescription": "Present the centrally declared Visualizer controls within the title band."
       },
       "relationships": [
@@ -3349,10 +3503,16 @@
       "key": "LoadHolonsResult.CollectionsSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Demand",
+        "CompositionActivation": {
+          "EnumValue": "Demand"
+        },
         "CompositionRole": "collection",
-        "CompositionSubject": "SelectedCollection",
-        "VisualizerKind": "Collection",
+        "CompositionSubject": {
+          "EnumValue": "SelectedCollection"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Collection"
+        },
         "VisualizerSlotDescription": "Present a group of items related to this load result so you can examine them and open an item."
       },
       "relationships": [
@@ -3492,7 +3652,9 @@
         "DisplayName": "ForSubjectType",
         "DisplayNamePlural": "ForSubjectType Relationships",
         "Description": "ForSubjectType association for agent-relative Visualizer usage and preference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -3554,7 +3716,9 @@
         "DisplayName": "HasVisualizerUsage",
         "DisplayNamePlural": "HasVisualizerUsage Relationships",
         "Description": "Inverse of ForSubjectType.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3638,7 +3802,9 @@
         "DisplayName": "PropertySalienceOverrides",
         "DisplayNamePlural": "PropertySalienceOverrides Relationships",
         "Description": "PropertySalienceOverrides association for agent-relative Visualizer usage and preference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -3700,7 +3866,9 @@
         "DisplayName": "OverrideOfUsage",
         "DisplayNamePlural": "OverrideOfUsage Relationships",
         "Description": "Inverse of PropertySalienceOverrides.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3784,7 +3952,9 @@
         "DisplayName": "RelationshipSalienceOverrides",
         "DisplayNamePlural": "RelationshipSalienceOverrides Relationships",
         "Description": "RelationshipSalienceOverrides association for agent-relative Visualizer usage and preference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -3846,7 +4016,9 @@
         "DisplayName": "OverrideOfUsage",
         "DisplayNamePlural": "OverrideOfUsage Relationships",
         "Description": "Inverse of RelationshipSalienceOverrides.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3930,7 +4102,9 @@
         "DisplayName": "ActionSalienceOverrides",
         "DisplayNamePlural": "ActionSalienceOverrides Relationships",
         "Description": "ActionSalienceOverrides association for agent-relative Visualizer usage and preference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -3992,7 +4166,9 @@
         "DisplayName": "OverrideOfUsage",
         "DisplayNamePlural": "OverrideOfUsage Relationships",
         "Description": "Inverse of ActionSalienceOverrides.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4076,7 +4252,9 @@
         "DisplayName": "ActionGroupOverrides",
         "DisplayNamePlural": "ActionGroupOverrides Relationships",
         "Description": "ActionGroupOverrides association for agent-relative Visualizer usage and preference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -4138,7 +4316,9 @@
         "DisplayName": "OverrideOfUsage",
         "DisplayNamePlural": "OverrideOfUsage Relationships",
         "Description": "Inverse of ActionGroupOverrides.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4192,7 +4372,9 @@
         "DisplayName": "PreferenceForSlot",
         "DisplayNamePlural": "PreferenceForSlot Relationships",
         "Description": "PreferenceForSlot association for agent-relative Visualizer usage and preference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -4254,7 +4436,9 @@
         "DisplayName": "HasVisualizerPreference",
         "DisplayNamePlural": "HasVisualizerPreference Relationships",
         "Description": "Inverse of PreferenceForSlot.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4308,7 +4492,9 @@
         "DisplayName": "PreferenceForSubjectType",
         "DisplayNamePlural": "PreferenceForSubjectType Relationships",
         "Description": "PreferenceForSubjectType association for agent-relative Visualizer usage and preference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -4370,7 +4556,9 @@
         "DisplayName": "HasSlotPreference",
         "DisplayNamePlural": "HasSlotPreference Relationships",
         "Description": "Inverse of PreferenceForSubjectType.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4424,7 +4612,9 @@
         "DisplayName": "PreferredUsage",
         "DisplayNamePlural": "PreferredUsage Relationships",
         "Description": "PreferredUsage association for agent-relative Visualizer usage and preference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -4486,7 +4676,9 @@
         "DisplayName": "PreferredBySlot",
         "DisplayNamePlural": "PreferredBySlot Relationships",
         "Description": "Inverse of PreferredUsage.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4890,7 +5082,9 @@
         "DisplayName": "DiscoverySubject",
         "DisplayNamePlural": "DiscoverySubject Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -4952,7 +5146,9 @@
         "DisplayName": "EvidenceForDiscoverySubject",
         "DisplayNamePlural": "EvidenceForDiscoverySubject Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5006,7 +5202,9 @@
         "DisplayName": "DiscoverySlot",
         "DisplayNamePlural": "DiscoverySlot Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5068,7 +5266,9 @@
         "DisplayName": "EvidenceForDiscoverySlot",
         "DisplayNamePlural": "EvidenceForDiscoverySlot Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5122,7 +5322,9 @@
         "DisplayName": "DiscoveryOwner",
         "DisplayNamePlural": "DiscoveryOwner Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5184,7 +5386,9 @@
         "DisplayName": "EvidenceForDiscoveryOwner",
         "DisplayNamePlural": "EvidenceForDiscoveryOwner Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5238,7 +5442,9 @@
         "DisplayName": "DiscoveryTheme",
         "DisplayNamePlural": "DiscoveryTheme Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5300,7 +5506,9 @@
         "DisplayName": "EvidenceForDiscoveryTheme",
         "DisplayNamePlural": "EvidenceForDiscoveryTheme Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5354,7 +5562,9 @@
         "DisplayName": "DiscoveryCurrentVisualizer",
         "DisplayNamePlural": "DiscoveryCurrentVisualizer Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5416,7 +5626,9 @@
         "DisplayName": "EvidenceForDiscoveryCurrentVisualizer",
         "DisplayNamePlural": "EvidenceForDiscoveryCurrentVisualizer Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5470,7 +5682,9 @@
         "DisplayName": "DiscoveryEndpoint",
         "DisplayNamePlural": "DiscoveryEndpoint Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5532,7 +5746,9 @@
         "DisplayName": "EvidenceForDiscoveryEndpoint",
         "DisplayNamePlural": "EvidenceForDiscoveryEndpoint Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5586,7 +5802,9 @@
         "DisplayName": "DiscoveryLevels",
         "DisplayNamePlural": "DiscoveryLevels Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5648,7 +5866,9 @@
         "DisplayName": "EvidenceForDiscoveryLevels",
         "DisplayNamePlural": "EvidenceForDiscoveryLevels Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5702,7 +5922,9 @@
         "DisplayName": "DiscoveryCandidates",
         "DisplayNamePlural": "DiscoveryCandidates Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5764,7 +5986,9 @@
         "DisplayName": "EvidenceForDiscoveryCandidates",
         "DisplayNamePlural": "EvidenceForDiscoveryCandidates Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5818,7 +6042,9 @@
         "DisplayName": "DiscoveryDescriptor",
         "DisplayNamePlural": "DiscoveryDescriptor Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5880,7 +6106,9 @@
         "DisplayName": "EvidenceForDiscoveryDescriptor",
         "DisplayNamePlural": "EvidenceForDiscoveryDescriptor Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5934,7 +6162,9 @@
         "DisplayName": "DiscoveryVisualizer",
         "DisplayNamePlural": "DiscoveryVisualizer Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5996,7 +6226,9 @@
         "DisplayName": "EvidenceForDiscoveryVisualizer",
         "DisplayNamePlural": "EvidenceForDiscoveryVisualizer Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6050,7 +6282,9 @@
         "DisplayName": "DiscoveryDeclarations",
         "DisplayNamePlural": "DiscoveryDeclarations Records",
         "Description": "Captured discovery reference; transient projection does not mutate the referenced subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6112,7 +6346,9 @@
         "DisplayName": "EvidenceForDiscoveryDeclarations",
         "DisplayNamePlural": "EvidenceForDiscoveryDeclarations Records",
         "Description": "Inverse discovery evidence reference.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6166,7 +6402,9 @@
         "DisplayName": "RequiresOperator",
         "DisplayNamePlural": "RequiresOperator records",
         "Description": "RequiresOperator semantic declaration.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6228,7 +6466,9 @@
         "DisplayName": "RequiredBySlot",
         "DisplayNamePlural": "RequiredBySlot records",
         "Description": "Inverse of RequiresOperator.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6282,7 +6522,9 @@
         "DisplayName": "OffersOperator",
         "DisplayNamePlural": "OffersOperator records",
         "Description": "OffersOperator semantic declaration.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6344,7 +6586,9 @@
         "DisplayName": "OfferedByVisualizer",
         "DisplayNamePlural": "OfferedByVisualizer records",
         "Description": "Inverse of OffersOperator.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6398,7 +6642,9 @@
         "DisplayName": "InputType",
         "DisplayNamePlural": "InputType records",
         "Description": "InputType semantic declaration.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6460,7 +6706,9 @@
         "DisplayName": "InputOfVisualizerOperator",
         "DisplayNamePlural": "InputOfVisualizerOperator records",
         "Description": "Inverse of InputType.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6514,7 +6762,9 @@
         "DisplayName": "ResultType",
         "DisplayNamePlural": "ResultType records",
         "Description": "ResultType semantic declaration.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6576,7 +6826,9 @@
         "DisplayName": "ResultOfVisualizerOperator",
         "DisplayNamePlural": "ResultOfVisualizerOperator records",
         "Description": "Inverse of ResultType.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6630,7 +6882,9 @@
         "DisplayName": "StandardNodeActions",
         "DisplayNamePlural": "StandardNodeActions records",
         "Description": "StandardNodeActions semantic declaration.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6692,7 +6946,9 @@
         "DisplayName": "StandardActionOfNodeContract",
         "DisplayNamePlural": "StandardActionOfNodeContract records",
         "Description": "Inverse of StandardNodeActions.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6746,7 +7002,9 @@
         "DisplayName": "UsesNodeActionsContract",
         "DisplayNamePlural": "UsesNodeActionsContract records",
         "Description": "UsesNodeActionsContract semantic declaration.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6808,7 +7066,9 @@
         "DisplayName": "ContractForNodeActionsSlot",
         "DisplayNamePlural": "ContractForNodeActionsSlot records",
         "Description": "Inverse of UsesNodeActionsContract.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6862,7 +7122,9 @@
         "DisplayName": "AdditionalNodeActions",
         "DisplayNamePlural": "AdditionalNodeActions records",
         "Description": "AdditionalNodeActions semantic declaration.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6924,7 +7186,9 @@
         "DisplayName": "AdditionalActionOfVisualizer",
         "DisplayNamePlural": "AdditionalActionOfVisualizer records",
         "Description": "Inverse of AdditionalNodeActions.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6978,7 +7242,9 @@
         "DisplayName": "PresentationOperator",
         "DisplayNamePlural": "PresentationOperator records",
         "Description": "PresentationOperator semantic declaration.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7040,7 +7306,9 @@
         "DisplayName": "OperatorForPresentationAction",
         "DisplayNamePlural": "OperatorForPresentationAction records",
         "Description": "Inverse of PresentationOperator.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7094,7 +7362,9 @@
         "DisplayName": "RequestedPresentation",
         "DisplayNamePlural": "RequestedPresentation records",
         "Description": "RequestedPresentation semantic declaration.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7156,7 +7426,9 @@
         "DisplayName": "RequestedByNodePresentation",
         "DisplayNamePlural": "RequestedByNodePresentation records",
         "Description": "Inverse of RequestedPresentation.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7258,7 +7530,9 @@
         "DisplayName": "TitleBarVisualizer",
         "DisplayNamePlural": "TitleBarVisualizer records",
         "Description": "TitleBarVisualizer.HolonType",
-        "VisualizerKind": "TitleBar"
+        "VisualizerKind": {
+          "EnumValue": "TitleBar"
+        }
       },
       "relationships": [
         {
@@ -8149,10 +8423,16 @@
       "key": "HolonInspector.TitleBarSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "titleBar",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "TitleBar",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "TitleBar"
+        },
         "VisualizerSlotDescription": "Selected TitleBarSlot with independent inspection and bounded presentation."
       },
       "relationships": [
@@ -8178,10 +8458,16 @@
       "key": "LoadHolonsResult.TitleBarSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "titleBar",
-        "CompositionSubject": "OwnerSubject",
-        "VisualizerKind": "TitleBar",
+        "CompositionSubject": {
+          "EnumValue": "OwnerSubject"
+        },
+        "VisualizerKind": {
+          "EnumValue": "TitleBar"
+        },
         "VisualizerSlotDescription": "Selected TitleBarSlot with independent inspection and bounded presentation."
       },
       "relationships": [
@@ -8388,7 +8674,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:89c4804d4f3728a7b932ab18d3755b6403f0b0ad3940957e3ca8521e23300026",
         "VisualizerImplementationKey": "dahn.node-title-bar",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -8399,7 +8687,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:a598b019ca019142d835ea21edec79b574ad141dbf6b2ca5a4ea9c5dc40f17f3",
         "VisualizerImplementationKey": "dahn.presentation-action",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -8410,7 +8700,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:a598b019ca019142d835ea21edec79b574ad141dbf6b2ca5a4ea9c5dc40f17f3",
         "VisualizerImplementationKey": "dahn.presentation-action",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -8421,7 +8713,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:a598b019ca019142d835ea21edec79b574ad141dbf6b2ca5a4ea9c5dc40f17f3",
         "VisualizerImplementationKey": "dahn.presentation-action",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -8432,7 +8726,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:a598b019ca019142d835ea21edec79b574ad141dbf6b2ca5a4ea9c5dc40f17f3",
         "VisualizerImplementationKey": "dahn.presentation-action",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -8724,7 +9020,9 @@
         "DisplayName": "ActionStateForOperator",
         "DisplayNamePlural": "ActionStateForOperator relationships",
         "Description": "ActionStateForOperator local contract membership.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -8786,7 +9084,9 @@
         "DisplayName": "OperatorWithActionState",
         "DisplayNamePlural": "OperatorWithActionState relationships",
         "Description": "Inverse of ActionStateForOperator.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -8905,7 +9205,9 @@
         "Entrypoint": "default",
         "VisualizerArtifactDigest": "sha256:189c87f1e931de4b0518b8e449a7be476e55f92cd53c51c4378cf9a045193117",
         "VisualizerImplementationKey": "dahn.compact-title-bar",
-        "VisualizerImplementationRuntime": "TypeScript",
+        "VisualizerImplementationRuntime": {
+          "EnumValue": "TypeScript"
+        },
         "VisualizerModuleFormat": "ESModule"
       }
     },
@@ -8956,7 +9258,9 @@
         "DisplayNamePlural": "Resolve Visualizer Usage Dances",
         "Description": "Visualizer-afforded guest resolution. A miss returns the direct applicability descriptor for lazy default creation.",
         "DanceDescription": "Resolve the nearest committed configuration for a selected Visualizer along the actual subject descriptor's Extends lineage.",
-        "RequiredExecutionContext": "SpaceAuthoritative"
+        "RequiredExecutionContext": {
+          "EnumValue": "SpaceAuthoritative"
+        }
       },
       "relationships": [
         {
@@ -9150,7 +9454,9 @@
         "DisplayName": "UsageSubjectType",
         "DisplayNamePlural": "UsageSubjectType Relationships",
         "Description": "UsageSubjectType for Visualizer Usage resolution.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9212,7 +9518,9 @@
         "DisplayName": "UsageSubjectTypeOf",
         "DisplayNamePlural": "UsageSubjectTypeOf Relationships",
         "Description": "Inverse of UsageSubjectType.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9266,7 +9574,9 @@
         "DisplayName": "UsageSlot",
         "DisplayNamePlural": "UsageSlot Relationships",
         "Description": "UsageSlot for Visualizer Usage resolution.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9328,7 +9638,9 @@
         "DisplayName": "UsageSlotOf",
         "DisplayNamePlural": "UsageSlotOf Relationships",
         "Description": "Inverse of UsageSlot.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9382,7 +9694,9 @@
         "DisplayName": "ResolvedUsage",
         "DisplayNamePlural": "ResolvedUsage Relationships",
         "Description": "ResolvedUsage for Visualizer Usage resolution.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9444,7 +9758,9 @@
         "DisplayName": "ResolvedUsageOf",
         "DisplayNamePlural": "ResolvedUsageOf Relationships",
         "Description": "Inverse of ResolvedUsage.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9498,7 +9814,9 @@
         "DisplayName": "ResolvedUsageType",
         "DisplayNamePlural": "ResolvedUsageType Relationships",
         "Description": "ResolvedUsageType for Visualizer Usage resolution.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9560,7 +9878,9 @@
         "DisplayName": "ResolvedUsageTypeOf",
         "DisplayNamePlural": "ResolvedUsageTypeOf Relationships",
         "Description": "Inverse of ResolvedUsageType.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9614,7 +9934,9 @@
         "DisplayName": "DefaultUsageType",
         "DisplayNamePlural": "DefaultUsageType Relationships",
         "Description": "DefaultUsageType for Visualizer Usage resolution.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9676,7 +9998,9 @@
         "DisplayName": "DefaultUsageTypeOf",
         "DisplayNamePlural": "DefaultUsageTypeOf Relationships",
         "Description": "Inverse of DefaultUsageType.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9731,7 +10055,9 @@
         "DisplayNamePlural": "UsageSearchPath Relationships",
         "Description": "UsageSearchPath for Visualizer Usage resolution.",
         "IsOrdered": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -9793,7 +10119,9 @@
         "DisplayName": "UsageSearchPathOf",
         "DisplayNamePlural": "UsageSearchPathOf Relationships",
         "Description": "Inverse of UsageSearchPath.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -10364,8 +10692,12 @@
         "DisplayName": "PreferenceForAgent",
         "DisplayNamePlural": "PreferenceForAgent Relationships",
         "Description": "PreferenceForAgent for the DAHN personal/composition contract.",
-        "DeletionSemantic": "Allow",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -10427,8 +10759,12 @@
         "DisplayName": "HasPersonalVisualizerPreference",
         "DisplayNamePlural": "HasPersonalVisualizerPreference Relationships",
         "Description": "Derived inverse of PreferenceForAgent.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -10482,8 +10818,12 @@
         "DisplayName": "PreferenceForSubjectType",
         "DisplayNamePlural": "PreferenceForSubjectType Relationships",
         "Description": "PreferenceForSubjectType for the DAHN personal/composition contract.",
-        "DeletionSemantic": "Allow",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -10545,8 +10885,12 @@
         "DisplayName": "HasSubjectVisualizerPreference",
         "DisplayNamePlural": "HasSubjectVisualizerPreference Relationships",
         "Description": "Derived inverse of PreferenceForSubjectType.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -10600,8 +10944,12 @@
         "DisplayName": "PreferenceForSlot",
         "DisplayNamePlural": "PreferenceForSlot Relationships",
         "Description": "PreferenceForSlot for the DAHN personal/composition contract.",
-        "DeletionSemantic": "Allow",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -10663,8 +11011,12 @@
         "DisplayName": "HasScopedVisualizerPreference",
         "DisplayNamePlural": "HasScopedVisualizerPreference Relationships",
         "Description": "Derived inverse of PreferenceForSlot.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -10718,8 +11070,12 @@
         "DisplayName": "PreferredVisualizer",
         "DisplayNamePlural": "PreferredVisualizer Relationships",
         "Description": "PreferredVisualizer for the DAHN personal/composition contract.",
-        "DeletionSemantic": "Allow",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -10781,8 +11137,12 @@
         "DisplayName": "ChosenByVisualizerPreference",
         "DisplayNamePlural": "ChosenByVisualizerPreference Relationships",
         "Description": "Derived inverse of PreferredVisualizer.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -10836,8 +11196,12 @@
         "DisplayName": "PreferredUsage",
         "DisplayNamePlural": "PreferredUsage Relationships",
         "Description": "PreferredUsage for the DAHN personal/composition contract.",
-        "DeletionSemantic": "Allow",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -10899,8 +11263,12 @@
         "DisplayName": "PreferredByVisualizerPreference",
         "DisplayNamePlural": "PreferredByVisualizerPreference Relationships",
         "Description": "Derived inverse of PreferredUsage.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -10954,8 +11322,12 @@
         "DisplayName": "DefaultForSlot",
         "DisplayNamePlural": "DefaultForSlot Relationships",
         "Description": "DefaultForSlot for the DAHN personal/composition contract.",
-        "DeletionSemantic": "Allow",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -11017,8 +11389,12 @@
         "DisplayName": "HasDefaultDeclaration",
         "DisplayNamePlural": "HasDefaultDeclaration Relationships",
         "Description": "Derived inverse of DefaultForSlot.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -11072,8 +11448,12 @@
         "DisplayName": "RecommendsVisualizer",
         "DisplayNamePlural": "RecommendsVisualizer Relationships",
         "Description": "RecommendsVisualizer for the DAHN personal/composition contract.",
-        "DeletionSemantic": "Allow",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -11135,8 +11515,12 @@
         "DisplayName": "RecommendedBySlotDefault",
         "DisplayNamePlural": "RecommendedBySlotDefault Relationships",
         "Description": "Derived inverse of RecommendsVisualizer.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -11190,8 +11574,12 @@
         "DisplayName": "DefaultForSubjectType",
         "DisplayNamePlural": "DefaultForSubjectType Relationships",
         "Description": "DefaultForSubjectType for the DAHN personal/composition contract.",
-        "DeletionSemantic": "Allow",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -11253,8 +11641,12 @@
         "DisplayName": "HasConditionalSlotDefault",
         "DisplayNamePlural": "HasConditionalSlotDefault Relationships",
         "Description": "Derived inverse of DefaultForSubjectType.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -11308,8 +11700,12 @@
         "DisplayName": "UsageForAgent",
         "DisplayNamePlural": "UsageForAgent Relationships",
         "Description": "UsageForAgent for the DAHN personal/composition contract.",
-        "DeletionSemantic": "Allow",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -11371,8 +11767,12 @@
         "DisplayName": "HasPersonalVisualizerUsage",
         "DisplayNamePlural": "HasPersonalVisualizerUsage Relationships",
         "Description": "Derived inverse of UsageForAgent.",
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Lineage"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {
@@ -12166,7 +12566,9 @@
         "DisplayName": "CompositionSubject",
         "DisplayNamePlural": "CompositionSubject entries",
         "Description": "Composition projection or request relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12228,7 +12630,9 @@
         "DisplayName": "CompositionSubjectOf",
         "DisplayNamePlural": "CompositionSubjectOf entries",
         "Description": "Derived inverse of the composition relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12282,7 +12686,9 @@
         "DisplayName": "PropertyValueHolder",
         "DisplayNamePlural": "PropertyValueHolder entries",
         "Description": "Holon holding the presented property, retained for contextual ValueType resolution.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12344,7 +12750,9 @@
         "DisplayName": "PropertyValueHolderOf",
         "DisplayNamePlural": "PropertyValueHolderOf entries",
         "Description": "Derived inverse of the composition relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12398,7 +12806,9 @@
         "DisplayName": "CompositionTheme",
         "DisplayNamePlural": "CompositionTheme entries",
         "Description": "Composition projection or request relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12460,7 +12870,9 @@
         "DisplayName": "CompositionThemeOf",
         "DisplayNamePlural": "CompositionThemeOf entries",
         "Description": "Derived inverse of the composition relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12514,7 +12926,9 @@
         "DisplayName": "RequestedCompositionSlot",
         "DisplayNamePlural": "RequestedCompositionSlot entries",
         "Description": "Composition projection or request relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12576,7 +12990,9 @@
         "DisplayName": "RequestedCompositionSlotOf",
         "DisplayNamePlural": "RequestedCompositionSlotOf entries",
         "Description": "Derived inverse of the composition relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12630,7 +13046,9 @@
         "DisplayName": "SelectedCollectionSource",
         "DisplayNamePlural": "SelectedCollectionSource entries",
         "Description": "Composition projection or request relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12692,7 +13110,9 @@
         "DisplayName": "SelectedCollectionSourceOf",
         "DisplayNamePlural": "SelectedCollectionSourceOf entries",
         "Description": "Derived inverse of the composition relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12747,7 +13167,9 @@
         "DisplayNamePlural": "CompositionReferences entries",
         "Description": "Composition projection or request relationship.",
         "IsOrdered": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12809,7 +13231,9 @@
         "DisplayName": "CompositionReferencesOf",
         "DisplayNamePlural": "CompositionReferencesOf entries",
         "Description": "Derived inverse of the composition relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12863,7 +13287,9 @@
         "DisplayName": "InitialCollectionSource",
         "DisplayNamePlural": "InitialCollectionSource entries",
         "Description": "Composition projection or request relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -12925,7 +13351,9 @@
         "DisplayName": "InitialCollectionSourceOf",
         "DisplayNamePlural": "InitialCollectionSourceOf entries",
         "Description": "Derived inverse of the composition relationship.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -13018,7 +13446,9 @@
         "DisplayNamePlural": "ResolveComposition entries",
         "Description": "Authoritative owner-directed composition, without subject population reads or executable acquisition.",
         "DanceDescription": "Resolve the selected owner's requested child bindings from semantic Slot declarations.",
-        "RequiredExecutionContext": "SpaceAuthoritative"
+        "RequiredExecutionContext": {
+          "EnumValue": "SpaceAuthoritative"
+        }
       },
       "relationships": [
         {
@@ -13121,10 +13551,16 @@
       "key": "DefaultPropertyMapVisualizer.LabelSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "label",
-        "CompositionSubject": "ScalarPropertyLabel",
-        "VisualizerKind": "Value",
+        "CompositionSubject": {
+          "EnumValue": "ScalarPropertyLabel"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Value"
+        },
         "VisualizerSlotDescription": "Present each scalar property label directly."
       },
       "relationships": [
@@ -13142,10 +13578,16 @@
       "key": "DefaultPropertyMapVisualizer.ValueSlot",
       "type": "VisualizerSlot.HolonType",
       "properties": {
-        "CompositionActivation": "Presentation",
+        "CompositionActivation": {
+          "EnumValue": "Presentation"
+        },
         "CompositionRole": "value",
-        "CompositionSubject": "ScalarPropertyValue",
-        "VisualizerKind": "Value",
+        "CompositionSubject": {
+          "EnumValue": "ScalarPropertyValue"
+        },
+        "VisualizerKind": {
+          "EnumValue": "Value"
+        },
         "VisualizerSlotDescription": "Present each scalar property value directly."
       },
       "relationships": [

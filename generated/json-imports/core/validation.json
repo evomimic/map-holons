@@ -1065,7 +1065,9 @@
         "DisplayNamePlural": "Validation Bindings Relationships",
         "Description": "Additive, definitional Commit-validation commitments declared by a governed type.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1127,7 +1129,9 @@
         "DisplayName": "Validation Binding For",
         "DisplayNamePlural": "Validation Binding For Relationships",
         "Description": "Inverse of ValidationBindings from a validation rule to governed types that bind it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1176,9 +1180,13 @@
       "key": "AtMostOneDirectParent.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-STRUCT-002",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A holon has at most one direct Extends parent."
       },
       "relationships": [
@@ -1196,9 +1204,13 @@
       "key": "AbstractPropertyParent.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-STRUCT-006",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Only abstract property descriptors may be extended; concrete property definitions are leaves."
       },
       "relationships": [
@@ -1216,9 +1228,13 @@
       "key": "AcyclicExtendsLineage.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-STRUCT-003",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A descriptor Extends lineage must be acyclic."
       },
       "relationships": [
@@ -1236,9 +1252,13 @@
       "key": "ExtendsLineageTerminatesAtTypeDescriptor.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-STRUCT-004",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A parented descriptor lineage must terminate at TypeDescriptor."
       },
       "relationships": [
@@ -1256,9 +1276,13 @@
       "key": "UniqueTypeDescriptorRoot.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-STRUCT-005",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "TypeDescriptor is the unique root of the descriptor hierarchy."
       },
       "relationships": [
@@ -1276,9 +1300,13 @@
       "key": "SchemaDependenciesAcyclic.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-SCHEMA-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Versioned schema dependency relationships must be acyclic."
       },
       "relationships": [
@@ -1296,9 +1324,13 @@
       "key": "CrossSchemaDependenciesDeclared.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-SCHEMA-002",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Every cross-schema reference must have a direct schema dependency declaration."
       },
       "relationships": [
@@ -1316,9 +1348,13 @@
       "key": "LocalInstanceKindAnchorDesignation.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KIND-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Instance TypeKind anchor designation is local and singular."
       },
       "relationships": [
@@ -1336,9 +1372,13 @@
       "key": "InstanceKindAnchorsAreAbstract.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KIND-002",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Every Instance TypeKind anchor must be abstract."
       },
       "relationships": [
@@ -1356,9 +1396,13 @@
       "key": "TypeDescriptorRootKindException.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KIND-003",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "TypeDescriptor is the only descriptor root that lacks an Instance TypeKind anchor."
       },
       "relationships": [
@@ -1376,9 +1420,13 @@
       "key": "DescribingCategoryCompatibility.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KIND-004",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Every describing type must belong to the required describing category."
       },
       "relationships": [
@@ -1396,9 +1444,13 @@
       "key": "DescriptorMetaTypeCorrespondence.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KIND-005",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Descriptor holons, and only descriptor holons, must use meta-type describers."
       },
       "relationships": [
@@ -1416,9 +1468,13 @@
       "key": "NoInheritedMemberRedeclaration.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-CONTRACT-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A descriptor must not redundantly redeclare an inherited member."
       },
       "relationships": [
@@ -1436,9 +1492,13 @@
       "key": "UniqueSemanticMemberNames.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-CONTRACT-002",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Effective semantic member names must be unique within each namespace."
       },
       "relationships": [
@@ -1456,9 +1516,13 @@
       "key": "WellFormedEffectiveMemberDefinitions.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-CONTRACT-003",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Every effective member definition must be well formed."
       },
       "relationships": [
@@ -1476,9 +1540,13 @@
       "key": "ContractMemberKindCompatibility.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-CONTRACT-004",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Every effective contract member must have the required instance kind."
       },
       "relationships": [
@@ -1496,9 +1564,13 @@
       "key": "InheritedValueConstraintNonRelaxation.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-CONSTRAINT-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A descriptor subtype must retain every applicable inherited constraint in its combined effective constraint set; local constraints may add further obligations."
       },
       "relationships": [
@@ -1516,9 +1588,13 @@
       "key": "DefaultsRequireRequiredProperties.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-DEFAULT-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Only required properties may declare defaults."
       },
       "relationships": [
@@ -1536,9 +1612,13 @@
       "key": "DefaultValueConformance.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-DEFAULT-002",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Every declared default must conform to its contextual ValueType and that type's effective constraints."
       },
       "relationships": [
@@ -1556,9 +1636,13 @@
       "key": "InverseEndpointCorrespondence.ValidationRule",
       "type": "RelationshipValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-REL-002",
-        "ValidationLevel": "Relationship",
+        "ValidationLevel": {
+          "EnumValue": "Relationship"
+        },
         "ValidationRuleDescription": "Inverse relationship endpoints must correspond to declared relationship endpoints."
       },
       "relationships": [
@@ -1576,9 +1660,13 @@
       "key": "DirectionalDeletionDeclarations.ValidationRule",
       "type": "RelationshipValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-REL-003",
-        "ValidationLevel": "Relationship",
+        "ValidationLevel": {
+          "EnumValue": "Relationship"
+        },
         "ValidationRuleDescription": "Both relationship directions must declare valid deletion semantics."
       },
       "relationships": [
@@ -1596,9 +1684,13 @@
       "key": "EffectiveKeyRuleSelection.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KEY-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Every holon type must resolve exactly one effective instance key rule."
       },
       "relationships": [
@@ -1616,9 +1708,13 @@
       "key": "KeyRuleTargetCompatibility.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KEY-002",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "The selected key rule target must be compatible with and executable for the descriptor."
       },
       "relationships": [
@@ -1636,9 +1732,13 @@
       "key": "ExplicitKeylessBaseline.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KEY-003",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "The keyless root must be explicit and key-rule inheritance must use Override semantics."
       },
       "relationships": [
@@ -1656,9 +1756,13 @@
       "key": "EnumMemberNamesUnique.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-ENUM-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Every Variants target of an enum definition must be a concrete variant descriptor, and concrete members must have unique names within the enum definition."
       },
       "relationships": [
@@ -1676,9 +1780,13 @@
       "key": "AbstractMemberMinimumEnforcement.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-CONFORM-002",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Minimum enforcement for abstract descriptors is member-specific."
       },
       "relationships": [
@@ -1696,9 +1804,13 @@
       "key": "UniquePropertyMemberBinding.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-BIND-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Every declared property name must bind uniquely to a property descriptor admitted by the effective contract."
       },
       "relationships": [
@@ -1716,9 +1828,13 @@
       "key": "RelationshipOccurrenceGrouping.ValidationRule",
       "type": "RelationshipValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-OCC-001",
-        "ValidationLevel": "Relationship",
+        "ValidationLevel": {
+          "EnumValue": "Relationship"
+        },
         "ValidationRuleDescription": "Relationship occurrences must be grouped by resolved relationship descriptor identity."
       },
       "relationships": [
@@ -1736,9 +1852,13 @@
       "key": "AdditionalRelationshipPolicy.ValidationRule",
       "type": "RelationshipValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-OCC-004",
-        "ValidationLevel": "Relationship",
+        "ValidationLevel": {
+          "EnumValue": "Relationship"
+        },
         "ValidationRuleDescription": "Every unbound relationship must be permitted by the effective additional-relationship policy."
       },
       "relationships": [
@@ -1756,9 +1876,13 @@
       "key": "ExplicitKeylessness.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KEY-004",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A keyless holon must carry no semantic key."
       },
       "relationships": [
@@ -1776,9 +1900,13 @@
       "key": "KeyPresenceAndValue.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-KEY-005",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A keyed new holon must carry exactly the computed semantic key."
       },
       "relationships": [
@@ -1796,9 +1924,13 @@
       "key": "ConcreteDescribingType.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-CONFORM-001",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "A runtime holon must be described by a concrete descriptor that can describe instances."
       },
       "relationships": [
@@ -1816,9 +1948,13 @@
       "key": "KeyUniqueness.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Contextual",
+        "DeterminismClass": {
+          "EnumValue": "Contextual"
+        },
         "SemanticAuthority": "DS-KEY-006",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "Within the local HolonSpace, each complete effective key remains associated with at most one lineage, including historical committed keys. Creates and new versions are checked against saved associations and live Commit candidates. Same-lineage versions and siblings may share a key; abandoned candidates and uncommitted intermediate keys reserve nothing. Publishing a successor does not release, reassign, or permit reuse of an earlier key. Keyless, no-op, and graph-only subjects make no new key claim. This check uses locally visible evidence without selecting heads or providing global uniqueness coordination."
       },
       "relationships": [
@@ -1836,9 +1972,13 @@
       "key": "NoUndescribedProperties.ValidationRule",
       "type": "HolonValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-PROP-003",
-        "ValidationLevel": "Holon",
+        "ValidationLevel": {
+          "EnumValue": "Holon"
+        },
         "ValidationRuleDescription": "An unbound instance property is invalid; a populated property must be declared by the effective property contract."
       },
       "relationships": [
@@ -1856,9 +1996,13 @@
       "key": "RequiredPropertyPresence.ValidationRule",
       "type": "PropertyValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-PROP-001",
-        "ValidationLevel": "Property",
+        "ValidationLevel": {
+          "EnumValue": "Property"
+        },
         "ValidationRuleDescription": "A property declared required by the effective descriptor contract must be present."
       },
       "relationships": [
@@ -1876,9 +2020,13 @@
       "key": "PropertyValueConformance.ValidationRule",
       "type": "PropertyValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-PROP-002",
-        "ValidationLevel": "Property",
+        "ValidationLevel": {
+          "EnumValue": "Property"
+        },
         "ValidationRuleDescription": "A populated property value must conform to its selected ValueType descriptor. Representation and configured-constraint findings are reported by the value-kind rules and the constraint traversal; this rule adds none of its own."
       },
       "relationships": [
@@ -1896,9 +2044,13 @@
       "key": "BaseValueKindMatchesString.ValidationRule",
       "type": "StringValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "Built-in value-dispatch rule",
-        "ValidationLevel": "Value",
+        "ValidationLevel": {
+          "EnumValue": "Value"
+        },
         "ValidationRuleDescription": "A value governed by a StringValueType descriptor must use the string BaseValue representation."
       },
       "relationships": [
@@ -1916,9 +2068,13 @@
       "key": "BaseValueKindMatchesInteger.ValidationRule",
       "type": "IntegerValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "Built-in value-dispatch rule",
-        "ValidationLevel": "Value",
+        "ValidationLevel": {
+          "EnumValue": "Value"
+        },
         "ValidationRuleDescription": "A value governed by an IntegerValueType descriptor must use the integer BaseValue representation."
       },
       "relationships": [
@@ -1936,9 +2092,13 @@
       "key": "BaseValueKindMatchesBoolean.ValidationRule",
       "type": "BooleanValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "Built-in value-dispatch rule",
-        "ValidationLevel": "Value",
+        "ValidationLevel": {
+          "EnumValue": "Value"
+        },
         "ValidationRuleDescription": "A value governed by a BooleanValueType descriptor must use the boolean BaseValue representation."
       },
       "relationships": [
@@ -1956,9 +2116,13 @@
       "key": "BaseValueKindMatchesEnum.ValidationRule",
       "type": "EnumValueValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "Built-in value-dispatch rule",
-        "ValidationLevel": "Value",
+        "ValidationLevel": {
+          "EnumValue": "Value"
+        },
         "ValidationRuleDescription": "A value governed by an EnumValueType descriptor must use the enum BaseValue representation."
       },
       "relationships": [
@@ -1976,9 +2140,13 @@
       "key": "EnumTokenMembership.ValidationRule",
       "type": "EnumValueValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-ENUM-002",
-        "ValidationLevel": "Value",
+        "ValidationLevel": {
+          "EnumValue": "Value"
+        },
         "ValidationRuleDescription": "An enum value token must match one of the effective enum variants admitted by the EnumValueType descriptor."
       },
       "relationships": [
@@ -1996,9 +2164,13 @@
       "key": "EnumTokenNonRetroactivity.ValidationRule",
       "type": "EnumValueValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Contextual",
+        "DeterminismClass": {
+          "EnumValue": "Contextual"
+        },
         "SemanticAuthority": "DS-ENUM-003",
-        "ValidationLevel": "Value",
+        "ValidationLevel": {
+          "EnumValue": "Value"
+        },
         "ValidationRuleDescription": "Enum token changes must never rewrite or alias persisted enum values."
       },
       "relationships": [
@@ -2016,9 +2188,13 @@
       "key": "BaseValueKindMatchesBytes.ValidationRule",
       "type": "BytesValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "Built-in value-dispatch rule",
-        "ValidationLevel": "Value",
+        "ValidationLevel": {
+          "EnumValue": "Value"
+        },
         "ValidationRuleDescription": "A value governed by a BytesValueType descriptor must use the bytes BaseValue representation."
       },
       "relationships": [
@@ -2036,9 +2212,13 @@
       "key": "RelationshipOccurrenceBinding.ValidationRule",
       "type": "RelationshipValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-BIND-002",
-        "ValidationLevel": "Relationship",
+        "ValidationLevel": {
+          "EnumValue": "Relationship"
+        },
         "ValidationRuleDescription": "A populated relationship name must bind uniquely to a relationship descriptor admitted by the effective contract."
       },
       "relationships": [
@@ -2056,9 +2236,13 @@
       "key": "RelationshipEndpointCompatibility.ValidationRule",
       "type": "RelationshipValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-OCC-002",
-        "ValidationLevel": "Relationship",
+        "ValidationLevel": {
+          "EnumValue": "Relationship"
+        },
         "ValidationRuleDescription": "A relationship occurrence endpoint must be compatible with the effective source and target descriptors."
       },
       "relationships": [
@@ -2076,9 +2260,13 @@
       "key": "RelationshipCollectionPolicy.ValidationRule",
       "type": "RelationshipValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-OCC-003",
-        "ValidationLevel": "Relationship",
+        "ValidationLevel": {
+          "EnumValue": "Relationship"
+        },
         "ValidationRuleDescription": "A relationship occurrence collection must honor ordering and duplicate policies declared by the relationship descriptor."
       },
       "relationships": [
@@ -2096,9 +2284,13 @@
       "key": "RelationshipDescriptorPairing.ValidationRule",
       "type": "RelationshipValidationRule.HolonType",
       "properties": {
-        "DeterminismClass": "Deterministic",
+        "DeterminismClass": {
+          "EnumValue": "Deterministic"
+        },
         "SemanticAuthority": "DS-REL-001",
-        "ValidationLevel": "Relationship",
+        "ValidationLevel": {
+          "EnumValue": "Relationship"
+        },
         "ValidationRuleDescription": "Declared and inverse relationship descriptor pairing must be bijective."
       },
       "relationships": [

@@ -135,7 +135,10 @@ pub(crate) fn evaluate_value_constraints(
                 Some(attributing_rule.as_str().into()),
                 format!(
                     "Value type {} ({}): {detail}.",
-                    descriptor.key()?.map(|key| key.to_string()).unwrap_or_else(|| descriptor.reference_id_string()),
+                    descriptor
+                        .key()?
+                        .map(|key| key.to_string())
+                        .unwrap_or_else(|| descriptor.reference_id_string()),
                     descriptor.reference_id_string()
                 ),
             ),

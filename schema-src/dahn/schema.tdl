@@ -46,7 +46,7 @@ holon MaterializeVisualizer.DanceType {
   type MetaDanceType.MetaHolonType
   extends DanceType.HolonType
   DanceDescription "Materializes executable code for one selected Visualizer Holon through the Rust-owned artifact backend."
-  RequiredExecutionContext HostAuthoritative
+  RequiredExecutionContext enum("HostAuthoritative")
   header {
     description: "Visualizer-afforded dance that retrieves one executable realization without making frontend caches an authority."
     display_name: "Materialize Visualizer Dance"
@@ -126,7 +126,7 @@ holon Canvas.HolonType {
 holon CanvasVisualizer.HolonType {
   type MetaVisualizerType.MetaHolonType
   extends Visualizer.HolonType
-  VisualizerKind Canvas
+  VisualizerKind enum("Canvas")
   header {
     description: "Concrete Visualizer Holon Type for visualizers that compose a canvas experience."
     display_name: "Canvas Visualizer"
@@ -178,7 +178,7 @@ instance MAP.BootstrapCanvasVisualizer {
 
 instance MAP.BootstrapCanvasTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.bootstrap-canvas"
   VisualizerArtifactDigest "sha256:0beb61de47c1c6fb9ea7ced7f7062b576f8ceb7e42501019f98c50b9d4c3395a"
   VisualizerModuleFormat "ESModule"
@@ -229,9 +229,9 @@ instance HolonInspector.NodeVisualizer {
 instance HolonInspector.PropertyMapSlot {
   type VisualizerSlot.HolonType
   CompositionRole "propertyMap"
-  CompositionSubject OwnerSubject
-  VisualizerKind PropertyMap
-  CompositionActivation Presentation
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("PropertyMap")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Show the details recorded for this item."
   relationships {
     AcceptsVisualizerType -> PropertyMapVisualizer.HolonType
@@ -241,9 +241,9 @@ instance HolonInspector.PropertyMapSlot {
 instance HolonInspector.ActionsSlot {
   type VisualizerSlot.HolonType
   CompositionRole "action"
-  CompositionSubject OwnerSubject
-  VisualizerKind ActionBar
-  CompositionActivation Presentation
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("ActionBar")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Show the actions available for this item and provide access to them."
   relationships {
     AcceptsVisualizerType -> ActionBarVisualizer.HolonType
@@ -254,9 +254,9 @@ instance HolonInspector.ActionsSlot {
 instance HolonInspector.VisualizerControlsSlot {
   type VisualizerSlot.HolonType
   CompositionRole "visualizerActions"
-  CompositionSubject OwnerSubject
-  VisualizerKind ActionBar
-  CompositionActivation Presentation
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("ActionBar")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Present the centrally declared Visualizer controls within the title band."
   relationships {
     AcceptsVisualizerType -> ActionBarVisualizer.HolonType
@@ -268,9 +268,9 @@ instance HolonInspector.VisualizerControlsSlot {
 instance HolonInspector.CollectionsSlot {
   type VisualizerSlot.HolonType
   CompositionRole "collection"
-  CompositionSubject SelectedCollection
-  VisualizerKind Collection
-  CompositionActivation Demand
+  CompositionSubject enum("SelectedCollection")
+  VisualizerKind enum("Collection")
+  CompositionActivation enum("Demand")
   VisualizerSlotDescription "Present a group of related items so you can examine its members and open an item."
   relationships {
     AcceptsVisualizerType -> CollectionVisualizer.HolonType
@@ -280,9 +280,9 @@ instance HolonInspector.CollectionsSlot {
 instance HolonInspector.SingleValueSlot {
   type VisualizerSlot.HolonType
   CompositionRole "singleValue"
-  CompositionSubject OwnerSubject
-  VisualizerKind Node
-  CompositionActivation Demand
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("Node")
+  CompositionActivation enum("Demand")
   VisualizerSlotDescription "Inspect the item reached through a connection that has a single destination."
   relationships {
     AcceptsVisualizerType -> NodeVisualizer.HolonType
@@ -317,7 +317,7 @@ instance GenericActions.ActionBarVisualizer {
 
 instance GenericActionsTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.actions"
   VisualizerArtifactDigest "sha256:1d24c08fa4ef0bd8a6331063c15901799580ef94e9a94f922d9c667b66533575"
   VisualizerModuleFormat "ESModule"
@@ -326,7 +326,7 @@ instance GenericActionsTypeScript.VisualizerImplementation {
 
 instance HolonInspectorTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.holon-inspector"
   VisualizerArtifactDigest "sha256:d0e70a31a5b7f50227f59da0bb9cca7739d862e80329b100f877fb9106173377"
   VisualizerModuleFormat "ESModule"
@@ -336,7 +336,7 @@ instance HolonInspectorTypeScript.VisualizerImplementation {
 holon NodeVisualizer.HolonType {
   type MetaVisualizerType.MetaHolonType
   extends Visualizer.HolonType
-  VisualizerKind Node
+  VisualizerKind enum("Node")
   header {
     description: "Concrete Visualizer Holon Type for visualizers that represent individual holons."
     display_name: "Node Visualizer"
@@ -348,7 +348,7 @@ holon NodeVisualizer.HolonType {
 holon StructureVisualizer.HolonType {
   type MetaVisualizerType.MetaHolonType
   extends Visualizer.HolonType
-  VisualizerKind Structure
+  VisualizerKind enum("Structure")
   header {
     description: "Concrete Visualizer Holon Type for visualizers that realize a multi-Holon semantic structure organized by a topology."
     display_name: "Structure Visualizer"
@@ -360,7 +360,7 @@ holon StructureVisualizer.HolonType {
 holon RootedNavigationVisualizer.HolonType {
   type MetaVisualizerType.MetaHolonType
   extends StructureVisualizer.HolonType
-  VisualizerKind RootedNavigation
+  VisualizerKind enum("RootedNavigation")
   header {
     description: "Structure Visualizer subkind for interaction-derived navigation rooted at one Holon."
     display_name: "Rooted Navigation Visualizer"
@@ -401,9 +401,9 @@ instance PathInspector.RootedNavigationVisualizer {
 instance PathInspector.RootNodeSlot {
   type VisualizerSlot.HolonType
   CompositionRole "node"
-  CompositionSubject OwnerSubject
-  VisualizerKind Node
-  CompositionActivation Demand
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("Node")
+  CompositionActivation enum("Demand")
   VisualizerSlotDescription "Show an item’s details, provide access to its actions, and let you explore its connections."
   relationships {
     AcceptsVisualizerType -> NodeVisualizer.HolonType
@@ -413,7 +413,7 @@ instance PathInspector.RootNodeSlot {
 
 instance PathInspectorTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.path-inspector"
   VisualizerArtifactDigest "sha256:1e4009784a9a3310c0160796fdd7080969cbf56f1112c773dc9beb6d2857dd16"
   VisualizerModuleFormat "ESModule"
@@ -423,7 +423,7 @@ instance PathInspectorTypeScript.VisualizerImplementation {
 holon CollectionVisualizer.HolonType {
   type MetaVisualizerType.MetaHolonType
   extends Visualizer.HolonType
-  VisualizerKind Collection
+  VisualizerKind enum("Collection")
   header {
     description: "Concrete Visualizer Holon Type for visualizers that represent holon collections."
     display_name: "Collection Visualizer"
@@ -435,7 +435,7 @@ holon CollectionVisualizer.HolonType {
 holon PropertyMapVisualizer.HolonType {
   type MetaVisualizerType.MetaHolonType
   extends Visualizer.HolonType
-  VisualizerKind PropertyMap
+  VisualizerKind enum("PropertyMap")
   header {
     description: "Concrete Visualizer Holon Type for visualizers that represent a set of Properties within one presentation strategy."
     display_name: "Property Map Visualizer"
@@ -490,9 +490,9 @@ instance DefaultPropertyMapVisualizer.PropertyMapVisualizer {
 instance DefaultPropertyMapVisualizer.PropertySlot {
   type VisualizerSlot.HolonType
   CompositionRole "property"
-  CompositionSubject ScalarPropertyValue
-  VisualizerKind Value
-  CompositionActivation Presentation
+  CompositionSubject enum("ScalarPropertyValue")
+  VisualizerKind enum("Value")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Identify one property and present its value."
   relationships {
     AcceptsVisualizerType -> PropertyVisualizer.HolonType
@@ -501,7 +501,7 @@ instance DefaultPropertyMapVisualizer.PropertySlot {
 
 instance DefaultPropertyMapVisualizerTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.properties"
   VisualizerArtifactDigest "sha256:af6f63d46ded3dbf5045b14beb89308edbfc2474abb21e0a40e5a97460e0bd28"
   VisualizerModuleFormat "ESModule"
@@ -529,9 +529,9 @@ instance GenericProperty.PropertyVisualizer {
 instance GenericProperty.ValueSlot {
   type VisualizerSlot.HolonType
   CompositionRole "value"
-  CompositionSubject OwnerSubject
-  VisualizerKind Value
-  CompositionActivation Presentation
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("Value")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Present this property’s value in a form suited to its value type."
   relationships {
     AcceptsVisualizerType -> ValueVisualizer.HolonType
@@ -540,7 +540,7 @@ instance GenericProperty.ValueSlot {
 
 instance GenericPropertyTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.property"
   VisualizerArtifactDigest "sha256:ef7f7be233db9a2c6e54f19688694537fcb0681150166e266922519ddaecfbd9"
   VisualizerModuleFormat "ESModule"
@@ -550,7 +550,7 @@ instance GenericPropertyTypeScript.VisualizerImplementation {
 holon ValueVisualizer.HolonType {
   type MetaVisualizerType.MetaHolonType
   extends Visualizer.HolonType
-  VisualizerKind Value
+  VisualizerKind enum("Value")
   header {
     description: "Concrete Visualizer Holon Type for visualizers that represent values."
     display_name: "Value Visualizer"
@@ -614,7 +614,7 @@ instance BytesValue.ValueVisualizer {
 
 instance ScalarValueTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.scalar-value"
   VisualizerArtifactDigest "sha256:39d844c96752c03b626efe327778ea572da431caa18641af8494579d63174ad9"
   VisualizerModuleFormat "ESModule"
@@ -624,7 +624,7 @@ instance ScalarValueTypeScript.VisualizerImplementation {
 holon ActionBarVisualizer.HolonType {
   type MetaVisualizerType.MetaHolonType
   extends Visualizer.HolonType
-  VisualizerKind ActionBar
+  VisualizerKind enum("ActionBar")
   header {
     description: "Composes contextual actions into uniformly allocated slots and groups."
     display_name: "Action Bar Visualizer"
@@ -645,7 +645,7 @@ instance UnsupportedAction.ActionVisualizer {
 
 instance UnsupportedActionTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.unsupported-action"
   VisualizerArtifactDigest "sha256:e1e8cd6283283262560407e5248f36afec5cd44796ec5ba1972397469f16691f"
   VisualizerModuleFormat "ESModule"
@@ -665,9 +665,9 @@ instance LoadHolons.ActionVisualizer {
 instance LoadHolons.DiagnosticsSlot {
   type VisualizerSlot.HolonType
   CompositionRole "diagnostics"
-  CompositionSubject SelectedCollection
-  VisualizerKind Collection
-  CompositionActivation Demand
+  CompositionSubject enum("SelectedCollection")
+  VisualizerKind enum("Collection")
+  CompositionActivation enum("Demand")
   VisualizerSlotDescription "Present the problems and validation findings from a data load so you can review what needs attention."
   relationships {
     AcceptsVisualizerType -> CollectionVisualizer.HolonType
@@ -677,9 +677,9 @@ instance LoadHolons.DiagnosticsSlot {
 instance LoadHolons.CommittedHolonsSlot {
   type VisualizerSlot.HolonType
   CompositionRole "committed"
-  CompositionSubject SelectedCollection
-  VisualizerKind Collection
-  CompositionActivation Demand
+  CompositionSubject enum("SelectedCollection")
+  VisualizerKind enum("Collection")
+  CompositionActivation enum("Demand")
   VisualizerSlotDescription "Present the items saved by a data load so you can examine them and open an item."
   relationships {
     AcceptsVisualizerType -> CollectionVisualizer.HolonType
@@ -688,7 +688,7 @@ instance LoadHolons.CommittedHolonsSlot {
 
 instance LoadHolonsActionTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.load-holons-action"
   VisualizerArtifactDigest "sha256:3807fa07cd0134aa26f019bdec264b51d7dfeab1a7fcb4eb204ad0feb13dc5b8"
   VisualizerModuleFormat "ESModule"
@@ -698,7 +698,7 @@ instance LoadHolonsActionTypeScript.VisualizerImplementation {
 holon ActionVisualizer.HolonType {
   type MetaVisualizerType.MetaHolonType
   extends Visualizer.HolonType
-  VisualizerKind Action
+  VisualizerKind enum("Action")
   header {
     description: "Concrete Visualizer Holon Type for visualizers that represent actions."
     display_name: "Action Visualizer"
@@ -786,7 +786,7 @@ relationship (Visualizer.HolonType)-[ImplementedBy]->(VisualizerImplementation.H
   extends DeclaredRelationshipType.RelationshipType
   source Visualizer.HolonType
   target VisualizerImplementation.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Relates a Visualizer Holon to one or more executable realization identities without making any realization the Visualizer's durable semantic identity."
     display_name: "ImplementedBy Relationship"
@@ -803,7 +803,7 @@ inverse relationship (VisualizerImplementation.HolonType)-[ImplementsVisualizer]
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ImplementedBy. Each first-cut VisualizerImplementation realizes exactly one Visualizer Holon."
     display_name: "ImplementsVisualizer Relationship"
@@ -821,7 +821,7 @@ relationship (Visualizer.HolonType)-[ApplicableToType]->(TypeDescriptor) {
   extends DeclaredRelationshipType.RelationshipType
   source Visualizer.HolonType
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares a descriptor Type against which a selector evaluates a Visualizer Holon's applicability using its type lineage. Node and Properties visualizers target HolonType lineages; Property and Value visualizers may target PropertyType and ValueType lineages."
     display_name: "ApplicableToType Relationship"
@@ -839,7 +839,7 @@ inverse relationship (TypeDescriptor)-[HasApplicableVisualizer]->(Visualizer.Hol
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ApplicableToType, exposing the Visualizer Holons applicable to a descriptor Type."
     display_name: "HasApplicableVisualizer Relationship"
@@ -857,7 +857,7 @@ def relationship (MetaVisualizerType.MetaHolonType)-[HasSlot]->(VisualizerSlot.H
   extends DeclaredRelationshipType.RelationshipType
   source MetaVisualizerType.MetaHolonType
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares the semantic VisualizerSlots that a Visualizer requires for its internal composition."
     display_name: "HasSlot Relationship"
@@ -874,7 +874,7 @@ inverse relationship (VisualizerSlot.HolonType)-[SlotForVisualizer]->(MetaVisual
   relationships {
     Constraints -> OneOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of HasSlot. Each composition Slot belongs to a Visualizer type definition."
     display_name: "SlotForVisualizer Relationship"
@@ -892,7 +892,7 @@ def relationship (VisualizerSlot.HolonType)-[AcceptsVisualizerType]->(MetaVisual
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target MetaVisualizerType.MetaHolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares one or more Visualizer Holon Type roles accepted by a semantic Slot. Its cardinality applies to accepted role declarations, not runtime occupancy; contract fulfillment belongs to the selected Visualizer; usage anchors configuration and successful-choice associations."
     display_name: "AcceptsVisualizerType Relationship"
@@ -909,7 +909,7 @@ inverse relationship (MetaVisualizerType.MetaHolonType)-[AcceptedByVisualizerSlo
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of AcceptsVisualizerType, exposing the semantic slots that accept a Visualizer Holon Type role."
     display_name: "AcceptedByVisualizerSlot Relationship"
@@ -927,7 +927,7 @@ relationship (VisualizerUsage.HolonType)-[UsesVisualizer]->(Visualizer.HolonType
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target Visualizer.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Identifies the shared Visualizer capability used by one context-owned VisualizerUsage."
     display_name: "Uses Visualizer Relationship"
@@ -944,7 +944,7 @@ inverse relationship (Visualizer.HolonType)-[UsedByVisualizerUsage]->(Visualizer
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of UsesVisualizer, exposing context-owned usages of a shared Visualizer."
     display_name: "Used By Visualizer Usage Relationship"
@@ -962,7 +962,7 @@ relationship (VisualizerUsage.HolonType)-[SelectedForSlot]->(VisualizerSlot.Holo
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Records successful presentation of this usage at a slot; the selected Visualizer, not usage, fulfills the slot contract."
     display_name: "Selected For Slot Relationship"
@@ -979,7 +979,7 @@ inverse relationship (VisualizerSlot.HolonType)-[HasSelectedUsage]->(VisualizerU
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of SelectedForSlot, exposing retained successful usages selected at this slot."
     display_name: "Has Selected Usage Relationship"
@@ -1095,7 +1095,7 @@ relationship (Canvas.HolonType)-[UsesMetaDesignSystem]->(MetaDesignSystem.HolonT
   extends DeclaredRelationshipType.RelationshipType
   source Canvas.HolonType
   target MetaDesignSystem.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Binds a Canvas to the one MetaDesignSystem that governs all contained Visualizers and Theme selection."
     display_name: "Uses Meta Design System"
@@ -1112,7 +1112,7 @@ inverse relationship (MetaDesignSystem.HolonType)-[UsedByCanvas]->(Canvas.HolonT
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of UsesMetaDesignSystem."
     display_name: "Used By Canvas"
@@ -1130,7 +1130,7 @@ relationship (Canvas.HolonType)-[ContainsVisualizer]->(Visualizer.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source Canvas.HolonType
   target Visualizer.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Contains a Visualizer whose supported MetaDesignSystems include the Canvas's one UsesMetaDesignSystem target."
     display_name: "Contains Visualizer"
@@ -1147,7 +1147,7 @@ inverse relationship (Visualizer.HolonType)-[ContainedByCanvas]->(Canvas.HolonTy
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ContainsVisualizer."
     display_name: "Contained By Canvas"
@@ -1165,7 +1165,7 @@ relationship (Visualizer.HolonType)-[ConsumesDesignToken]->(DesignToken.HolonTyp
   extends DeclaredRelationshipType.RelationshipType
   source Visualizer.HolonType
   target DesignToken.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares the small semantic set of DesignTokens a Visualizer consumes."
     display_name: "Consumes Design Token"
@@ -1182,7 +1182,7 @@ inverse relationship (DesignToken.HolonType)-[ConsumedByVisualizer]->(Visualizer
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ConsumesDesignToken."
     display_name: "Consumed By Visualizer"
@@ -1205,7 +1205,7 @@ instance LoadHolons.NodeVisualizer {
 
 instance LoadHolonsInspectorTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.load-holons-inspector"
   VisualizerArtifactDigest "sha256:f3dab58a014a16aa270f101027c49370adb996ddcd9d873a3772148ef00860dc"
   VisualizerModuleFormat "ESModule"
@@ -1215,9 +1215,9 @@ instance LoadHolonsInspectorTypeScript.VisualizerImplementation {
 instance LoadHolonsResult.PropertyMapSlot {
   type VisualizerSlot.HolonType
   CompositionRole "propertyMap"
-  CompositionSubject OwnerSubject
-  VisualizerKind PropertyMap
-  CompositionActivation Presentation
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("PropertyMap")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Explain the outcome of this data load, including its status and result counts."
   relationships {
     AcceptsVisualizerType -> PropertyMapVisualizer.HolonType
@@ -1227,9 +1227,9 @@ instance LoadHolonsResult.PropertyMapSlot {
 instance LoadHolonsResult.ActionsSlot {
   type VisualizerSlot.HolonType
   CompositionRole "action"
-  CompositionSubject OwnerSubject
-  VisualizerKind ActionBar
-  CompositionActivation Presentation
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("ActionBar")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Provide access to the actions available for this load result."
   relationships {
     AcceptsVisualizerType -> ActionBarVisualizer.HolonType
@@ -1240,9 +1240,9 @@ instance LoadHolonsResult.ActionsSlot {
 instance LoadHolonsResult.VisualizerControlsSlot {
   type VisualizerSlot.HolonType
   CompositionRole "visualizerActions"
-  CompositionSubject OwnerSubject
-  VisualizerKind ActionBar
-  CompositionActivation Presentation
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("ActionBar")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Present the centrally declared Visualizer controls within the title band."
   relationships {
     AcceptsVisualizerType -> ActionBarVisualizer.HolonType
@@ -1254,9 +1254,9 @@ instance LoadHolonsResult.VisualizerControlsSlot {
 instance LoadHolonsResult.CollectionsSlot {
   type VisualizerSlot.HolonType
   CompositionRole "collection"
-  CompositionSubject SelectedCollection
-  VisualizerKind Collection
-  CompositionActivation Demand
+  CompositionSubject enum("SelectedCollection")
+  VisualizerKind enum("Collection")
+  CompositionActivation enum("Demand")
   VisualizerSlotDescription "Present a group of items related to this load result so you can examine them and open an item."
   relationships {
     AcceptsVisualizerType -> CollectionVisualizer.HolonType
@@ -1310,7 +1310,7 @@ relationship (VisualizerUsage.HolonType)-[ForSubjectType]->(TypeDescriptor) {
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> HasVisualizerUsage
@@ -1328,7 +1328,7 @@ inverse relationship (TypeDescriptor)-[HasVisualizerUsage]->(VisualizerUsage.Hol
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerUsage.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1356,7 +1356,7 @@ relationship (VisualizerUsage.HolonType)-[PropertySalienceOverrides]->(PropertyS
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target PropertySalienceOverride.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> OverrideOfUsage
@@ -1374,7 +1374,7 @@ inverse relationship (PropertySalienceOverride.HolonType)-[OverrideOfUsage]->(Vi
   extends InverseRelationshipType.RelationshipType
   source PropertySalienceOverride.HolonType
   target VisualizerUsage.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1402,7 +1402,7 @@ relationship (VisualizerUsage.HolonType)-[RelationshipSalienceOverrides]->(Relat
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target RelationshipSalienceOverride.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> OverrideOfUsage
@@ -1420,7 +1420,7 @@ inverse relationship (RelationshipSalienceOverride.HolonType)-[OverrideOfUsage]-
   extends InverseRelationshipType.RelationshipType
   source RelationshipSalienceOverride.HolonType
   target VisualizerUsage.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1448,7 +1448,7 @@ relationship (VisualizerUsage.HolonType)-[ActionSalienceOverrides]->(ActionSalie
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target ActionSalienceOverride.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> OverrideOfUsage
@@ -1466,7 +1466,7 @@ inverse relationship (ActionSalienceOverride.HolonType)-[OverrideOfUsage]->(Visu
   extends InverseRelationshipType.RelationshipType
   source ActionSalienceOverride.HolonType
   target VisualizerUsage.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1494,7 +1494,7 @@ relationship (VisualizerUsage.HolonType)-[ActionGroupOverrides]->(ActionGroupOve
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target ActionGroupOverride.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> OverrideOfUsage
@@ -1512,7 +1512,7 @@ inverse relationship (ActionGroupOverride.HolonType)-[OverrideOfUsage]->(Visuali
   extends InverseRelationshipType.RelationshipType
   source ActionGroupOverride.HolonType
   target VisualizerUsage.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1529,7 +1529,7 @@ relationship (VisualizerSlotPreference.HolonType)-[PreferenceForSlot]->(Visualiz
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlotPreference.HolonType
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> HasVisualizerPreference
@@ -1547,7 +1547,7 @@ inverse relationship (VisualizerSlot.HolonType)-[HasVisualizerPreference]->(Visu
   extends InverseRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target VisualizerSlotPreference.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1564,7 +1564,7 @@ relationship (VisualizerSlotPreference.HolonType)-[PreferenceForSubjectType]->(T
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlotPreference.HolonType
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> HasSlotPreference
@@ -1582,7 +1582,7 @@ inverse relationship (TypeDescriptor)-[HasSlotPreference]->(VisualizerSlotPrefer
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerSlotPreference.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1599,7 +1599,7 @@ relationship (VisualizerSlotPreference.HolonType)-[PreferredUsage]->(VisualizerU
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlotPreference.HolonType
   target VisualizerUsage.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> PreferredBySlot
@@ -1617,7 +1617,7 @@ inverse relationship (VisualizerUsage.HolonType)-[PreferredBySlot]->(VisualizerS
   extends InverseRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target VisualizerSlotPreference.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1754,7 +1754,7 @@ relationship (VisualizerDiscovery.Projection)-[DiscoverySubject]->(HolonType.Typ
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscovery.Projection
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> EvidenceForDiscoverySubject
@@ -1772,7 +1772,7 @@ inverse relationship (HolonType.TypeDescriptor)-[EvidenceForDiscoverySubject]->(
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target VisualizerDiscovery.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1789,7 +1789,7 @@ relationship (VisualizerDiscovery.Projection)-[DiscoverySlot]->(VisualizerSlot.H
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscovery.Projection
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> EvidenceForDiscoverySlot
@@ -1807,7 +1807,7 @@ inverse relationship (VisualizerSlot.HolonType)-[EvidenceForDiscoverySlot]->(Vis
   extends InverseRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target VisualizerDiscovery.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1824,7 +1824,7 @@ relationship (VisualizerDiscovery.Projection)-[DiscoveryOwner]->(HolonType.TypeD
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscovery.Projection
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> EvidenceForDiscoveryOwner
@@ -1842,7 +1842,7 @@ inverse relationship (HolonType.TypeDescriptor)-[EvidenceForDiscoveryOwner]->(Vi
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target VisualizerDiscovery.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1859,7 +1859,7 @@ relationship (VisualizerDiscovery.Projection)-[DiscoveryTheme]->(HolonType.TypeD
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscovery.Projection
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> EvidenceForDiscoveryTheme
@@ -1877,7 +1877,7 @@ inverse relationship (HolonType.TypeDescriptor)-[EvidenceForDiscoveryTheme]->(Vi
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target VisualizerDiscovery.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1894,7 +1894,7 @@ relationship (VisualizerDiscovery.Projection)-[DiscoveryCurrentVisualizer]->(Vis
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscovery.Projection
   target Visualizer.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> EvidenceForDiscoveryCurrentVisualizer
@@ -1912,7 +1912,7 @@ inverse relationship (Visualizer.HolonType)-[EvidenceForDiscoveryCurrentVisualiz
   extends InverseRelationshipType.RelationshipType
   source Visualizer.HolonType
   target VisualizerDiscovery.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1929,7 +1929,7 @@ relationship (VisualizerDiscovery.Projection)-[DiscoveryEndpoint]->(TypeDescript
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscovery.Projection
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> EvidenceForDiscoveryEndpoint
@@ -1947,7 +1947,7 @@ inverse relationship (TypeDescriptor)-[EvidenceForDiscoveryEndpoint]->(Visualize
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerDiscovery.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1964,7 +1964,7 @@ relationship (VisualizerDiscovery.Projection)-[DiscoveryLevels]->(VisualizerDisc
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscovery.Projection
   target VisualizerDiscoveryLevel.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> EvidenceForDiscoveryLevels
@@ -1982,7 +1982,7 @@ inverse relationship (VisualizerDiscoveryLevel.Projection)-[EvidenceForDiscovery
   extends InverseRelationshipType.RelationshipType
   source VisualizerDiscoveryLevel.Projection
   target VisualizerDiscovery.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1999,7 +1999,7 @@ relationship (VisualizerDiscovery.Projection)-[DiscoveryCandidates]->(Visualizer
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscovery.Projection
   target VisualizerDiscoveryCandidate.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> EvidenceForDiscoveryCandidates
@@ -2017,7 +2017,7 @@ inverse relationship (VisualizerDiscoveryCandidate.Projection)-[EvidenceForDisco
   extends InverseRelationshipType.RelationshipType
   source VisualizerDiscoveryCandidate.Projection
   target VisualizerDiscovery.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2034,7 +2034,7 @@ relationship (VisualizerDiscoveryLevel.Projection)-[DiscoveryDescriptor]->(TypeD
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscoveryLevel.Projection
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> EvidenceForDiscoveryDescriptor
@@ -2052,7 +2052,7 @@ inverse relationship (TypeDescriptor)-[EvidenceForDiscoveryDescriptor]->(Visuali
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerDiscoveryLevel.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2069,7 +2069,7 @@ relationship (VisualizerDiscoveryCandidate.Projection)-[DiscoveryVisualizer]->(V
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscoveryCandidate.Projection
   target Visualizer.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> EvidenceForDiscoveryVisualizer
@@ -2087,7 +2087,7 @@ inverse relationship (Visualizer.HolonType)-[EvidenceForDiscoveryVisualizer]->(V
   extends InverseRelationshipType.RelationshipType
   source Visualizer.HolonType
   target VisualizerDiscoveryCandidate.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2104,7 +2104,7 @@ relationship (VisualizerDiscoveryCandidate.Projection)-[DiscoveryDeclarations]->
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerDiscoveryCandidate.Projection
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> EvidenceForDiscoveryDeclarations
@@ -2122,7 +2122,7 @@ inverse relationship (TypeDescriptor)-[EvidenceForDiscoveryDeclarations]->(Visua
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerDiscoveryCandidate.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2141,7 +2141,7 @@ relationship (VisualizerSlot.HolonType)-[RequiresOperator]->(VisualizerOperator.
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target VisualizerOperator.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> RequiredBySlot
     Constraints -> ZeroOrMore.CardinalityConstraint
@@ -2159,7 +2159,7 @@ inverse relationship (VisualizerOperator.HolonType)-[RequiredBySlot]->(Visualize
   extends InverseRelationshipType.RelationshipType
   source VisualizerOperator.HolonType
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2176,7 +2176,7 @@ relationship (Visualizer.HolonType)-[OffersOperator]->(VisualizerOperator.HolonT
   extends DeclaredRelationshipType.RelationshipType
   source Visualizer.HolonType
   target VisualizerOperator.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> OfferedByVisualizer
     Constraints -> ZeroOrMore.CardinalityConstraint
@@ -2194,7 +2194,7 @@ inverse relationship (VisualizerOperator.HolonType)-[OfferedByVisualizer]->(Visu
   extends InverseRelationshipType.RelationshipType
   source VisualizerOperator.HolonType
   target Visualizer.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2211,7 +2211,7 @@ relationship (VisualizerOperator.HolonType)-[InputType]->(TypeDescriptor) {
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerOperator.HolonType
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> InputOfVisualizerOperator
     Constraints -> ExactlyOne.CardinalityConstraint
@@ -2229,7 +2229,7 @@ inverse relationship (TypeDescriptor)-[InputOfVisualizerOperator]->(VisualizerOp
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerOperator.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2246,7 +2246,7 @@ relationship (VisualizerOperator.HolonType)-[ResultType]->(TypeDescriptor) {
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerOperator.HolonType
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> ResultOfVisualizerOperator
     Constraints -> ExactlyOne.CardinalityConstraint
@@ -2264,7 +2264,7 @@ inverse relationship (TypeDescriptor)-[ResultOfVisualizerOperator]->(VisualizerO
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerOperator.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2281,7 +2281,7 @@ relationship (NodeActionsContract.HolonType)-[StandardNodeActions]->(MetaHolonTy
   extends DeclaredRelationshipType.RelationshipType
   source NodeActionsContract.HolonType
   target MetaHolonType.MetaTypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> StandardActionOfNodeContract
     Constraints -> ZeroOrMore.CardinalityConstraint
@@ -2299,7 +2299,7 @@ inverse relationship (MetaHolonType.MetaTypeDescriptor)-[StandardActionOfNodeCon
   extends InverseRelationshipType.RelationshipType
   source MetaHolonType.MetaTypeDescriptor
   target NodeActionsContract.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2316,7 +2316,7 @@ relationship (VisualizerSlot.HolonType)-[UsesNodeActionsContract]->(NodeActionsC
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target NodeActionsContract.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> ContractForNodeActionsSlot
     Constraints -> ExactlyOne.CardinalityConstraint
@@ -2334,7 +2334,7 @@ inverse relationship (NodeActionsContract.HolonType)-[ContractForNodeActionsSlot
   extends InverseRelationshipType.RelationshipType
   source NodeActionsContract.HolonType
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2351,7 +2351,7 @@ relationship (Visualizer.HolonType)-[AdditionalNodeActions]->(MetaPresentationAc
   extends DeclaredRelationshipType.RelationshipType
   source Visualizer.HolonType
   target MetaPresentationAction.MetaHolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> AdditionalActionOfVisualizer
     Constraints -> ZeroOrMore.CardinalityConstraint
@@ -2369,7 +2369,7 @@ inverse relationship (MetaPresentationAction.MetaHolonType)-[AdditionalActionOfV
   extends InverseRelationshipType.RelationshipType
   source MetaPresentationAction.MetaHolonType
   target Visualizer.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2386,7 +2386,7 @@ relationship (MetaPresentationAction.MetaHolonType)-[PresentationOperator]->(Vis
   extends DeclaredRelationshipType.RelationshipType
   source MetaPresentationAction.MetaHolonType
   target VisualizerOperator.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> OperatorForPresentationAction
     Constraints -> ExactlyOne.CardinalityConstraint
@@ -2404,7 +2404,7 @@ inverse relationship (VisualizerOperator.HolonType)-[OperatorForPresentationActi
   extends InverseRelationshipType.RelationshipType
   source VisualizerOperator.HolonType
   target MetaPresentationAction.MetaHolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2421,7 +2421,7 @@ relationship (NodePresentationAssignment.HolonType)-[RequestedPresentation]->(No
   extends DeclaredRelationshipType.RelationshipType
   source NodePresentationAssignment.HolonType
   target NodePresentationRequest.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> RequestedByNodePresentation
     Constraints -> ZeroOrOne.CardinalityConstraint
@@ -2439,7 +2439,7 @@ inverse relationship (NodePresentationRequest.HolonType)-[RequestedByNodePresent
   extends InverseRelationshipType.RelationshipType
   source NodePresentationRequest.HolonType
   target NodePresentationAssignment.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -2467,7 +2467,7 @@ holon VisualizerOperator.HolonType {
 }
 
 holon TitleBarVisualizer.HolonType {
-  VisualizerKind TitleBar
+  VisualizerKind enum("TitleBar")
   type MetaVisualizerType.MetaHolonType
   extends Visualizer.HolonType
   header {
@@ -2799,9 +2799,9 @@ instance NodeActions.Contract {
 instance HolonInspector.TitleBarSlot {
   type VisualizerSlot.HolonType
   CompositionRole "titleBar"
-  CompositionSubject OwnerSubject
-  VisualizerKind TitleBar
-  CompositionActivation Presentation
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("TitleBar")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Selected TitleBarSlot with independent inspection and bounded presentation."
   relationships {
     AcceptsVisualizerType -> TitleBarVisualizer.HolonType
@@ -2812,9 +2812,9 @@ instance HolonInspector.TitleBarSlot {
 instance LoadHolonsResult.TitleBarSlot {
   type VisualizerSlot.HolonType
   CompositionRole "titleBar"
-  CompositionSubject OwnerSubject
-  VisualizerKind TitleBar
-  CompositionActivation Presentation
+  CompositionSubject enum("OwnerSubject")
+  VisualizerKind enum("TitleBar")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Selected TitleBarSlot with independent inspection and bounded presentation."
   relationships {
     AcceptsVisualizerType -> TitleBarVisualizer.HolonType
@@ -2880,7 +2880,7 @@ instance InspectPresentation.ActionVisualizer {
 
 instance NodeTitleBarTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.node-title-bar"
   VisualizerArtifactDigest "sha256:89c4804d4f3728a7b932ab18d3755b6403f0b0ad3940957e3ca8521e23300026"
   VisualizerModuleFormat "ESModule"
@@ -2889,7 +2889,7 @@ instance NodeTitleBarTypeScript.VisualizerImplementation {
 
 instance ExplorePresentationTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.presentation-action"
   VisualizerArtifactDigest "sha256:a598b019ca019142d835ea21edec79b574ad141dbf6b2ca5a4ea9c5dc40f17f3"
   VisualizerModuleFormat "ESModule"
@@ -2898,7 +2898,7 @@ instance ExplorePresentationTypeScript.VisualizerImplementation {
 
 instance ClosePresentationTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.presentation-action"
   VisualizerArtifactDigest "sha256:a598b019ca019142d835ea21edec79b574ad141dbf6b2ca5a4ea9c5dc40f17f3"
   VisualizerModuleFormat "ESModule"
@@ -2907,7 +2907,7 @@ instance ClosePresentationTypeScript.VisualizerImplementation {
 
 instance ExpandRestorePresentationTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.presentation-action"
   VisualizerArtifactDigest "sha256:a598b019ca019142d835ea21edec79b574ad141dbf6b2ca5a4ea9c5dc40f17f3"
   VisualizerModuleFormat "ESModule"
@@ -2916,7 +2916,7 @@ instance ExpandRestorePresentationTypeScript.VisualizerImplementation {
 
 instance InspectPresentationTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.presentation-action"
   VisualizerArtifactDigest "sha256:a598b019ca019142d835ea21edec79b574ad141dbf6b2ca5a4ea9c5dc40f17f3"
   VisualizerModuleFormat "ESModule"
@@ -3021,7 +3021,7 @@ relationship (PresentationActionState.HolonType)-[ActionStateForOperator]->(Visu
   extends DeclaredRelationshipType.RelationshipType
   source PresentationActionState.HolonType
   target VisualizerOperator.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     HasInverse -> OperatorWithActionState
     Constraints -> ZeroOrMore.CardinalityConstraint
@@ -3038,7 +3038,7 @@ inverse relationship (VisualizerOperator.HolonType)-[OperatorWithActionState]->(
   extends InverseRelationshipType.RelationshipType
   source VisualizerOperator.HolonType
   target PresentationActionState.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -3075,7 +3075,7 @@ instance CompactTitleBar.TitleBarVisualizer {
 
 instance CompactTitleBarTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
-  VisualizerImplementationRuntime TypeScript
+  VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.compact-title-bar"
   VisualizerArtifactDigest "sha256:189c87f1e931de4b0518b8e449a7be476e55f92cd53c51c4378cf9a045193117"
   VisualizerModuleFormat "ESModule"
@@ -3099,7 +3099,7 @@ holon ResolveVisualizerUsage.DanceType {
   type MetaDanceType.MetaHolonType
   extends DanceType.HolonType
   DanceDescription "Resolve the nearest committed configuration for a selected Visualizer along the actual subject descriptor's Extends lineage."
-  RequiredExecutionContext SpaceAuthoritative
+  RequiredExecutionContext enum("SpaceAuthoritative")
   header {
     description: "Visualizer-afforded guest resolution. A miss returns the direct applicability descriptor for lazy default creation."
     display_name: "Resolve Visualizer Usage"
@@ -3176,7 +3176,7 @@ relationship (ResolveVisualizerUsageRequest.HolonType)-[UsageSubjectType]->(Type
   extends DeclaredRelationshipType.RelationshipType
   source ResolveVisualizerUsageRequest.HolonType
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "UsageSubjectType for Visualizer Usage resolution."
     display_name: "UsageSubjectType"
@@ -3194,7 +3194,7 @@ inverse relationship (TypeDescriptor)-[UsageSubjectTypeOf]->(ResolveVisualizerUs
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target ResolveVisualizerUsageRequest.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Inverse of UsageSubjectType."
     display_name: "UsageSubjectTypeOf"
@@ -3211,7 +3211,7 @@ relationship (ResolveVisualizerUsageRequest.HolonType)-[UsageSlot]->(VisualizerS
   extends DeclaredRelationshipType.RelationshipType
   source ResolveVisualizerUsageRequest.HolonType
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "UsageSlot for Visualizer Usage resolution."
     display_name: "UsageSlot"
@@ -3229,7 +3229,7 @@ inverse relationship (VisualizerSlot.HolonType)-[UsageSlotOf]->(ResolveVisualize
   extends InverseRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target ResolveVisualizerUsageRequest.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Inverse of UsageSlot."
     display_name: "UsageSlotOf"
@@ -3246,7 +3246,7 @@ relationship (VisualizerUsageResolution.Projection)-[ResolvedUsage]->(Visualizer
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsageResolution.Projection
   target VisualizerUsage.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "ResolvedUsage for Visualizer Usage resolution."
     display_name: "ResolvedUsage"
@@ -3264,7 +3264,7 @@ inverse relationship (VisualizerUsage.HolonType)-[ResolvedUsageOf]->(VisualizerU
   extends InverseRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target VisualizerUsageResolution.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Inverse of ResolvedUsage."
     display_name: "ResolvedUsageOf"
@@ -3281,7 +3281,7 @@ relationship (VisualizerUsageResolution.Projection)-[ResolvedUsageType]->(TypeDe
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsageResolution.Projection
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "ResolvedUsageType for Visualizer Usage resolution."
     display_name: "ResolvedUsageType"
@@ -3299,7 +3299,7 @@ inverse relationship (TypeDescriptor)-[ResolvedUsageTypeOf]->(VisualizerUsageRes
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerUsageResolution.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Inverse of ResolvedUsageType."
     display_name: "ResolvedUsageTypeOf"
@@ -3316,7 +3316,7 @@ relationship (VisualizerUsageResolution.Projection)-[DefaultUsageType]->(TypeDes
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsageResolution.Projection
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "DefaultUsageType for Visualizer Usage resolution."
     display_name: "DefaultUsageType"
@@ -3334,7 +3334,7 @@ inverse relationship (TypeDescriptor)-[DefaultUsageTypeOf]->(VisualizerUsageReso
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerUsageResolution.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Inverse of DefaultUsageType."
     display_name: "DefaultUsageTypeOf"
@@ -3351,7 +3351,7 @@ relationship (VisualizerUsageResolution.Projection)-[UsageSearchPath]->(TypeDesc
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsageResolution.Projection
   target TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   ordered
   header {
     description: "UsageSearchPath for Visualizer Usage resolution."
@@ -3370,7 +3370,7 @@ inverse relationship (TypeDescriptor)-[UsageSearchPathOf]->(VisualizerUsageResol
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerUsageResolution.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Inverse of UsageSearchPath."
     display_name: "UsageSearchPathOf"
@@ -3549,8 +3549,8 @@ relationship (VisualizerPreference.HolonType)-[PreferenceForAgent]->(PersonAgent
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerPreference.HolonType
   target PersonAgent.BioSocialAgent
-  TargetBinding Lineage
-  deletion_semantic Allow
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> HasPersonalVisualizerPreference
@@ -3567,8 +3567,8 @@ inverse relationship (PersonAgent.BioSocialAgent)-[HasPersonalVisualizerPreferen
   extends InverseRelationshipType.RelationshipType
   source PersonAgent.BioSocialAgent
   target VisualizerPreference.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -3585,8 +3585,8 @@ relationship (VisualizerPreference.HolonType)-[PreferenceForSubjectType]->(TypeD
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerPreference.HolonType
   target TypeDescriptor
-  TargetBinding Version
-  deletion_semantic Allow
+  TargetBinding enum("Version")
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> HasSubjectVisualizerPreference
@@ -3603,8 +3603,8 @@ inverse relationship (TypeDescriptor)-[HasSubjectVisualizerPreference]->(Visuali
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerPreference.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -3621,8 +3621,8 @@ relationship (VisualizerPreference.HolonType)-[PreferenceForSlot]->(VisualizerSl
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerPreference.HolonType
   target VisualizerSlot.HolonType
-  TargetBinding Lineage
-  deletion_semantic Allow
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> HasScopedVisualizerPreference
@@ -3639,8 +3639,8 @@ inverse relationship (VisualizerSlot.HolonType)-[HasScopedVisualizerPreference]-
   extends InverseRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target VisualizerPreference.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -3657,8 +3657,8 @@ relationship (VisualizerPreference.HolonType)-[PreferredVisualizer]->(Visualizer
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerPreference.HolonType
   target Visualizer.HolonType
-  TargetBinding Version
-  deletion_semantic Allow
+  TargetBinding enum("Version")
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> ChosenByVisualizerPreference
@@ -3675,8 +3675,8 @@ inverse relationship (Visualizer.HolonType)-[ChosenByVisualizerPreference]->(Vis
   extends InverseRelationshipType.RelationshipType
   source Visualizer.HolonType
   target VisualizerPreference.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -3693,8 +3693,8 @@ relationship (VisualizerPreference.HolonType)-[PreferredUsage]->(VisualizerUsage
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerPreference.HolonType
   target VisualizerUsage.HolonType
-  TargetBinding Lineage
-  deletion_semantic Allow
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> PreferredByVisualizerPreference
@@ -3711,8 +3711,8 @@ inverse relationship (VisualizerUsage.HolonType)-[PreferredByVisualizerPreferenc
   extends InverseRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target VisualizerPreference.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -3729,8 +3729,8 @@ relationship (VisualizerSlotDefault.HolonType)-[DefaultForSlot]->(VisualizerSlot
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlotDefault.HolonType
   target VisualizerSlot.HolonType
-  TargetBinding Lineage
-  deletion_semantic Allow
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> HasDefaultDeclaration
@@ -3747,8 +3747,8 @@ inverse relationship (VisualizerSlot.HolonType)-[HasDefaultDeclaration]->(Visual
   extends InverseRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target VisualizerSlotDefault.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -3765,8 +3765,8 @@ relationship (VisualizerSlotDefault.HolonType)-[RecommendsVisualizer]->(Visualiz
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlotDefault.HolonType
   target Visualizer.HolonType
-  TargetBinding Version
-  deletion_semantic Allow
+  TargetBinding enum("Version")
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> RecommendedBySlotDefault
@@ -3783,8 +3783,8 @@ inverse relationship (Visualizer.HolonType)-[RecommendedBySlotDefault]->(Visuali
   extends InverseRelationshipType.RelationshipType
   source Visualizer.HolonType
   target VisualizerSlotDefault.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -3801,8 +3801,8 @@ relationship (VisualizerSlotDefault.HolonType)-[DefaultForSubjectType]->(TypeDes
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlotDefault.HolonType
   target TypeDescriptor
-  TargetBinding Version
-  deletion_semantic Allow
+  TargetBinding enum("Version")
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
     HasInverse -> HasConditionalSlotDefault
@@ -3819,8 +3819,8 @@ inverse relationship (TypeDescriptor)-[HasConditionalSlotDefault]->(VisualizerSl
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target VisualizerSlotDefault.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -3837,8 +3837,8 @@ relationship (VisualizerUsage.HolonType)-[UsageForAgent]->(PersonAgent.BioSocial
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target PersonAgent.BioSocialAgent
-  TargetBinding Lineage
-  deletion_semantic Allow
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> HasPersonalVisualizerUsage
@@ -3855,8 +3855,8 @@ inverse relationship (PersonAgent.BioSocialAgent)-[HasPersonalVisualizerUsage]->
   extends InverseRelationshipType.RelationshipType
   source PersonAgent.BioSocialAgent
   target VisualizerUsage.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -4111,7 +4111,7 @@ relationship (ResolveCompositionRequest.HolonType)-[CompositionSubject]->(HolonT
   extends DeclaredRelationshipType.RelationshipType
   source ResolveCompositionRequest.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Composition projection or request relationship."
     display_name: "CompositionSubject"
@@ -4128,7 +4128,7 @@ inverse relationship (HolonType.TypeDescriptor)-[CompositionSubjectOf]->(Resolve
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target ResolveCompositionRequest.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Derived inverse of the composition relationship."
     display_name: "CompositionSubjectOf"
@@ -4145,7 +4145,7 @@ relationship (ResolveCompositionRequest.HolonType)-[PropertyValueHolder]->(Holon
   extends DeclaredRelationshipType.RelationshipType
   source ResolveCompositionRequest.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Holon holding the presented property, retained for contextual ValueType resolution."
     display_name: "PropertyValueHolder"
@@ -4162,7 +4162,7 @@ inverse relationship (HolonType.TypeDescriptor)-[PropertyValueHolderOf]->(Resolv
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target ResolveCompositionRequest.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Derived inverse of the composition relationship."
     display_name: "PropertyValueHolderOf"
@@ -4179,7 +4179,7 @@ relationship (ResolveCompositionRequest.HolonType)-[CompositionTheme]->(Theme.Ho
   extends DeclaredRelationshipType.RelationshipType
   source ResolveCompositionRequest.HolonType
   target Theme.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Composition projection or request relationship."
     display_name: "CompositionTheme"
@@ -4196,7 +4196,7 @@ inverse relationship (Theme.HolonType)-[CompositionThemeOf]->(ResolveComposition
   extends InverseRelationshipType.RelationshipType
   source Theme.HolonType
   target ResolveCompositionRequest.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Derived inverse of the composition relationship."
     display_name: "CompositionThemeOf"
@@ -4213,7 +4213,7 @@ relationship (ResolveCompositionRequest.HolonType)-[RequestedCompositionSlot]->(
   extends DeclaredRelationshipType.RelationshipType
   source ResolveCompositionRequest.HolonType
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Composition projection or request relationship."
     display_name: "RequestedCompositionSlot"
@@ -4230,7 +4230,7 @@ inverse relationship (VisualizerSlot.HolonType)-[RequestedCompositionSlotOf]->(R
   extends InverseRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target ResolveCompositionRequest.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Derived inverse of the composition relationship."
     display_name: "RequestedCompositionSlotOf"
@@ -4247,7 +4247,7 @@ relationship (ResolveCompositionRequest.HolonType)-[SelectedCollectionSource]->(
   extends DeclaredRelationshipType.RelationshipType
   source ResolveCompositionRequest.HolonType
   target RelationshipType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Composition projection or request relationship."
     display_name: "SelectedCollectionSource"
@@ -4264,7 +4264,7 @@ inverse relationship (RelationshipType.TypeDescriptor)-[SelectedCollectionSource
   extends InverseRelationshipType.RelationshipType
   source RelationshipType.TypeDescriptor
   target ResolveCompositionRequest.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Derived inverse of the composition relationship."
     display_name: "SelectedCollectionSourceOf"
@@ -4282,7 +4282,7 @@ relationship (ResolvedComposition.Projection)-[CompositionReferences]->(HolonTyp
   extends DeclaredRelationshipType.RelationshipType
   source ResolvedComposition.Projection
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Composition projection or request relationship."
     display_name: "CompositionReferences"
@@ -4299,7 +4299,7 @@ inverse relationship (HolonType.TypeDescriptor)-[CompositionReferencesOf]->(Reso
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target ResolvedComposition.Projection
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Derived inverse of the composition relationship."
     display_name: "CompositionReferencesOf"
@@ -4316,7 +4316,7 @@ relationship (VisualizerSlot.HolonType)-[InitialCollectionSource]->(Relationship
   extends DeclaredRelationshipType.RelationshipType
   source VisualizerSlot.HolonType
   target RelationshipType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Composition projection or request relationship."
     display_name: "InitialCollectionSource"
@@ -4333,7 +4333,7 @@ inverse relationship (RelationshipType.TypeDescriptor)-[InitialCollectionSourceO
   extends InverseRelationshipType.RelationshipType
   source RelationshipType.TypeDescriptor
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Derived inverse of the composition relationship."
     display_name: "InitialCollectionSourceOf"
@@ -4361,7 +4361,7 @@ property CompositionData.PropertyType {
 holon ResolveComposition.DanceType {
   type MetaDanceType.MetaHolonType
   extends DanceType.HolonType
-  RequiredExecutionContext SpaceAuthoritative
+  RequiredExecutionContext enum("SpaceAuthoritative")
   DanceDescription "Resolve the selected owner's requested child bindings from semantic Slot declarations."
   header {
     description: "Authoritative owner-directed composition, without subject population reads or executable acquisition."
@@ -4399,9 +4399,9 @@ holon ResolveCompositionResponse.DanceResponseType {
 instance DefaultPropertyMapVisualizer.LabelSlot {
   type VisualizerSlot.HolonType
   CompositionRole "label"
-  CompositionSubject ScalarPropertyLabel
-  VisualizerKind Value
-  CompositionActivation Presentation
+  CompositionSubject enum("ScalarPropertyLabel")
+  VisualizerKind enum("Value")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Present each scalar property label directly."
   relationships {
     AcceptsVisualizerType -> ValueVisualizer.HolonType
@@ -4411,9 +4411,9 @@ instance DefaultPropertyMapVisualizer.LabelSlot {
 instance DefaultPropertyMapVisualizer.ValueSlot {
   type VisualizerSlot.HolonType
   CompositionRole "value"
-  CompositionSubject ScalarPropertyValue
-  VisualizerKind Value
-  CompositionActivation Presentation
+  CompositionSubject enum("ScalarPropertyValue")
+  VisualizerKind enum("Value")
+  CompositionActivation enum("Presentation")
   VisualizerSlotDescription "Present each scalar property value directly."
   relationships {
     AcceptsVisualizerType -> ValueVisualizer.HolonType

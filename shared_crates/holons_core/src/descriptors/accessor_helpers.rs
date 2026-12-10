@@ -60,16 +60,14 @@ pub(crate) fn optional_string<T: ToPropertyName>(
 
 /// Returns a required enum value name from a descriptor holon.
 ///
-/// Loader inputs carry enum tokens as strings until post-resolution materialization.
-/// Bootstrap descriptor navigation must accept both those tokens and native
-/// `EnumValue` values; parsing remains the caller's responsibility.
+/// Enum literals are already native before descriptor attachment. A string is a
+/// different scalar kind and must not be interpreted as an enum during navigation.
 pub(crate) fn require_enum_string<T: ToPropertyName>(
     holon: &HolonReference,
     property_name: T,
 ) -> Result<MapString, HolonError> {
     let name = property_name.to_property_name();
     match holon.property_value(&name)? {
-        Some(BaseValue::StringValue(value)) => Ok(value),
         Some(BaseValue::EnumValue(value)) => Ok(value.0),
         Some(other) => {
             Err(HolonError::UnexpectedValueType(format!("{:?}", other), "Enum".to_string()))
@@ -235,7 +233,7 @@ pub(crate) fn relationship_allows_duplicates(holon: &HolonReference) -> Result<b
     require_bool(holon, CorePropertyTypeName::AllowsDuplicates)
 }
 
-/// Returns the completed target-binding enum value for a relationship descriptor.
+/// Returns the native target-binding enum value for a relationship descriptor.
 pub(crate) fn relationship_target_binding(holon: &HolonReference) -> Result<MapString, HolonError> {
     require_enum_string(holon, CorePropertyTypeName::TargetBinding)
 }
@@ -244,7 +242,11 @@ pub(crate) fn relationship_target_binding(holon: &HolonReference) -> Result<MapS
 pub(crate) fn relationship_deletion_semantic(
     holon: &HolonReference,
 ) -> Result<Option<MapString>, HolonError> {
-    optional_string(holon, CorePropertyTypeName::DeletionSemantic)
+    match holon.property_value(CorePropertyTypeName::DeletionSemantic)? {
+        Some(BaseValue::EnumValue(value)) => Ok(Some(value.0)),
+        None => Ok(None),
+        Some(other) => Err(HolonError::UnexpectedValueType(format!("{other:?}"), "Enum".into())),
+    }
 }
 
 /// Returns a relationship descriptor's base relationship name.

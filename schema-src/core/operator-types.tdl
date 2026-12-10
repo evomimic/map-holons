@@ -50,7 +50,7 @@ def relationship (ValueType.TypeDescriptor)-[AffordsOperator]->(OperatorType.Hol
   extends DeclaredRelationshipType.RelationshipType
   source ValueType.TypeDescriptor
   target OperatorType.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a ValueType descriptor to the concrete operator descriptors available for that value type, supporting validation and query construction. Core operator targets may be populated on an abstract value-family anchor so that every specialization inherits them through Additive relationship semantics. A specialization retains those inherited affordances and may add distinct operators, but cannot replace or remove the core targets."
     display_name: "AffordsOperator Relationship"
@@ -67,7 +67,7 @@ inverse relationship (OperatorType.HolonType)-[ValueTypeAffordedBy]->(ValueType.
   relationships {
     Constraints -> OneOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of AffordsOperator, from a concrete operator descriptor to the value type descriptors that afford it."
     display_name: "ValueTypeAffordedBy Relationship"
@@ -241,7 +241,7 @@ def relationship (OperatorType.HolonType)-[OperandSpecifications]->(OperandSpeci
   source OperatorType.HolonType
   target OperandSpecification.HolonType
   ordered
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Ordered specifications of an operator's authored operands; relationship position defines each operand's position after the subject. The count must equal Arity minus one."
     display_name: "OperandSpecifications Relationship"
@@ -258,7 +258,7 @@ inverse relationship (OperandSpecification.HolonType)-[OperandSpecificationsForO
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of OperandSpecifications, from an operand specification to the operators that declare it."
     display_name: "OperandSpecificationsForOperators Relationship"
@@ -276,7 +276,7 @@ def relationship (OperandSpecification.HolonType)-[OperandValueType]->(ValueType
   extends DeclaredRelationshipType.RelationshipType
   source OperandSpecification.HolonType
   target ValueType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Required operand ValueType of a FixedValueType operand specification. Exactly one is required for FixedValueType and none is permitted for SameAsSubject."
     display_name: "OperandValueType Relationship"
@@ -293,7 +293,7 @@ inverse relationship (ValueType.TypeDescriptor)-[OperandValueTypeForSpecificatio
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of OperandValueType, from a ValueType to the operand specifications that require it."
     display_name: "OperandValueTypeForSpecifications Relationship"
@@ -307,7 +307,7 @@ instance EqualsComparisonValue.OperandSpecification {
   OperandRole "ComparisonValue"
   DisplayName "Comparison Value"
   Description "Value compared with the subject for equality."
-  OperandValueTypeRule SameAsSubject
+  OperandValueTypeRule enum("SameAsSubject")
 }
 
 instance LessThanComparisonValue.OperandSpecification {
@@ -315,7 +315,7 @@ instance LessThanComparisonValue.OperandSpecification {
   OperandRole "ComparisonValue"
   DisplayName "Comparison Value"
   Description "Value the subject must be ordered strictly before."
-  OperandValueTypeRule SameAsSubject
+  OperandValueTypeRule enum("SameAsSubject")
 }
 
 instance GreaterThanComparisonValue.OperandSpecification {
@@ -323,7 +323,7 @@ instance GreaterThanComparisonValue.OperandSpecification {
   OperandRole "ComparisonValue"
   DisplayName "Comparison Value"
   Description "Value the subject must be ordered strictly after."
-  OperandValueTypeRule SameAsSubject
+  OperandValueTypeRule enum("SameAsSubject")
 }
 
 instance LessThanOrEqualComparisonValue.OperandSpecification {
@@ -331,7 +331,7 @@ instance LessThanOrEqualComparisonValue.OperandSpecification {
   OperandRole "ComparisonValue"
   DisplayName "Comparison Value"
   Description "Value the subject must be ordered before or equal to."
-  OperandValueTypeRule SameAsSubject
+  OperandValueTypeRule enum("SameAsSubject")
 }
 
 instance GreaterThanOrEqualComparisonValue.OperandSpecification {
@@ -339,7 +339,7 @@ instance GreaterThanOrEqualComparisonValue.OperandSpecification {
   OperandRole "ComparisonValue"
   DisplayName "Comparison Value"
   Description "Value the subject must be ordered after or equal to."
-  OperandValueTypeRule SameAsSubject
+  OperandValueTypeRule enum("SameAsSubject")
 }
 
 instance ContainsSubstring.OperandSpecification {
@@ -347,7 +347,7 @@ instance ContainsSubstring.OperandSpecification {
   OperandRole "Substring"
   DisplayName "Substring"
   Description "Literal text the subject must contain. It need not satisfy the subject's specialized constraints."
-  OperandValueTypeRule FixedValueType
+  OperandValueTypeRule enum("FixedValueType")
   relationships {
     OperandValueType -> MapStringValueType.StringValueType
   }
@@ -358,7 +358,7 @@ instance StartsWithPrefix.OperandSpecification {
   OperandRole "Prefix"
   DisplayName "Prefix"
   Description "Literal text the subject must begin with. It need not satisfy the subject's specialized constraints."
-  OperandValueTypeRule FixedValueType
+  OperandValueTypeRule enum("FixedValueType")
   relationships {
     OperandValueType -> MapStringValueType.StringValueType
   }
@@ -369,7 +369,7 @@ instance EndsWithSuffix.OperandSpecification {
   OperandRole "Suffix"
   DisplayName "Suffix"
   Description "Literal text the subject must end with. It need not satisfy the subject's specialized constraints."
-  OperandValueTypeRule FixedValueType
+  OperandValueTypeRule enum("FixedValueType")
   relationships {
     OperandValueType -> MapStringValueType.StringValueType
   }
@@ -405,7 +405,7 @@ holon EqualsOperator.OperatorType {
   type MetaOperatorType.MetaHolonType
   extends OperatorType.HolonType
   Arity 2
-  OperatorCategory Equality
+  OperatorCategory enum("Equality")
   header {
     description: "Returns true iff lhs and rhs are equal under the value type's equality semantics."
     display_name: "Equals"
@@ -421,7 +421,7 @@ holon LessThanOperator.OperatorType {
   type MetaOperatorType.MetaHolonType
   extends OperatorType.HolonType
   Arity 2
-  OperatorCategory Ordering
+  OperatorCategory enum("Ordering")
   header {
     description: "Returns true iff the subject is ordered strictly before the comparison value under the value type's ordering semantics: numeric for integers, case-sensitive ordinal (Unicode code point) for strings, with no folding, normalization, locale collation, or coercion."
     display_name: "Less Than"
@@ -437,7 +437,7 @@ holon GreaterThanOperator.OperatorType {
   type MetaOperatorType.MetaHolonType
   extends OperatorType.HolonType
   Arity 2
-  OperatorCategory Ordering
+  OperatorCategory enum("Ordering")
   header {
     description: "Returns true iff the subject is ordered strictly after the comparison value under the value type's ordering semantics: numeric for integers, case-sensitive ordinal (Unicode code point) for strings, with no folding, normalization, locale collation, or coercion."
     display_name: "Greater Than"
@@ -453,7 +453,7 @@ holon LessThanOrEqualOperator.OperatorType {
   type MetaOperatorType.MetaHolonType
   extends OperatorType.HolonType
   Arity 2
-  OperatorCategory Ordering
+  OperatorCategory enum("Ordering")
   header {
     description: "Returns true iff the subject is ordered before or equal to the comparison value under the value type's ordering semantics: numeric for integers, case-sensitive ordinal (Unicode code point) for strings, with no folding, normalization, locale collation, or coercion."
     display_name: "Less Than Or Equal"
@@ -469,7 +469,7 @@ holon GreaterThanOrEqualOperator.OperatorType {
   type MetaOperatorType.MetaHolonType
   extends OperatorType.HolonType
   Arity 2
-  OperatorCategory Ordering
+  OperatorCategory enum("Ordering")
   header {
     description: "Returns true iff the subject is ordered after or equal to the comparison value under the value type's ordering semantics: numeric for integers, case-sensitive ordinal (Unicode code point) for strings, with no folding, normalization, locale collation, or coercion."
     display_name: "Greater Than Or Equal"
@@ -485,8 +485,8 @@ holon ContainsOperator.OperatorType {
   type MetaOperatorType.MetaHolonType
   extends OperatorType.HolonType
   Arity 2
-  OperatorCategory Matching
-  CaseMatching UnicodeDefaultCaseFold
+  OperatorCategory enum("Matching")
+  CaseMatching enum("UnicodeDefaultCaseFold")
   header {
     description: "Returns true iff the subject string contains the authored substring under the operator's case-matching policy. The substring is literal text, never a pattern; an empty substring matches every present string."
     display_name: "Contains"
@@ -502,8 +502,8 @@ holon StartsWithOperator.OperatorType {
   type MetaOperatorType.MetaHolonType
   extends OperatorType.HolonType
   Arity 2
-  OperatorCategory Matching
-  CaseMatching UnicodeDefaultCaseFold
+  OperatorCategory enum("Matching")
+  CaseMatching enum("UnicodeDefaultCaseFold")
   header {
     description: "Returns true iff the subject string begins with the authored prefix under the operator's case-matching policy. The prefix is literal text, never a pattern; an empty prefix matches every present string."
     display_name: "Starts With"
@@ -519,8 +519,8 @@ holon EndsWithOperator.OperatorType {
   type MetaOperatorType.MetaHolonType
   extends OperatorType.HolonType
   Arity 2
-  OperatorCategory Matching
-  CaseMatching UnicodeDefaultCaseFold
+  OperatorCategory enum("Matching")
+  CaseMatching enum("UnicodeDefaultCaseFold")
   header {
     description: "Returns true iff the subject string ends with the authored suffix under the operator's case-matching policy. The suffix is literal text, never a pattern; an empty suffix matches every present string."
     display_name: "Ends With"
