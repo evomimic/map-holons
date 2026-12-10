@@ -1,5 +1,6 @@
 //! Isolated probe-backed Commit retries through the fixture expectation model.
 
+mod commit_support;
 // This target runs initialized cases; suite bootstrap entrypoints are unused.
 #[allow(dead_code)]
 mod execution_steps;
@@ -8,6 +9,7 @@ mod fixture_cases {
     pub mod described_instance_helpers;
 }
 
+use commit_support::owns_key_index_occurrence;
 use core_types::{encode_smartlink_tag, CanonicalKey, DeleteSmartLinkOutcome, SmartLinkTagInput};
 use execution_steps::dance_test_runner::run_dance_test_case;
 use fixture_cases::commit_incomplete_fixture::commit_incomplete_fixture;
@@ -365,8 +367,6 @@ async fn published_rekey_is_reserved_before_key_index_retry_repairs_owns(
     control: &SmartLinkTestControl,
     loaded: &mut bool,
 ) {
-    use core_types::OccurrenceId;
-    use sha2::{Digest, Sha256};
     let scenario = fixture_cases::commit_incomplete_fixture::key_index_retry_fixture().unwrap();
     let case = &scenario.case;
     let mut state = TestExecutionState::new(
@@ -390,17 +390,11 @@ async fn published_rekey_is_reserved_before_key_index_retry_repairs_owns(
         state.context().get_space_holon().unwrap().unwrap().holon_id().unwrap().local_id().clone();
     // The historical-key index uses a stable occurrence derived from the complete key.
     // Occupy precisely that identity with a stale key so publication succeeds but indexing fails.
-    let mut hasher = Sha256::new();
-    hasher.update(b"map-holons:owns-key-index:v1\0");
-    hasher.update(scenario.key.as_bytes());
-    let digest = hasher.finalize();
-    let mut bytes = [0; 16];
-    bytes.copy_from_slice(&digest[..16]);
     let encoded = encode_smartlink_tag(&SmartLinkTagInput {
         target_id: HolonId::Local(root.clone()),
         relationship_name: CoreRelationshipTypeName::Owns.as_relationship_name(),
         canonical_key: CanonicalKey::new("stale.key-index-retry").unwrap(),
-        occurrence_id: Some(OccurrenceId(bytes)),
+        occurrence_id: Some(owns_key_index_occurrence(scenario.key)),
         relationship_property_values: PropertyMap::new(),
         target_property_cache_candidates: Vec::new(),
     })
@@ -414,6 +408,14 @@ async fn published_rekey_is_reserved_before_key_index_retry_repairs_owns(
         &mut query_loaded,
     )
     .await;
+    let published = saved_id(&state, &scenario.published);
+    let predecessor = CoreRelationshipTypeName::Predecessor.as_relationship_name();
+    let prior_links = control.live_links(published.clone(), predecessor.clone()).await;
+    assert_exact_relationship_ids(
+        "the interrupted Commit already wrote the successor's predecessor",
+        prior_links.iter().map(|link| link.target_id.local_id().clone()).collect(),
+        vec![root.clone()],
+    );
     assert!(!control
         .live_links(space.clone(), CoreRelationshipTypeName::Owns.as_relationship_name())
         .await
@@ -449,6 +451,12 @@ async fn published_rekey_is_reserved_before_key_index_retry_repairs_owns(
         &mut query_loaded,
     )
     .await;
+    assert_eq!(saved_id(&state, &scenario.published), published);
+    assert_eq!(
+        control.live_links(published, predecessor).await,
+        prior_links,
+        "replay must keep the same physical predecessor link"
+    );
     let rows =
         control.live_links(space, CoreRelationshipTypeName::Owns.as_relationship_name()).await;
     for key in ["Book.KeyIndexRetry.Old", scenario.key] {

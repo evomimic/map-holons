@@ -359,6 +359,7 @@ pub fn graph_overlap_retry_fixture() -> Result<GraphOverlapRetryScenario, HolonE
 pub struct KeyIndexRetryScenario {
     pub case: DancesTestCase,
     pub root: TestReference,
+    pub published: TestReference,
     pub first_attempt: usize,
     pub after_rejection: usize,
     pub key: &'static str,
@@ -442,10 +443,17 @@ pub fn key_index_retry_fixture() -> Result<KeyIndexRetryScenario, HolonError> {
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![],
-        vec![ExpectedRetryParticipant::new(published)],
+        vec![ExpectedRetryParticipant::new(published.clone())],
         None,
         None,
     )?;
     test_case.finalize(&fixture_context, &fixture_holons)?;
-    Ok(KeyIndexRetryScenario { case: test_case, root, first_attempt, after_rejection, key })
+    Ok(KeyIndexRetryScenario {
+        case: test_case,
+        root,
+        published,
+        first_attempt,
+        after_rejection,
+        key,
+    })
 }

@@ -104,7 +104,7 @@ pub(crate) struct CommitPerformanceMetrics {
     pub(crate) semantic_inverse_attempt_count: usize,
     keyed_owns_index_attempt_count: usize,
     smartlink_inserted_count: usize,
-    smartlink_already_present_count: usize,
+    pub(crate) smartlink_already_present_count: usize,
     owns_index_bucket: Option<(LocalId, RelationshipName)>,
     pub(crate) owns_bucket_loads: usize,
     pub(crate) owns_key_lookup_count: usize,

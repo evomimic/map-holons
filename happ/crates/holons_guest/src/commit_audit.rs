@@ -16,6 +16,8 @@ mod enabled {
         smartlink_creates: u64,
         /// Expansions reported by the Pass 2 write context.
         smartlink_bucket_loads: usize,
+        smartlink_write_bucket_loads: usize,
+        smartlink_already_present: usize,
         owns_bucket_loads: usize,
         owns_key_lookups: usize,
         lineage_root_reads: usize,
@@ -39,6 +41,8 @@ mod enabled {
             if let Some(audit) = audit {
                 audit.smartlink_bucket_loads =
                     metrics.smartlink_expansion_count + metrics.inverse_dedup_expansion_count;
+                audit.smartlink_write_bucket_loads = metrics.smartlink_expansion_count;
+                audit.smartlink_already_present = metrics.smartlink_already_present_count;
                 audit.owns_bucket_loads = metrics.owns_bucket_loads;
                 audit.owns_key_lookups = metrics.owns_key_lookup_count;
                 audit.lineage_root_reads = metrics.lineage_target_materialization_count;
