@@ -106,10 +106,9 @@ impl HolonServiceApi for Graph {
     ) -> Result<Holon, HolonError> {
         self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let mut properties = self.properties.get(&id.local_id().0[0]).cloned().unwrap_or_default();
-        properties.insert(
-            PropertyName("Key".into()),
-            BaseValue::StringValue(MapString(format!("node-{}", id.local_id().0[0]))),
-        );
+        properties.entry(PropertyName("Key".into())).or_insert_with(|| {
+            BaseValue::StringValue(MapString(format!("node-{}", id.local_id().0[0])))
+        });
         properties
             .entry(PropertyName("TypeName".into()))
             .or_insert(BaseValue::StringValue("Fixture".into()));
@@ -254,10 +253,13 @@ async fn reads_actual_default_values_with_different_scalar_types() {
     // Persisted value descriptors carry completed local flags and an explicit anchor lineage.
     graph.property(35, "DefinesInstanceTypeKind", BaseValue::BooleanValue(false.into()));
     graph.property(35, "TypeName", BaseValue::StringValue("BaseValueValueType".into()));
-    graph.edge(35, "Extends", &[38]);
-    graph.property(38, "DefinesInstanceTypeKind", BaseValue::BooleanValue(true.into()));
-    graph.property(38, "IsAbstractType", BaseValue::BooleanValue(true.into()));
-    graph.property(38, "TypeName", BaseValue::StringValue("ValueType".into()));
+    // Native layout follows the canonical anchor key, independently of its display name.
+    // Node 38 is reserved for the fixture's DerivedDescriptor carrier type.
+    graph.edge(35, "Extends", &[39]);
+    graph.property(39, "Key", BaseValue::StringValue("ValueType.TypeDescriptor".into()));
+    graph.property(39, "DefinesInstanceTypeKind", BaseValue::BooleanValue(true.into()));
+    graph.property(39, "IsAbstractType", BaseValue::BooleanValue(true.into()));
+    graph.property(39, "TypeName", BaseValue::StringValue("Broad value anchor label".into()));
     graph.edge(1, "ValueType", &[30]);
     graph.edge(2, "ValueType", &[31]);
     graph.property(1, "DefaultValue", BaseValue::StringValue("text".into()));
