@@ -10,6 +10,7 @@ use super::{
     },
     commit_validation_findings::make_finding_holons_best_effort,
 };
+use crate::commit_audit;
 use crate::persistence_layer::{
     delete_smartlink, expand_from_source, expand_from_source_by_key, get_holon, persist_holon,
     put_smartlink_cached, BucketAccess, SmartLinkWriteContext,
@@ -77,48 +78,64 @@ fn commit_profiling_enabled() -> bool {
 /// These are intentionally local to one commit invocation: guest state must not
 /// outlive the Wasm call, and the measurements must not alter commit behavior.
 #[derive(Default)]
-struct CommitPerformanceMetrics {
+pub(crate) struct CommitPerformanceMetrics {
     validation_micros: i64,
     commit_pass_1_micros: i64,
     commit_pass_2_micros: i64,
     holon_persist_count: usize,
     holon_persist_micros: i64,
-    relationship_descriptor_resolution_count: usize,
+    pub(crate) relationship_descriptor_resolution_count: usize,
     relationship_descriptor_resolution_skip_count: usize,
     relationship_descriptor_resolution_micros: i64,
     endpoint_resolution_count: usize,
     endpoint_resolution_micros: i64,
-    inverse_resolution_count: usize,
+    pub(crate) inverse_resolution_count: usize,
     inverse_resolution_skip_count: usize,
     inverse_resolution_micros: i64,
     smartlink_persist_count: usize,
     smartlink_persist_micros: i64,
-    smartlink_expansion_count: usize,
+    pub(crate) smartlink_expansion_count: usize,
     smartlink_expansion_skip_count: usize,
     smartlink_expansion_micros: i64,
     smartlink_expansion_links: usize,
     smartlink_action_create_count: usize,
     smartlink_action_create_micros: i64,
-    semantic_forward_attempt_count: usize,
-    semantic_inverse_attempt_count: usize,
+    pub(crate) semantic_forward_attempt_count: usize,
+    pub(crate) semantic_inverse_attempt_count: usize,
     keyed_owns_index_attempt_count: usize,
     smartlink_inserted_count: usize,
     smartlink_already_present_count: usize,
-    owns_key_lookup_count: usize,
+    owns_index_bucket: Option<(LocalId, RelationshipName)>,
+    pub(crate) owns_bucket_loads: usize,
+    pub(crate) owns_key_lookup_count: usize,
     owns_key_lookup_skip_count: usize,
     owns_key_lookup_micros: i64,
     owns_key_lookup_links: usize,
-    lineage_target_materialization_count: usize,
+    pub(crate) lineage_target_materialization_count: usize,
     lineage_target_materialization_skip_count: usize,
     lineage_target_materialization_micros: i64,
     exact_historical_read_count: usize,
     exact_historical_read_micros: i64,
-    inverse_dedup_expansion_count: usize,
+    pub(crate) inverse_dedup_expansion_count: usize,
     inverse_dedup_expansion_skip_count: usize,
     inverse_dedup_expansion_micros: i64,
     inverse_dedup_candidate_count: usize,
     inverse_dedup_membership_check_count: usize,
     inverse_dedup_skip_count: usize,
+    pub(crate) relationship_write_effects: usize,
+    pub(crate) successful_removal_effects: usize,
+}
+
+impl CommitPerformanceMetrics {
+    fn record_owns_bucket_load(&mut self, source: &LocalId, name: &RelationshipName) {
+        if self
+            .owns_index_bucket
+            .as_ref()
+            .is_some_and(|(space, owns)| source == space && name == owns)
+        {
+            self.owns_bucket_loads += 1;
+        }
+    }
 }
 
 /// Discovery-only attribution to the visited holon's direct describing type.
@@ -717,6 +734,8 @@ pub fn commit(
     let pass_started_at = performance_timestamp_micros();
     let mut smartlink_write_context = SmartLinkWriteContext::new(&publications);
     let owns_index_space_id = resolve_owns_index_space_id(context, staged_references)?;
+    performance_metrics.owns_index_bucket =
+        Some((owns_index_space_id.clone(), CoreRelationshipTypeName::Owns.as_relationship_name()));
     let mut key_index_maintenance = KeyIndexMaintenance::default();
     let mut lineage_roots = LineageRoots::new(&publications);
     let mut descriptor_facts = RelationshipDescriptorFacts::default();
@@ -866,6 +885,8 @@ pub fn commit(
             );
         }
     }
+
+    commit_audit::pass_2(&performance_metrics);
 
     #[cfg(feature = "commit-performance-profiling")]
     info!("[commit-relationship-preparation] descriptor_resolutions={} descriptor_resolution_skips={} descriptor_resolution_us={} endpoint_resolutions={} endpoint_resolution_us={}",
@@ -1115,7 +1136,9 @@ fn commit_relationship(
         // sequence. An Incomplete retry re-expands live links and reuses exact deletes.
         smartlink_write_context.invalidate(&link.source_id, &link.relationship_name);
         delete_smartlink(&link.smartlink_id)?;
+        performance_metrics.successful_removal_effects += 1;
         descriptor_effects.record_relationship_write(&link.source_id, &link.relationship_name);
+        performance_metrics.relationship_write_effects += 1;
     }
 
     if collection.get_members().is_empty() {
@@ -1656,6 +1679,7 @@ fn save_smartlinks_for_collection(
         };
 
         descriptor_effects.record_relationship_write(&forward_smartlink.source_id, &name);
+        performance_metrics.relationship_write_effects += 1;
         persist_smartlink(
             smartlink_write_context,
             forward_smartlink,
@@ -1682,7 +1706,6 @@ fn save_smartlinks_for_collection(
                 || {
                     let started_at = performance_timestamp_micros();
                     let links = expand_from_source(inverse_source_id, &inverse_name)?;
-                    performance_metrics.inverse_dedup_expansion_count += 1;
                     performance_metrics.inverse_dedup_candidate_count += links.len();
                     record_elapsed_micros(
                         started_at,
@@ -1691,8 +1714,15 @@ fn save_smartlinks_for_collection(
                     Ok(links)
                 },
             )?;
-            if access == BucketAccess::SkippedFirstExpansion {
-                performance_metrics.inverse_dedup_expansion_skip_count += 1;
+            match access {
+                BucketAccess::Expanded { .. } => {
+                    performance_metrics.inverse_dedup_expansion_count += 1;
+                    performance_metrics.record_owns_bucket_load(inverse_source_id, &inverse_name);
+                }
+                BucketAccess::SkippedFirstExpansion => {
+                    performance_metrics.inverse_dedup_expansion_skip_count += 1;
+                }
+                BucketAccess::Reused => {}
             }
             performance_metrics.inverse_dedup_membership_check_count += 1;
             if present {
@@ -1711,6 +1741,7 @@ fn save_smartlinks_for_collection(
         };
 
         descriptor_effects.record_relationship_write(&inverse_smartlink.source_id, &inverse_name);
+        performance_metrics.relationship_write_effects += 1;
         persist_smartlink(
             smartlink_write_context,
             inverse_smartlink,
@@ -1758,10 +1789,10 @@ fn persist_smartlink(
     record_elapsed_micros(started_at, &mut performance_metrics.smartlink_persist_micros);
     match category {
         SmartLinkWriteCategory::SemanticForward => {
-            performance_metrics.semantic_forward_attempt_count += 1
+            performance_metrics.semantic_forward_attempt_count += 1;
         }
         SmartLinkWriteCategory::SemanticInverse => {
-            performance_metrics.semantic_inverse_attempt_count += 1
+            performance_metrics.semantic_inverse_attempt_count += 1;
         }
         SmartLinkWriteCategory::KeyedOwnsIndex => {
             performance_metrics.keyed_owns_index_attempt_count += 1
@@ -1772,6 +1803,7 @@ fn persist_smartlink(
     match result.bucket_access {
         BucketAccess::Expanded { identity_count } => {
             performance_metrics.smartlink_expansion_count += 1;
+            performance_metrics.record_owns_bucket_load(&source_id, &relationship_name);
             performance_metrics.smartlink_expansion_micros +=
                 result.expansion_micros.unwrap_or_default();
             performance_metrics.smartlink_expansion_links += identity_count;
