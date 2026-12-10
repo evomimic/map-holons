@@ -52,6 +52,7 @@ impl DanceEnvelopeAdapter {
         let request_wire = DanceRequestWire::from(&request);
         let session = Some(Self::attach_session_state(context)?);
         Ok(DanceRequestEnvelope {
+            lineage_registry: None,
             visualizer_evaluations: None,
             request: DanceEnvelopeRequest::Legacy(request_wire),
             session,
@@ -69,6 +70,8 @@ impl DanceEnvelopeAdapter {
             session,
             descriptor_registry,
             visualizer_evaluations: _,
+            lineage_registry: _,
+            lineage_invalidations: _,
         } = envelope;
         let session_state = session.ok_or_else(|| HolonError::InvalidWireFormat {
             wire_type: "InternalDanceResponseEnvelope".to_string(),

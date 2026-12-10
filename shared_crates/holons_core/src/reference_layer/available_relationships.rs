@@ -17,10 +17,10 @@
 //! `InstanceRelationships` declarations license its instances, not the
 //! descriptor itself. The inverse side is consulted only for committed sources.
 
-use crate::descriptors::{
-    Descriptor, QualifiedRelationship, RelationshipDescriptor, RelationshipDirection,
-};
-use crate::reference_layer::{readable_impl::ReadableHolonImpl, ReadableHolon};
+use crate::descriptors::QualifiedRelationship;
+use crate::reference_layer::readable_impl::ReadableHolonImpl;
+#[cfg(test)]
+use crate::reference_layer::ReadableHolon;
 use core_types::HolonError;
 
 #[cfg(test)]
@@ -39,64 +39,41 @@ pub(crate) fn available_relationships_from_effective<T: ReadableHolonImpl + ?Siz
     available_relationships_from_effective_partition(source, effective, None)
 }
 
+/// Filters the governing EHD's prepared definitions by cardinality and source lifecycle.
+/// Explicit governing declarations remain eligible even outside type-navigation partitions.
 pub(crate) fn available_relationships_from_effective_partition<T: ReadableHolonImpl + ?Sized>(
     source: &T,
     effective: &crate::descriptors::EffectiveHolonDescriptor,
     singular: Option<bool>,
 ) -> Result<Vec<QualifiedRelationship>, HolonError> {
-    if !crate::descriptors::same_definition(
-        source.holon_descriptor()?.holon(),
-        effective.described_holon_type()?.holon(),
-    )? {
-        return Err(HolonError::InvalidParameter(
-            "EffectiveHolonDescriptor describes another HolonType".into(),
-        ));
-    }
-    let navigation = match singular {
-        Some(true) => effective.singular_navigable_relationships()?,
-        Some(false) => effective.plural_navigable_relationships()?,
-        None => effective.navigable_relationships()?,
+    use crate::descriptors::{
+        RelationshipDescriptor, RelationshipDirection, RelationshipNavigation,
     };
-    let navigable = navigation
-        .iter()
-        .map(|entry| entry.holon().full_reference_id_string())
-        .collect::<std::collections::HashSet<_>>();
-    let mut result = effective
-        .instance_relationships()?
-        .into_iter()
-        .map(|declared| QualifiedRelationship {
-            descriptor: RelationshipDescriptor::from_holon(declared.holon().clone()),
-            descriptor_direction: RelationshipDirection::Declared,
-        })
-        .collect::<Vec<_>>();
-    let declared_ids: std::collections::HashSet<_> =
-        result.iter().map(|entry| entry.descriptor.holon().full_reference_id_string()).collect();
-    if source.is_committed_source_impl()? {
-        let prepared = effective.prepared_schema()?;
-        result.extend(
-            navigation
-                .into_iter()
-                .filter(|relationship| {
-                    !declared_ids.contains(&relationship.holon().full_reference_id_string())
-                })
-                .map(|descriptor| {
-                    let updateable = prepared.relationships.iter().any(|entry| {
-                        entry.identity == descriptor.holon().full_reference_id_string()
-                            && entry.updateable
-                    });
-                    QualifiedRelationship {
-                        descriptor,
-                        descriptor_direction: if updateable {
-                            RelationshipDirection::Declared
-                        } else {
-                            RelationshipDirection::Inverse
-                        },
-                    }
-                }),
-        );
+    let reference = source.holon_reference_impl();
+    effective.require_instance(&reference)?;
+    let committed = source.is_committed_source_impl()?;
+    let mut selected = Vec::new();
+    let mut plural_targets = Vec::new();
+    for (reference, metadata) in effective.prepared_relationship_members(singular)? {
+        if !metadata.is_available(committed, singular)? {
+            continue;
+        }
+        if metadata.navigation == Some(RelationshipNavigation::Plural) {
+            plural_targets.push(reference.clone());
+        }
+        selected.push(QualifiedRelationship {
+            descriptor: RelationshipDescriptor::from_holon(reference),
+            descriptor_direction: if metadata.updateable {
+                RelationshipDirection::Declared
+            } else {
+                RelationshipDirection::Inverse
+            },
+        });
     }
-    result.retain(|entry| navigable.contains(&entry.descriptor.holon().full_reference_id_string()));
-    Ok(result)
+    if singular != Some(true) {
+        effective.warm_saved_targets(&plural_targets);
+    }
+    Ok(selected)
 }
 
 #[cfg(test)]
@@ -272,6 +249,13 @@ mod tests {
         let names = qualified_names(&available_relationships(&staged_source)?)?;
 
         assert_eq!(names, vec![("MemberOf".to_string(), RelationshipDirection::Declared)]);
+        let reference: HolonReference = (&staged_source).into();
+        let effective = reference.effective_descriptor()?;
+        assert!(effective.get_available_relationship_by_name(&reference, "MemberOf").is_ok());
+        assert!(matches!(
+            effective.get_available_relationship_by_name(&reference, "Authors"),
+            Err(HolonError::DescriptorDeclarationNotFound { .. })
+        ));
         Ok(())
     }
 
@@ -288,6 +272,11 @@ mod tests {
         assert!(names.contains(&("MemberOf".to_string(), RelationshipDirection::Declared)));
         assert!(names.contains(&("Authors".to_string(), RelationshipDirection::Inverse)));
         assert_eq!(names.len(), 2);
+        let reference: HolonReference = (&staged_source).into();
+        assert!(reference
+            .effective_descriptor()?
+            .get_available_relationship_by_name(&reference, "Authors")
+            .is_ok());
         Ok(())
     }
 

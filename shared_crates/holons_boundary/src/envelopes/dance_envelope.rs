@@ -30,6 +30,8 @@ pub enum DanceEnvelopeResponse {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct DanceRequestEnvelope {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lineage_registry: Option<crate::LineageRegistryWire>,
     /// Separate evaluation participant, admitted only for canonical composition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visualizer_evaluations: Option<crate::VisualizerEvaluationsWire>,
@@ -42,6 +44,19 @@ pub struct DanceRequestEnvelope {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct DanceResponseEnvelope {
+    /// Actual attempted evolutionary writes, separate from optional selections.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_lineage_invalidations"
+    )]
+    pub lineage_invalidations: Option<Vec<core_types::LineageId>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_lineage_return"
+    )]
+    pub lineage_registry: Option<crate::LineageRegistryWire>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visualizer_evaluations: Option<crate::VisualizerEvaluationsWire>,
     /// Optional cache data must never invalidate the authoritative persistence response.
@@ -53,6 +68,36 @@ pub struct DanceResponseEnvelope {
     pub descriptor_registry: Option<crate::DescriptorRegistryWire>,
     pub response: DanceEnvelopeResponse,
     pub session: Option<SessionStateWire>,
+}
+
+fn deserialize_lineage_invalidations<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<core_types::LineageId>>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Effects {
+        Valid(Vec<core_types::LineageId>),
+        Malformed(serde::de::IgnoredAny),
+    }
+    Ok(match Option::<Effects>::deserialize(deserializer)? {
+        Some(Effects::Valid(roots)) => Some(roots),
+        _ => None,
+    })
+}
+
+fn deserialize_lineage_return<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<crate::LineageRegistryWire>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Return {
+        Valid(crate::LineageRegistryWire),
+        Malformed(serde::de::IgnoredAny),
+    }
+    Ok(match Option::<Return>::deserialize(deserializer)? {
+        Some(Return::Valid(value)) => Some(value),
+        _ => None,
+    })
 }
 
 fn deserialize_registry_return<'de, D: serde::Deserializer<'de>>(
@@ -90,6 +135,8 @@ mod tests {
         assert!(matches!(envelope.request, DanceEnvelopeRequest::Invocation { .. }));
         assert_eq!(serde_json::to_value(envelope).unwrap(), wire);
         let failure = DanceResponseEnvelope {
+            lineage_invalidations: None,
+            lineage_registry: None,
             visualizer_evaluations: None,
             descriptor_registry: None,
             response: DanceEnvelopeResponse::Reference {
@@ -102,9 +149,10 @@ mod tests {
     }
     #[test]
     fn malformed_optional_registry_does_not_destroy_commit_response() {
-        let wire = json!({"response":{"result":{"Err":{"InvalidParameter":"authoritative outcome"}}},"session":null,"descriptor_registry":{"owner":"malformed"}});
+        let wire = json!({"response":{"result":{"Err":{"InvalidParameter":"authoritative outcome"}}},"session":null,"descriptor_registry":{"owner":"malformed"},"lineage_registry":{"owner":"malformed"}});
         let envelope: DanceResponseEnvelope = serde_json::from_value(wire).unwrap();
         assert!(envelope.descriptor_registry.is_none());
+        assert!(envelope.lineage_registry.is_none());
         assert!(matches!(envelope.response, DanceEnvelopeResponse::Reference { result: Err(_) }));
     }
 }

@@ -76,3 +76,5 @@ pub use type_names::{
     CorePropertyTypeName, CoreRelationshipTypeName, CoreValueTypeName, OperatorName, ToCommandName,
     ToOperatorName, ToPropertyName, ToRelationshipName,
 };
+
+pub use holons_core::{AdoptedEuConfiguration, EuAffiliation, LineageReference};

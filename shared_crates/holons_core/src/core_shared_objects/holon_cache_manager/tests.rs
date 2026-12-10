@@ -429,6 +429,11 @@ fn all_relationship_reads_preserve_declared_content_outside_prepared_navigation(
             ]
             .into_iter()
             .map(|(id, name, policy)| crate::descriptors::PreparedRelationship {
+                navigation: Some(if id == 6 {
+                    crate::descriptors::RelationshipNavigation::Singular
+                } else {
+                    crate::descriptors::RelationshipNavigation::Plural
+                }),
                 identity: reference(id).full_reference_id_string(),
                 name: name.to_relationship_name(),
                 policy,
@@ -450,8 +455,13 @@ fn all_relationship_reads_preserve_declared_content_outside_prepared_navigation(
             &source,
             &source.effective_descriptor()?,
         )?;
-    assert_eq!(available.len(), 1);
-    assert_eq!(available[0].descriptor.base_relationship_name()?.to_string(), "Moving");
+    assert_eq!(available.len(), 3, "instance availability retains the full declared contract");
+    assert!(available.iter().any(|entry| entry
+        .descriptor
+        .base_relationship_name()
+        .unwrap()
+        .to_string()
+        == "Frozen"));
 
     let all = source.all_related_holons()?;
     let frozen = all
@@ -519,6 +529,11 @@ fn prepared_cache_fixture() -> Result<
             relationships: definitions
                 .into_iter()
                 .map(|(id, name, policy, updateable)| PreparedRelationship {
+                    navigation: Some(if id == 15 {
+                        crate::descriptors::RelationshipNavigation::Disabled
+                    } else {
+                        crate::descriptors::RelationshipNavigation::Plural
+                    }),
                     identity: reference(id).full_reference_id_string(),
                     name: name.to_relationship_name(),
                     policy,
@@ -669,6 +684,7 @@ fn descriptor_sources_keep_guest_binding_of_their_own_ancestry() -> Result<(), H
             relationships: [(5, "Frozen"), (16, "Extends")]
                 .into_iter()
                 .map(|(id, name)| PreparedRelationship {
+                    navigation: Some(crate::descriptors::RelationshipNavigation::Plural),
                     identity: reference(id).full_reference_id_string(),
                     name: name.to_relationship_name(),
                     policy: RelationshipCachePolicy::Reuse,
@@ -719,6 +735,7 @@ fn prepared_binding_preserves_exact_versions_and_rejects_ambiguous_names() -> Re
         relationships: [(&first, "First"), (&second, "Second")]
             .into_iter()
             .map(|(reference, name)| PreparedRelationship {
+                navigation: Some(crate::descriptors::RelationshipNavigation::Plural),
                 identity: reference.full_reference_id_string(),
                 name: name.to_relationship_name(),
                 policy: RelationshipCachePolicy::Reuse,

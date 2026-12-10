@@ -11,3 +11,6 @@ mod visualizer_evaluations_wire;
 pub use visualizer_evaluations_wire::VisualizerEvaluationsWire;
 
 mod registry_owner;
+
+mod lineage_registry_wire;
+pub use lineage_registry_wire::LineageRegistryWire;

@@ -1,5 +1,5 @@
 mod discovery_evidence;
-mod holon_handler;
+mod holon_command_handler;
 mod load_request_completion;
 mod prepared_load_description;
 mod runtime;

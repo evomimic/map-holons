@@ -26,7 +26,7 @@ mod prepared_schema;
 pub use effective_schema::{
     ComputedEffectiveSchema, EffectiveContribution, EffectiveNameIndex, EffectiveVocabulary,
 };
-pub use prepared_schema::{PreparedRelationship, PreparedSchema};
+pub use prepared_schema::{PreparedRelationship, PreparedSchema, RelationshipNavigation};
 pub mod effective_relationships;
 pub use effective_holon_descriptor::{
     construct_effective_holon_descriptor, EffectiveHolonDescriptor, EffectiveSchemaContribution,

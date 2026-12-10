@@ -262,6 +262,53 @@ impl ClientHolonService {
 }
 
 impl HolonServiceApi for ClientHolonService {
+    fn lineage_affiliation_internal(
+        &self,
+        _context: &Arc<TransactionContext>,
+        root: &HolonId,
+    ) -> Result<holons_core::EuAffiliation, HolonError> {
+        if !matches!(root, HolonId::Local(_)) {
+            return Err(HolonError::NotImplemented("External lineage affiliation".into()));
+        }
+        // This provider supports the current explicitly unaffiliated-only schema.
+        // Identity acquisition and guest admission still fail on unreadable roots.
+        Ok(holons_core::EuAffiliation::Unaffiliated)
+    }
+
+    fn calculate_latest_settled_internal(
+        &self,
+        context: &Arc<TransactionContext>,
+        root: &core_types::LineageId,
+        hint: holons_core::RelationshipReadHint,
+    ) -> Result<Option<LocalId>, HolonError> {
+        let name = if hint == holons_core::RelationshipReadHint::RequireFresh {
+            "refresh_lineage"
+        } else {
+            "resolve_lineage"
+        };
+        let request = holons_core::dances::DanceRequest::new(
+            name.into(),
+            holons_core::dances::DanceType::Standalone,
+            RequestBody::HolonId(HolonId::Local(root.as_local_id().clone())),
+        );
+        let response =
+            run_future_synchronously(async move { context.initiate_dance(request).await })?;
+        if let Some(error) = response.error {
+            return Err(error);
+        }
+        match (response.status_code, response.body) {
+            (ResponseStatusCode::OK, ResponseBody::None) => Ok(None),
+            (
+                ResponseStatusCode::OK,
+                ResponseBody::HolonReference(HolonReference::Smart(reference)),
+            ) => match reference.holon_id() {
+                HolonId::Local(id) => Ok(Some(id)),
+                _ => Err(HolonError::InvalidState("Returned lineage selection is external".into())),
+            },
+            (_, _) => Err(HolonError::InvalidState("Invalid lineage selection response".into())),
+        }
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }

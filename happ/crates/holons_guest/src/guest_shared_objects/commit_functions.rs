@@ -180,6 +180,23 @@ fn record_elapsed_micros(started_at: Option<i64>, total: &mut i64) {
     }
 }
 
+/// Fences any selection observed while topology publication was still in progress,
+/// including an early return after partial writes. Optional cache cleanup never
+/// changes the authoritative Commit outcome.
+struct EvolutionaryPublicationGuard {
+    registry: Arc<holons_core::lineage_resolution::registry::LineageResolutionRegistry>,
+    roots: HashSet<core_types::LineageId>,
+}
+impl Drop for EvolutionaryPublicationGuard {
+    fn drop(&mut self) {
+        for root in &self.roots {
+            if let Err(error) = self.registry.invalidate(root) {
+                warn!("Post-topology lineage invalidation failed: {error}");
+            }
+        }
+    }
+}
+
 /// Captures the committed source selected for relationship persistence.
 ///
 /// Relationship SmartLinks are anchored to the committed source selected in Pass 1.
@@ -731,6 +748,15 @@ pub fn commit(
     // This avoids re-entrant locking when a relationship includes a self-edge.
     // This context is deliberately narrower than TransactionContext: it represents only the
     // bounded relationship write set for this commit invocation.
+    let _publication_guard = EvolutionaryPublicationGuard {
+        registry: context.lineage_registry(),
+        roots: holons_core::lineage_resolution::publication_lineages(context, staged_references)?,
+    };
+    for root in &_publication_guard.roots {
+        if let Err(error) = context.lineage_registry().invalidate(root) {
+            warn!("Lineage invalidation before topology writes failed: {error}");
+        }
+    }
     let pass_started_at = performance_timestamp_micros();
     let mut smartlink_write_context = SmartLinkWriteContext::new(&publications);
     let owns_index_space_id = resolve_owns_index_space_id(context, staged_references)?;
@@ -1037,6 +1063,19 @@ fn commit_holon(
 
     if let Holon::Staged(staged_holon) = &mut *holon_write {
         let staged_state = staged_holon.get_staged_state();
+        // This provider supports only unaffiliated lineages. No hypothetical EU
+        // association is read or copied. Keep the publication boundary explicit
+        // so future schema support must supply the authoritative root fact here.
+        use holons_core::lineage_resolution::{
+            validate_affiliation_publication, AffiliationPublication,
+        };
+        let established = holons_core::EuAffiliation::Unaffiliated;
+        let publication = match staged_state {
+            StagedState::ForCreate => AffiliationPublication::FirstRoot,
+            StagedState::ForUpdateNewVersion => AffiliationPublication::Successor(&established),
+            _ => AffiliationPublication::PublishedRoot(&established),
+        };
+        validate_affiliation_publication(publication, None)?;
 
         match staged_state {
             // === CREATE NEW NODE ============================================================
@@ -1052,6 +1091,11 @@ fn commit_holon(
                     &mut performance_metrics.holon_persist_micros,
                 );
 
+                if let Err(error) =
+                    context.lineage_registry().invalidate(&stored.version_metadata.lineage_root())
+                {
+                    warn!("Post-publication lineage invalidation failed: {error}");
+                }
                 staged_holon.to_committed(stored.version_metadata.version_id.clone())?;
                 Ok(CommitOutcome::Saved { published: Some(stored.version_metadata) })
             }
@@ -1084,6 +1128,11 @@ fn commit_holon(
                     &mut performance_metrics.holon_persist_micros,
                 );
 
+                if let Err(error) =
+                    context.lineage_registry().invalidate(&stored.version_metadata.lineage_root())
+                {
+                    warn!("Post-publication lineage invalidation failed: {error}");
+                }
                 staged_holon.to_committed(stored.version_metadata.version_id.clone())?;
                 Ok(CommitOutcome::Saved { published: Some(stored.version_metadata) })
             }

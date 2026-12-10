@@ -5,6 +5,29 @@ use core_types::{HolonError, HolonId, RelationshipName};
 use serde::{Deserialize, Serialize};
 use type_names::CorePropertyTypeName;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RelationshipNavigation {
+    Disabled,
+    Singular,
+    Plural,
+}
+
+impl RelationshipNavigation {
+    pub(crate) fn from_descriptor(
+        relationship: &RelationshipDescriptor,
+    ) -> Result<Self, HolonError> {
+        Ok(match relationship.effective_cardinality()?.maximum {
+            Some(0) => Self::Disabled,
+            Some(1) => Self::Singular,
+            _ => Self::Plural,
+        })
+    }
+
+    pub(crate) fn matches(self, singular: Option<bool>) -> bool {
+        self != Self::Disabled && singular.is_none_or(|value| value == (self == Self::Singular))
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PreparedRelationship {
     pub identity: String,
@@ -12,6 +35,40 @@ pub struct PreparedRelationship {
     /// Scalar projection acquired through RelationshipDescriptor in the construction guest.
     pub policy: RelationshipCachePolicy,
     pub updateable: bool,
+    /// Prepared for the complete contract, including members outside type navigation.
+    #[serde(default)]
+    pub navigation: Option<RelationshipNavigation>,
+}
+
+impl PreparedRelationship {
+    /// Prepares relationship facts through the descriptor's existing semantic accessors.
+    pub(crate) fn from_descriptor(
+        relationship: &RelationshipDescriptor,
+    ) -> Result<Self, HolonError> {
+        let navigation = RelationshipNavigation::from_descriptor(relationship)?;
+        let updateable = relationship.direction()? == RelationshipDirection::Declared;
+        let policy = relationship.membership_cache_policy()?;
+        Ok(Self {
+            identity: relationship.holon().full_reference_id_string(),
+            name: relationship.base_relationship_name()?,
+            policy,
+            updateable,
+            navigation: Some(navigation),
+        })
+    }
+
+    /// Tests prepared navigation limits and the source's committed state without reading schema.
+    /// Missing navigation metadata is an error; inverse navigation requires a committed source.
+    pub(crate) fn is_available(
+        &self,
+        committed: bool,
+        singular: Option<bool>,
+    ) -> Result<bool, HolonError> {
+        let navigation = self.navigation.ok_or_else(|| {
+            HolonError::InvalidState("Missing prepared navigation classification".into())
+        })?;
+        Ok(navigation.matches(singular) && (committed || self.updateable))
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -41,26 +98,20 @@ impl PreparedSchema {
         };
         prepared.key_rule_strategy = Some(computed.classify_effective_key_rule()?);
         let mut policies = std::collections::HashSet::new();
+        let navigation = computed.navigable_relationships()?;
         // A meta-type's explicit declared contract licenses its descriptor
         // instances even when endpoint filtering omits it from that meta-type's
         // own navigation. Policy metadata must retain those exact declarations.
         for occurrence in computed
             .contributions(type_names::CoreRelationshipTypeName::InstanceRelationships)
             .iter()
-            .chain(computed.navigable_relationships()?.iter())
+            .chain(navigation.iter())
         {
             if !policies.insert(occurrence.member.full_reference_id_string()) {
                 continue;
             }
             let relationship = RelationshipDescriptor::from_holon(occurrence.member.clone());
-            let updateable = relationship.direction()? == RelationshipDirection::Declared;
-            let policy = relationship.membership_cache_policy()?;
-            prepared.relationships.push(PreparedRelationship {
-                identity: relationship.holon().full_reference_id_string(),
-                name: relationship.base_relationship_name()?,
-                policy,
-                updateable,
-            });
+            prepared.relationships.push(PreparedRelationship::from_descriptor(&relationship)?);
         }
         if computed.lineage.iter().all(|reference| matches!(reference, HolonReference::Smart(_))) {
             prepared.navigation_members = computed
@@ -241,6 +292,13 @@ mod tests {
             endpoint.into(),
         )?;
         declared.with_property_value("IsDefinitional", true)?;
+        let constraint_type =
+            new_holon_type_descriptor(&context, "cardinality-type", "CardinalityConstraint")?;
+        let mut constraint = super::super::test_support::new_test_holon(&context, "bounds")?;
+        constraint.add_related_holons(R::DescribedBy, vec![constraint_type.into()])?;
+        constraint.with_property_value("Minimum", 0i64)?;
+        constraint.with_property_value("Maximum", 1i64)?;
+        declared.add_related_holons(R::Constraints, vec![constraint.into()])?;
         meta_type.add_related_holons(R::InstanceRelationships, vec![declared.clone().into()])?;
         let computed = ComputedEffectiveSchema::resolve(&meta_type.into())?;
         assert!(computed.navigable_relationships()?.is_empty());

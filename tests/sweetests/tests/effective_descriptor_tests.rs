@@ -60,12 +60,126 @@ async fn effective_descriptors_preserve_session_and_transport_contracts() {
     let runtime = runtime_for_bootstrapped_space(initiator.clone(), anchor.clone());
     assert!(runtime.session().descriptor_registry().is_empty().unwrap());
     value_and_property_wrappers_reuse_guest_derived_products(runtime).await;
+    descriptor_endpoints_survive_guest_preparation(runtime_for_bootstrapped_space(
+        initiator.clone(),
+        anchor.clone(),
+    ))
+    .await;
     let recorder =
         Arc::new(CommitReturnRecorder { backend: backend.clone(), samples: Default::default() });
     let runtime =
         runtime_for_bootstrapped_space(Arc::new(TrustChannel::new(recorder.clone())), anchor);
     cold_commit_returns_guest_products_for_the_next_attempt(runtime, recorder).await;
     backend.shutdown().await;
+}
+
+async fn descriptor_endpoints_survive_guest_preparation(runtime: Runtime) {
+    let MapResult::TransactionCreated { tx_id } = runtime
+        .execute_command(
+            MapCommand::Space(SpaceCommand::BeginTransaction),
+            ExecutionPolicy::default(),
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("expected transaction")
+    };
+    let context = runtime.session().get_transaction(&tx_id).unwrap();
+    for (key, source_key, target_key) in [
+        (
+            "(RelationshipType.TypeDescriptor)-[SourceType]->(HolonType.TypeDescriptor)",
+            "RelationshipType.TypeDescriptor",
+            "HolonType.TypeDescriptor",
+        ),
+        (
+            "(ActionSalienceOverride.HolonType)-[OverrideOfUsage]->(VisualizerUsage.HolonType)",
+            "ActionSalienceOverride.HolonType",
+            "VisualizerUsage.HolonType",
+        ),
+    ] {
+        let source: HolonReference =
+            context.lookup().get_saved_holon_by_key(&MapString(key.into())).unwrap().into();
+        // Inspecting the relationship descriptor uses EHD(D(T)), not EHD(T).
+        let schema = source.effective_descriptor().unwrap();
+        let reused = source.effective_descriptor().unwrap();
+        assert_eq!(schema.holon(), reused.holon(), "the existing EHD cache is reused");
+        let MapResult::Reference(effective) = runtime
+            .execute_command(
+                MapCommand::Holon(HolonCommand {
+                    context: context.clone(),
+                    target: source.clone(),
+                    action: HolonAction::Read(ReadableHolonAction::GetEffectiveDescriptor),
+                }),
+                ExecutionPolicy::default(),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("expected effective descriptor")
+        };
+        let MapResult::QualifiedRelationships(available) = runtime
+            .execute_command(
+                MapCommand::Holon(HolonCommand {
+                    context: context.clone(),
+                    target: source.clone(),
+                    action: HolonAction::Read(
+                        ReadableHolonAction::GetAvailableRelationshipsFromEffective {
+                            descriptor: effective,
+                            singular: Some(true),
+                        },
+                    ),
+                }),
+                ExecutionPolicy::default(),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("expected singular relationships")
+        };
+        for (name, target_key) in [
+            (CoreRelationshipTypeName::SourceType, source_key),
+            (CoreRelationshipTypeName::TargetType, target_key),
+        ] {
+            assert!(
+                available.iter().any(|entry| entry.descriptor.base_relationship_name().unwrap()
+                    == name.clone().to_relationship_name()),
+                "missing endpoint {name:?}"
+            );
+            let typed = runtime
+                .execute_command(
+                    MapCommand::Holon(HolonCommand {
+                        context: context.clone(),
+                        target: source.clone(),
+                        action: HolonAction::Read(ReadableHolonAction::GetDescribedRelatedHolons {
+                            name: name.clone().to_relationship_name(),
+                        }),
+                    }),
+                    ExecutionPolicy::default(),
+                )
+                .await
+                .expect("an enumerated endpoint must also support typed navigation");
+            assert!(matches!(typed, MapResult::DescribedCollection(_)));
+            let expected: HolonReference = context
+                .lookup()
+                .get_saved_holon_by_key(&MapString(target_key.into()))
+                .unwrap()
+                .into();
+            let targets = source.related_holons(name).unwrap();
+            assert_eq!(targets.read().unwrap().get_members().len(), 1);
+            assert_eq!(
+                targets.read().unwrap().get_members()[0].holon_id().unwrap(),
+                expected.holon_id().unwrap()
+            );
+        }
+        context.space_read_handle().reset_session().unwrap();
+        assert!(matches!(
+            schema.available_singular_relationships(&source),
+            Err(HolonError::ObsoleteSession)
+        ));
+        let refreshed = source.effective_descriptor().unwrap();
+        assert!(refreshed.get_available_relationship_by_name(&source, "SourceType").is_ok());
+        assert!(refreshed.get_available_relationship_by_name(&source, "TargetType").is_ok());
+    }
 }
 
 async fn guest_construction_returns_a_retained_sealed_schema_graph(runtime: Runtime) {

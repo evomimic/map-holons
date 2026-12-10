@@ -8,6 +8,7 @@
 // Public Modules
 pub mod core_shared_objects;
 pub mod descriptors;
+pub mod lineage_resolution;
 pub mod query_layer;
 pub mod reference_layer;
 // Utility modules (if needed outside the crate)
@@ -36,9 +37,10 @@ pub use descriptors::{
     ValidExtendsLineage, ValueDescriptor, ValueDescriptorKind,
 };
 pub use reference_layer::{
-    assert_reference_transaction_compatible, DefinitionIdentity, Divergence, EquivalenceOutcome,
-    EquivalenceResolver, HolonReference, HolonServiceApi, HolonSpaceBehavior, HolonStagingBehavior,
-    LineageIdentity, NoOpResolver, NodeResolution, ReadableHolon, SmartReference, StagedReference,
+    assert_reference_transaction_compatible, AdoptedEuConfiguration, DefinitionIdentity,
+    Divergence, EquivalenceOutcome, EquivalenceResolver, EuAffiliation, HolonReference,
+    HolonServiceApi, HolonSpaceBehavior, HolonStagingBehavior, LineageIdentity, LineageReference,
+    NoOpResolver, NodeResolution, ReadableHolon, SmartReference, StagedReference,
     TransientHolonBehavior, TransientReference, WritableHolon,
 };
 // pub use utils::*;

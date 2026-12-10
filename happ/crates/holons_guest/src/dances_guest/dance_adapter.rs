@@ -22,8 +22,21 @@ use holons_core::{
 /// This function is responsible for ingress binding, runtime dispatch, and egress projection.
 #[hdk_extern]
 pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceResponseEnvelope> {
-    let DanceRequestEnvelope { request, session, descriptor_registry, visualizer_evaluations } =
-        envelope;
+    let DanceRequestEnvelope {
+        request,
+        session,
+        descriptor_registry,
+        visualizer_evaluations,
+        lineage_registry,
+    } = envelope;
+    if lineage_registry.is_some()
+        && !matches!(&request, DanceEnvelopeRequest::Legacy(r) if matches!(r.dance_name.0.as_str(), "resolve_lineage" | "refresh_lineage"))
+    {
+        return Ok(create_error_response_envelope(
+            HolonError::InvalidParameter("Lineage carrier requires a consuming operation".into()),
+            session,
+        ));
+    }
     if descriptor_registry.is_some()
         && !matches!(&request, DanceEnvelopeRequest::Legacy(request) if request.dance_name.0 == "commit")
     {
@@ -62,6 +75,8 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
         };
 
         return Ok(DanceResponseEnvelope {
+            lineage_invalidations: None,
+            lineage_registry: None,
             visualizer_evaluations: None,
             descriptor_registry: None,
             response: DanceEnvelopeResponse::Legacy(response_wire),
@@ -93,6 +108,22 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
     ) {
         Ok(ctx) => ctx,
         Err(error) => return Ok(create_error_response_envelope(error, session)),
+    };
+    let _lineage_owner = if let Some(wire) = lineage_registry {
+        match wire.bind(&context) {
+            Ok(registry) => {
+                context.attach_lineage_registry(registry.clone());
+                Some(registry)
+            }
+            Err(error) => return Ok(create_error_response_envelope(error, session)),
+        }
+    } else if matches!(
+        dance_name.0.as_str(),
+        "resolve_lineage" | "refresh_lineage" | "commit" | "load_holons" | "delete_holon"
+    ) {
+        Some(context.lineage_registry())
+    } else {
+        None
     };
     let hydration_micros = elapsed_micros(hydration_started_at);
 
@@ -168,7 +199,22 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
             session_export_micros, elapsed_micros(total_started_at));
     }
 
+    let lineage_registry = if matches!(dance_name.0.as_str(), "resolve_lineage" | "refresh_lineage")
+    {
+        holons_boundary::LineageRegistryWire::capture_return(&context.lineage_registry()).ok()
+    } else {
+        None
+    };
     Ok(DanceResponseEnvelope {
+        lineage_invalidations: if matches!(
+            dance_name.0.as_str(),
+            "commit" | "load_holons" | "delete_holon"
+        ) {
+            context.lineage_registry().invalidated_lineages().ok()
+        } else {
+            None
+        },
+        lineage_registry,
         visualizer_evaluations: None,
         descriptor_registry,
         response: DanceEnvelopeResponse::Legacy(response_wire),
@@ -196,6 +242,8 @@ fn execute_invocation_envelope(
         Ok(context) => context,
         Err(error) => {
             return DanceResponseEnvelope {
+                lineage_invalidations: None,
+                lineage_registry: None,
                 visualizer_evaluations: None,
                 descriptor_registry: None,
                 response: DanceEnvelopeResponse::Reference { result: Err(error) },
@@ -207,14 +255,18 @@ fn execute_invocation_envelope(
     let request_started = timestamp();
     let mut evaluations = None;
     let mut constructing = false;
+    let mut may_persist = false;
     let mut request_us = 0;
     let mut execute_us = 0;
     let mut output_us = 0;
+    let _lineage_owner = context.lineage_registry();
     let result = (|| {
         let mut reference = invocation.bind(&context)?;
         reference.with_property_value("InvocationSource", "TrustChannel")?;
         let invocation = DanceInvocation::new(reference)?;
-        let composition = invocation.dance_name()?.to_string() == "ResolveComposition";
+        let invocation_name = invocation.dance_name()?.to_string();
+        let composition = invocation_name == "ResolveComposition";
+        may_persist = matches!(invocation_name.as_str(), "Commit" | "LoadHolons" | "DeleteHolon");
         if evaluations_wire.is_some() && !composition {
             return Err(HolonError::InvalidParameter(
                 "Evaluation carrier requires ResolveComposition".into(),
@@ -269,6 +321,12 @@ fn execute_invocation_envelope(
         (result, _) => (result, None),
     };
     DanceResponseEnvelope {
+        lineage_invalidations: if may_persist {
+            context.lineage_registry().invalidated_lineages().ok()
+        } else {
+            None
+        },
+        lineage_registry: None,
         visualizer_evaluations,
         descriptor_registry: None,
         response: DanceEnvelopeResponse::Reference { result },
@@ -308,6 +366,8 @@ fn create_error_response_envelope(
     };
 
     DanceResponseEnvelope {
+        lineage_invalidations: None,
+        lineage_registry: None,
         visualizer_evaluations: None,
         descriptor_registry: None,
         response: DanceEnvelopeResponse::Legacy(response_wire),

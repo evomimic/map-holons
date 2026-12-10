@@ -584,3 +584,231 @@ async fn integrity_accepts_an_update_targeting_a_lineage_root() {
         get_holon(&backend, &authored).await.expect("the authored update must be readable");
     assert_eq!(stored.version_metadata.lineage_id, Some(LineageId(root_id)));
 }
+
+#[derive(Debug)]
+struct LineageMeasuredTransport {
+    backend: std::sync::Arc<MockConductorConfig>,
+    recording: std::sync::atomic::AtomicBool,
+    samples: std::sync::Mutex<Vec<(String, bool, usize, usize, u128)>>,
+}
+#[async_trait::async_trait]
+impl holons_trust_channel::DanceEnvelopeTransport for LineageMeasuredTransport {
+    async fn initiate_dance_envelope(
+        &self,
+        request: holons_boundary::DanceRequestEnvelope,
+    ) -> Result<holons_boundary::DanceResponseEnvelope, core_types::HolonError> {
+        use holochain::prelude::ExternIO;
+        use std::sync::atomic::Ordering;
+        if !self.recording.load(Ordering::Relaxed) {
+            return self.backend.initiate_dance_envelope(request).await;
+        }
+        let label = request.request.transport_label().to_owned();
+        let carries_registry = request.lineage_registry.is_some();
+        let outbound = ExternIO::encode(&request).unwrap().as_bytes().len();
+        let started = std::time::Instant::now();
+        let response = self.backend.initiate_dance_envelope(request).await?;
+        let elapsed = started.elapsed().as_micros();
+        let inbound = ExternIO::encode(&response).unwrap().as_bytes().len();
+        self.samples.lock().unwrap().push((label, carries_registry, outbound, inbound, elapsed));
+        Ok(response)
+    }
+}
+
+/// Settlement consumes persisted topology and native Deletes while exact storage
+/// continues to expose the historical version that was retracted. Selection and
+/// retraction use the real client/Trust Channel boundary; substrate evidence is
+/// independently inspected through native storage calls.
+#[tokio::test(flavor = "multi_thread")]
+async fn latest_settled_uses_native_topology_and_delete_evidence() {
+    use holons_core::{ReadableHolon, RelationshipReadHint, SmartReference};
+    use std::sync::Arc;
+    let backend = setup_test_conductor().await;
+    let measured = Arc::new(LineageMeasuredTransport {
+        backend: backend.clone(),
+        recording: Default::default(),
+        samples: Default::default(),
+    });
+    let (runtime, tx_id) = holons_test::init_runtime_with_initiator(
+        &mut holons_test::DancesTestCase::default(),
+        Arc::new(holons_trust_channel::TrustChannel::new(measured.clone())),
+    )
+    .await;
+    let context = runtime.session().get_transaction(&tx_id).unwrap();
+    let descriptor =
+        context.lookup().get_saved_holon_by_key(&"HolonCollection.HolonType".into()).unwrap();
+    let a = publish_root(&backend, "settlement A").await.version_metadata.version_id;
+    let b = publish_version(&backend, "settlement B", vec![a.clone()])
+        .await
+        .version_metadata
+        .version_id;
+    let c = publish_version(&backend, "settlement C", vec![a.clone()])
+        .await
+        .version_metadata
+        .version_id;
+    for (from, to) in [(&a, &b), (&a, &c)] {
+        for (source, target, name) in [(from, to, "Successor"), (to, from, "Predecessor")] {
+            let _: PutSmartLinkOutcome = backend
+                .conductor
+                .call(
+                    &backend.cell.zome(ZOME),
+                    "smartlink_put",
+                    PreparedSmartLink {
+                        source_id: source.clone(),
+                        target_id: HolonId::Local(target.clone()),
+                        relationship_name: RelationshipName(name.into()),
+                        canonical_key: CanonicalKey::new("").unwrap(),
+                        occurrence_id: None,
+                        relationship_property_values: PropertyMap::new(),
+                        target_property_cache_candidates: vec![],
+                    },
+                )
+                .await;
+        }
+    }
+    // Native storage fixtures still pass ordinary descriptor-controlled deletion.
+    for source in [&a, &b, &c] {
+        let _: PutSmartLinkOutcome = backend
+            .conductor
+            .call(
+                &backend.cell.zome(ZOME),
+                "smartlink_put",
+                PreparedSmartLink {
+                    source_id: source.clone(),
+                    target_id: descriptor.holon_id(),
+                    relationship_name: RelationshipName("DescribedBy".into()),
+                    canonical_key: CanonicalKey::new("").unwrap(),
+                    occurrence_id: None,
+                    relationship_property_values: PropertyMap::new(),
+                    target_property_cache_candidates: vec![],
+                },
+            )
+            .await;
+    }
+    measured.recording.store(true, std::sync::atomic::Ordering::Relaxed);
+    let exact = SmartReference::new_from_id(context.space_read_handle(), HolonId::Local(a.clone()));
+    let lineage = exact.lineage_reference().unwrap();
+    let started = std::time::Instant::now();
+    let pinned = lineage.resolve(None, RelationshipReadHint::SchemaDefault).unwrap().unwrap();
+    println!("lineage_native cold_some_us={}", started.elapsed().as_micros());
+    assert_eq!(
+        pinned.holon_id().unwrap(),
+        HolonId::Local(a.clone()),
+        "both structural heads settle at their root"
+    );
+    let calls = measured.samples.lock().unwrap().len();
+    let started = std::time::Instant::now();
+    assert_eq!(
+        lineage.resolve(None, RelationshipReadHint::SchemaDefault).unwrap(),
+        Some(pinned.clone()),
+        "host warm selection remains reusable"
+    );
+    println!("lineage_native warm_some_us={}", started.elapsed().as_micros());
+    assert_eq!(measured.samples.lock().unwrap().len(), calls, "warm Some requires no transport");
+    for head in [&b, &c] {
+        context.mutation().delete_holon(head.clone()).unwrap();
+        let hash = ActionHash::try_from_raw_39(head.0.clone()).unwrap();
+        let deletes: Option<Vec<holochain::prelude::SignedActionHashed>> = backend
+            .conductor
+            .call(&backend.cell.zome(ZOME), "get_all_deletes_for_holon_node", hash)
+            .await;
+        assert_eq!(deletes.unwrap().len(), 1, "native Delete is the withdrawal evidence");
+        assert!(
+            get_holon(&backend, head).await.is_some(),
+            "exact historical reads remain available"
+        );
+    }
+    assert!(
+        lineage.resolve(None, RelationshipReadHint::SchemaDefault).unwrap().is_none(),
+        "local retraction invalidates immediately without waiting for expiry"
+    );
+    assert!(lineage.resolve(None, RelationshipReadHint::RequireFresh).unwrap().is_none());
+    let calls = measured.samples.lock().unwrap().len();
+    let started = std::time::Instant::now();
+    assert!(lineage.resolve(None, RelationshipReadHint::SchemaDefault).unwrap().is_none());
+    println!("lineage_native warm_none_us={}", started.elapsed().as_micros());
+    assert_eq!(measured.samples.lock().unwrap().len(), calls, "warm None requires no transport");
+    // Exercise recursive settlement against actual persisted multi-predecessor
+    // records and exact SmartLinks, sharing this test's already-bootstrapped backend.
+    let cases: &[(&[(u8, u8)], u8)] = &[
+        (&[], 1),
+        (&[(1, 2), (2, 3)], 3),
+        (&[(1, 2), (1, 3)], 1),
+        (&[(1, 2), (1, 3), (2, 4), (3, 4)], 4),
+        (&[(1, 2), (1, 3), (2, 4), (3, 4), (2, 5), (3, 5)], 1),
+    ];
+    for (index, (edges, expected)) in cases.iter().enumerate() {
+        let mut nodes: std::collections::BTreeMap<u8, LocalId> = std::collections::BTreeMap::new();
+        let max = edges.iter().flat_map(|(a, b)| [*a, *b]).max().unwrap_or(1);
+        for n in 1..=max {
+            let predecessors: Vec<_> = edges
+                .iter()
+                .filter(|(_, to)| *to == n)
+                .map(|(from, _)| nodes[from].clone())
+                .collect();
+            let title = format!("settlement case {index} node {n}");
+            let stored = if predecessors.is_empty() {
+                publish_root(&backend, &title).await
+            } else {
+                publish_version(&backend, &title, predecessors).await
+            };
+            nodes.insert(n, stored.version_metadata.version_id);
+        }
+        for (from, to) in *edges {
+            for (source, target, name) in [(from, to, "Successor"), (to, from, "Predecessor")] {
+                let _: PutSmartLinkOutcome = backend
+                    .conductor
+                    .call(
+                        &backend.cell.zome(ZOME),
+                        "smartlink_put",
+                        PreparedSmartLink {
+                            source_id: nodes[source].clone(),
+                            target_id: HolonId::Local(nodes[target].clone()),
+                            relationship_name: RelationshipName(name.into()),
+                            canonical_key: CanonicalKey::new("").unwrap(),
+                            occurrence_id: None,
+                            relationship_property_values: PropertyMap::new(),
+                            target_property_cache_candidates: vec![],
+                        },
+                    )
+                    .await;
+            }
+        }
+        let reference = SmartReference::new_from_id(
+            context.space_read_handle(),
+            HolonId::Local(nodes[&1].clone()),
+        );
+        let selected = reference
+            .lineage_reference()
+            .unwrap()
+            .resolve(None, RelationshipReadHint::RequireFresh)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            selected.holon_id().unwrap(),
+            HolonId::Local(nodes[expected].clone()),
+            "native settlement case {index}"
+        );
+    }
+    for (name, carrier, outbound, inbound, micros) in measured.samples.lock().unwrap().iter() {
+        assert_eq!(
+            *carrier,
+            matches!(name.as_str(), "resolve_lineage" | "refresh_lineage"),
+            "only a consuming operation ships the registry"
+        );
+        println!("lineage_native dance={name} registry={carrier} outbound_bytes={outbound} inbound_bytes={inbound} roundtrip_us={micros}");
+    }
+    assert_eq!(
+        pinned.holon_id().unwrap(),
+        HolonId::Local(a),
+        "an earlier exact result stays pinned"
+    );
+    context.dispose().unwrap();
+    drop(pinned);
+    drop(lineage);
+    drop(exact);
+    drop(context);
+    drop(descriptor);
+    drop(runtime);
+    drop(measured);
+    backend.shutdown().await;
+}
