@@ -86,6 +86,14 @@ async fn rstest_dance_test_suites(#[case] suite: DanceTestSuite) {
     runtime_checks::run(&runtime).await;
 }
 
+/// Isolates saved-descriptor promotion and typed defaults from the preceding matrix scenarios.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "focused default attachment regression; covered by runtime_behavior_matrix"]
+async fn mixed_import_typed_enum_defaults_acceptance() {
+    let (runtime, _) = boot_dance_test_suite().await;
+    runtime_checks::attachment_defaults::mixed_import_promotes_saved_descriptor_and_preserves_typed_enum_defaults(&runtime).await;
+}
+
 /// Isolates the shared Agent setup followed by a package referencing the existing Space.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "focused setup-order regression; covered by runtime_behavior_matrix"]

@@ -1,5 +1,5 @@
 //! Integration checks that share the runtime matrix's bootstrap and persisted setup.
-mod attachment_defaults;
+pub(crate) mod attachment_defaults;
 mod key_uniqueness;
 pub mod owner_directed_composition;
 mod relationship_cache_policy;
@@ -42,7 +42,7 @@ pub async fn run(runtime: &Runtime) {
     );
     check!(
         attachment_defaults,
-        mixed_import_promotes_saved_descriptor_and_materializes_early_enum_defaults
+        mixed_import_promotes_saved_descriptor_and_preserves_typed_enum_defaults
     );
     check!(key_uniqueness, reimporting_domain_creates_is_a_key_uniqueness_rejection);
     check!(space_dancer_import, importing_space_navigator_affords_its_dancer_from_the_local_space);
