@@ -66,6 +66,11 @@ impl SmartReference {
         self.space_read_handle.prepare_relationships(&self.holon_id, names)
     }
 
+    /// Derives the whole-lineage capability while preserving this exact reference.
+    pub fn lineage_reference(&self) -> Result<crate::LineageReference, HolonError> {
+        crate::LineageReference::from_exact(self)
+    }
+
     // *************** ACCESSORS ***************
 
     /// Returns the persistent holon id for this smart reference.

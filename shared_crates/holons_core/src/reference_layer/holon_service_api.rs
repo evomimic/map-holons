@@ -27,6 +27,25 @@ use std::sync::Arc;
 pub trait HolonServiceApi: Debug + Any + Send + Sync {
     fn as_any(&self) -> &dyn Any;
 
+    /// Explicit eligibility boundary. Unsupported or unknown affiliation fails closed.
+    fn lineage_affiliation_internal(
+        &self,
+        _context: &Arc<TransactionContext>,
+        _root: &HolonId,
+    ) -> Result<crate::EuAffiliation, HolonError> {
+        Err(HolonError::NotImplemented("Authoritative lineage affiliation".into()))
+    }
+
+    /// Calculates committed settlement from exact topology and native Delete evidence.
+    fn calculate_latest_settled_internal(
+        &self,
+        _context: &Arc<TransactionContext>,
+        _root: &core_types::LineageId,
+        _freshness: crate::RelationshipReadHint,
+    ) -> Result<Option<LocalId>, HolonError> {
+        Err(HolonError::NotImplemented("LatestSettled evidence provider".into()))
+    }
+
     /// Changes only on explicit adoption of a new prepared policy view.
     fn relationship_cache_generation(&self) -> u64 {
         0

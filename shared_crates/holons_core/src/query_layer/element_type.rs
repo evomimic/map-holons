@@ -38,7 +38,7 @@ pub(crate) fn expansion_target_type(
 ) -> Result<HolonDescriptor, HolonError> {
     let prepared =
         crate::descriptors::EffectiveHolonDescriptor::acquire(element_type.holon().clone())?;
-    match prepared.get_relationship_by_name(relationship_name.clone()) {
+    match prepared.get_instance_relationship_by_name(relationship_name.clone()) {
         Err(HolonError::DescriptorDeclarationNotFound { .. })
             if element_type.holon().holon_id().is_err() =>
         {

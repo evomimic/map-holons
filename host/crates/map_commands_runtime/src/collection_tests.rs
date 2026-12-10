@@ -185,7 +185,7 @@ async fn read(
     } else {
         target
     };
-    crate::holon_handler::handle_holon(HolonCommand {
+    crate::holon_command_handler::handle_holon_command(HolonCommand {
         context: context.clone(),
         target,
         action: HolonAction::Read(action),
@@ -401,7 +401,7 @@ async fn prepared_keylessness_performs_no_backend_reads() {
             crate::prepared_descriptor_fixture::construct(&context, Graph::reference(&context, 1))
                 .unwrap();
         let before = reads.load(std::sync::atomic::Ordering::SeqCst);
-        let value = crate::holon_handler::handle_holon(HolonCommand {
+        let value = crate::holon_command_handler::handle_holon_command(HolonCommand {
             context: context.clone(),
             target: prepared.holon().clone(),
             action: HolonAction::Read(ReadableHolonAction::GetHasInstanceKey),

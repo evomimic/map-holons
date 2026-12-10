@@ -25,6 +25,27 @@ impl TrustChannel {
     }
 }
 
+/// Effects are authoritative persistence evidence, independent of optional cache
+/// products. Missing effects after a potentially mutating dispatch are uncertain.
+fn reconcile_lineage_effects(
+    context: &Arc<TransactionContext>,
+    effects: Option<Vec<core_types::LineageId>>,
+    may_persist: bool,
+) {
+    let registry = context.lineage_registry();
+    if let Some(roots) = effects {
+        for root in roots {
+            if let Err(error) = registry.invalidate(&root) {
+                tracing::warn!("Lineage persistence invalidation failed: {error}");
+            }
+        }
+    } else if may_persist {
+        if let Err(error) = registry.invalidate_all() {
+            tracing::warn!("Uncertain persistence invalidation failed: {error}");
+        }
+    }
+}
+
 #[async_trait]
 impl DanceInitiator for TrustChannel {
     async fn initiate_dance(
@@ -32,13 +53,16 @@ impl DanceInitiator for TrustChannel {
         context: &Arc<TransactionContext>,
         request: DanceRequest,
     ) -> DanceResponse {
+        let consumes_lineage =
+            matches!(request.dance_name.0.as_str(), "resolve_lineage" | "refresh_lineage");
         let is_commit = request.dance_name.0 == "commit";
         let is_load_holons = request.dance_name.0 == "load_holons";
+        let may_persist = is_commit || is_load_holons || request.dance_name.0 == "delete_holon";
         let total_started_at = Instant::now();
         // --- Outbound runtime -> envelope -----------------------------------------
         let request_envelope_started_at = Instant::now();
         let mut capture_started = None;
-        let request_envelope = match DanceEnvelopeAdapter::build_request_envelope_with_observer(
+        let mut request_envelope = match DanceEnvelopeAdapter::build_request_envelope_with_observer(
             &context,
             request,
             &mut |boundary| {
@@ -61,6 +85,23 @@ impl DanceInitiator for TrustChannel {
             Ok(envelope) => envelope,
             Err(error) => return DanceResponse::from_error(error),
         };
+        let lineage_basis = if consumes_lineage {
+            let started = Instant::now();
+            match holons_boundary::LineageRegistryWire::capture(&context.lineage_registry()) {
+                Ok((basis, wire)) => {
+                    info!(
+                        "[lineage-registry-capture] population={} capture_us={}",
+                        context.lineage_registry().population().unwrap_or_default(),
+                        started.elapsed().as_micros()
+                    );
+                    request_envelope.lineage_registry = Some(wire);
+                    Some(basis)
+                }
+                Err(error) => return DanceResponse::from_error(error),
+            }
+        } else {
+            None
+        };
         let request_envelope_millis = request_envelope_started_at.elapsed().as_millis();
 
         debug!("TrustChannel::initiate_dance() — prepared envelope request");
@@ -70,11 +111,16 @@ impl DanceInitiator for TrustChannel {
         let mut response_envelope =
             match self.backend.initiate_dance_envelope(request_envelope).await {
                 Ok(envelope) => envelope,
-                Err(error) => return DanceResponse::from_error(error),
+                Err(error) => {
+                    reconcile_lineage_effects(context, None, may_persist);
+                    return DanceResponse::from_error(error);
+                }
             };
         if !is_commit {
             response_envelope.descriptor_registry = None;
         }
+        let returned_lineage = response_envelope.lineage_registry.take();
+        let lineage_effects = response_envelope.lineage_invalidations.take();
         let backend_millis = backend_started_at.elapsed().as_millis();
 
         // --- Inbound envelope -> runtime -------------------------------------
@@ -82,10 +128,40 @@ impl DanceInitiator for TrustChannel {
         let response =
             match DanceEnvelopeAdapter::bind_response_envelope(&context, response_envelope) {
                 Ok(response) => response,
-                Err(error) => return DanceResponse::from_error(error),
+                Err(error) => {
+                    reconcile_lineage_effects(context, None, may_persist);
+                    return DanceResponse::from_error(error);
+                }
             };
+        reconcile_lineage_effects(context, lineage_effects, may_persist);
+        if let (Some(basis), Some(wire)) = (lineage_basis, returned_lineage) {
+            // Domain hydration and persisted invalidation precede optional adoption.
+            let started = Instant::now();
+            match wire
+                .bind(context)
+                .and_then(|candidate| context.lineage_registry().adopt(&basis, &candidate))
+            {
+                Ok(adopted) => info!(
+                    "[lineage-registry-return] adopted={} binding_merge_us={}",
+                    adopted,
+                    started.elapsed().as_micros()
+                ),
+                Err(error) => {
+                    tracing::warn!("Discarding optional lineage registry return: {error}")
+                }
+            }
+        }
         let response_binding_millis = response_binding_started_at.elapsed().as_millis();
 
+        if consumes_lineage {
+            info!(
+                "[lineage-resolution] request_envelope_us={} backend_us={} response_binding_ms={} total_us={}",
+                request_envelope_millis * 1000,
+                backend_millis * 1000,
+                response_binding_millis,
+                total_started_at.elapsed().as_micros()
+            );
+        }
         if is_load_holons {
             info!(
                 "[PERF-688] trust_channel: request_envelope_ms={} backend_ms={} response_binding_ms={} total_ms={}",
@@ -109,7 +185,10 @@ impl DanceInitiator for TrustChannel {
             DanceEnvelopeRequest, DanceEnvelopeResponse, DanceRequestEnvelope,
         };
         use holons_core::HolonError;
-        let composition = invocation.dance_name()?.to_string() == "ResolveComposition";
+        let invocation_name = invocation.dance_name()?.to_string();
+        let composition = invocation_name == "ResolveComposition";
+        let may_persist =
+            matches!(invocation_name.as_str(), "Commit" | "LoadHolons" | "DeleteHolon");
         let evaluations = if composition { context.visualizer_evaluations() } else { None };
         // Capture is clock-free and performs no source graph reads inside this async boundary.
         let carrier = evaluations
@@ -117,6 +196,7 @@ impl DanceInitiator for TrustChannel {
             .map(|r| holons_boundary::VisualizerEvaluationsWire::capture(r))
             .transpose()?;
         let envelope = DanceRequestEnvelope {
+            lineage_registry: None,
             visualizer_evaluations: carrier,
             descriptor_registry: None,
             request: DanceEnvelopeRequest::Invocation {
@@ -124,12 +204,28 @@ impl DanceInitiator for TrustChannel {
             },
             session: Some(DanceEnvelopeAdapter::attach_session_state(context)?),
         };
-        let response = self.backend.initiate_dance_envelope(envelope).await?;
-        let state = response.session.ok_or_else(|| {
-            HolonError::InvalidParameter("Canonical Dance response is missing session state".into())
-        })?;
+        let response = match self.backend.initiate_dance_envelope(envelope).await {
+            Ok(response) => response,
+            Err(error) => {
+                reconcile_lineage_effects(context, None, may_persist);
+                return Err(error);
+            }
+        };
+        let state = match response.session {
+            Some(state) => state,
+            None => {
+                reconcile_lineage_effects(context, None, may_persist);
+                return Err(holons_core::HolonError::InvalidParameter(
+                    "Canonical Dance response is missing session state".into(),
+                ));
+            }
+        };
         // Even failed execution can produce evidence needed for diagnosis and review.
-        DanceEnvelopeAdapter::hydrate_from_response(context, &state)?;
+        if let Err(error) = DanceEnvelopeAdapter::hydrate_from_response(context, &state) {
+            reconcile_lineage_effects(context, None, may_persist);
+            return Err(error);
+        }
+        reconcile_lineage_effects(context, response.lineage_invalidations, may_persist);
         match response.response {
             DanceEnvelopeResponse::Reference { result } => {
                 let result = result?.bind(context)?;

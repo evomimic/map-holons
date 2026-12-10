@@ -635,11 +635,11 @@ fn reject_misplaced_predicates(
     expression: &HolonReference,
     kind: &ExpressionKind,
 ) -> Result<(), HolonError> {
-    let navigable = if expression.is_saved() {
+    let declared = if expression.is_saved() {
         Some(
             expression
                 .effective_descriptor()?
-                .navigable_relationships()?
+                .declared_relationships()?
                 .into_iter()
                 .map(|relationship| relationship.base_relationship_name())
                 .collect::<Result<HashSet<_>, _>>()?,
@@ -657,7 +657,7 @@ fn reject_misplaced_predicates(
         if owners.contains(kind) {
             continue;
         }
-        if navigable
+        if declared
             .as_ref()
             .is_some_and(|names| !names.contains(&relationship.clone().to_relationship_name()))
         {

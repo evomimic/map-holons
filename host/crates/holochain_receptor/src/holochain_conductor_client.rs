@@ -92,6 +92,8 @@ impl ConductorDanceCaller for HolochainConductorClient {
         request: DanceRequestEnvelope,
     ) -> Result<DanceResponseEnvelope, HolonError> {
         let is_load_holons = request.request.transport_label() == "load_holons";
+        let is_lineage_resolution =
+            matches!(request.request.transport_label(), "resolve_lineage" | "refresh_lineage");
         let profiling = std::env::var_os("MAP_PROFILE").is_some();
         let dance_name = profiling.then(|| request.request.transport_label().to_owned());
         let round_trip_started = Instant::now();
@@ -108,6 +110,7 @@ impl ConductorDanceCaller for HolochainConductorClient {
         };
 
         let encode_ms = round_trip_started.elapsed().as_secs_f64() * 1000.0;
+        let request_bytes = payload.as_bytes().len();
         // This includes the entire envelope. Snapshot-only serialization would require a
         // second encoding pass and is intentionally unavailable.
         if profiling && dance_name.as_deref() == Some("commit") {
@@ -169,6 +172,9 @@ impl ConductorDanceCaller for HolochainConductorClient {
                 decode_started.elapsed().as_secs_f64() * 1000.0,
                 round_trip_started.elapsed().as_secs_f64() * 1000.0, extern_io.as_bytes().len(), decoded.is_ok());
         }
+        if profiling && is_lineage_resolution {
+            tracing::info!("[lineage-transport] outbound_bytes={} inbound_bytes={} encode_ms={} decode_us={} total_us={}",request_bytes,extern_io.as_bytes().len(),encode_ms,decode_started.elapsed().as_micros(),round_trip_started.elapsed().as_micros());
+        }
         match decoded {
             Ok(decoded) => Ok(decoded),
             Err(e) => Err(HolonError::ConductorError(format!(
@@ -190,6 +196,8 @@ fn server_error_response_wire(msg: String) -> DanceResponseEnvelope {
         descriptor: None,
     };
     DanceResponseEnvelope {
+        lineage_invalidations: None,
+        lineage_registry: None,
         visualizer_evaluations: None,
         descriptor_registry: None,
         response: holons_boundary::envelopes::DanceEnvelopeResponse::Legacy(response),

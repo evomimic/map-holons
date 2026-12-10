@@ -92,6 +92,9 @@ mod tests {
     struct UnusedHolonService;
 
     impl holons_core::HolonServiceApi for UnusedHolonService {
+        fn relationship_cache_time_millis(&self) -> Option<u64> {
+            Some(0)
+        }
         fn as_any(&self) -> &dyn std::any::Any {
             self
         }
@@ -193,6 +196,7 @@ mod tests {
         let prepared = holons_core::descriptors::PreparedSchema {
             instance_deletion_allowed: Some(Ok(false)),
             relationships: vec![holons_core::descriptors::PreparedRelationship {
+                navigation: Some(holons_core::descriptors::RelationshipNavigation::Plural),
                 identity: declaration.full_reference_id_string(),
                 name: RelationshipName("Example".into()),
                 policy: holons_core::RelationshipCachePolicy::Reuse,
@@ -499,6 +503,8 @@ mod tests {
         use crate::envelopes::{DanceEnvelopeResponse, DanceResponseEnvelope};
         let (wire, _) = fixture()?;
         let envelope = DanceResponseEnvelope {
+            lineage_invalidations: None,
+            lineage_registry: None,
             visualizer_evaluations: None,
             descriptor_registry: Some(wire),
             session: None,
@@ -780,6 +786,107 @@ mod tests {
         assert_eq!(acquired.references[0], request.subject);
         assert_eq!(acquired.references[2], saved(11));
         assert_eq!(acquired.data.work.selections, 0);
+        Ok(())
+    }
+    fn lineage_carrier(
+        _context: &Arc<TransactionContext>,
+        count: usize,
+    ) -> Result<crate::LineageRegistryWire, HolonError> {
+        use holons_core::WritableHolon;
+        let space = test_space();
+        let owner = space
+            .get_transaction_manager()
+            .open_private_restricted_cache_read_transaction_with_id(
+                space.clone(),
+                holons_core::core_shared_objects::transactions::TxId::from_str("401").unwrap(),
+            )?;
+        let mut root = owner.mutation().new_holon(None)?;
+        let entries:Vec<_>=(0..count).map(|n| {
+            let mut bytes=vec![0;39]; bytes[..8].copy_from_slice(&(n as u64).to_le_bytes());
+            serde_json::json!({"root":core_types::LineageId(LocalId(bytes.clone())),"outcome":{"Echo":{"selected":if n%2==0 { Some(LocalId(bytes)) } else { None },"remaining_millis":90000}}})
+        }).collect();
+        root.with_property_value(
+            "LineageResolutionData",
+            serde_json::json!({"max_age_millis":90000,"entries":entries}).to_string(),
+        )?;
+        let wire = crate::LineageRegistryWire {
+            root: root.temporary_id(),
+            owner: SessionStateWire::from_context(&owner)?,
+        };
+        // Same authorized Space identity, independently owned pools.
+        owner.dispose()?;
+        Ok(wire)
+    }
+
+    #[test]
+    fn lineage_carrier_roundtrip_cost_and_owner_isolation() -> Result<(), HolonError> {
+        use crate::LineageRegistryWire;
+        use std::time::Instant;
+        let space = test_space();
+        let context = space.get_transaction_manager().open_public_transaction(space.clone())?;
+        let domain_count = context.lookup().transient_count()?;
+        for (count, refreshed) in
+            [0, 1, 32, 256, 1024].into_iter().flat_map(|n| [(n, false), (n, true)])
+        {
+            let registry = lineage_carrier(&context, count)?.bind(&context)?;
+            let total = Instant::now();
+            let start = Instant::now();
+            let (basis, wire) = LineageRegistryWire::capture(&registry)?;
+            let capture_us = start.elapsed().as_micros();
+            let bytes = holochain_serialized_bytes::encode(&wire).unwrap();
+            let outbound = bytes.len();
+            let decoded: LineageRegistryWire = holochain_serialized_bytes::decode(&bytes).unwrap();
+            let start = Instant::now();
+            let guest = decoded.bind(&context)?;
+            let bind_us = start.elapsed().as_micros();
+            let mut response = LineageRegistryWire::capture_return(&guest)?;
+            if refreshed {
+                let holon = response
+                    .owner
+                    .get_transient_holons_mut()
+                    .holons
+                    .get_mut(&response.root)
+                    .unwrap();
+                let mut value = serde_json::to_value(&*holon).unwrap();
+                let data =
+                    &mut value["Transient"]["property_map"]["LineageResolutionData"]["StringValue"];
+                let mut entries: serde_json::Value =
+                    serde_json::from_str(data.as_str().unwrap()).unwrap();
+                if count == 0 {
+                    entries["entries"] = serde_json::json!([{"root":core_types::LineageId(LocalId(vec![77;39])),"outcome":{"Determined":{"selected":null}}}]);
+                } else {
+                    for entry in entries["entries"].as_array_mut().unwrap() {
+                        let selected = entry["outcome"]["Echo"]["selected"].take();
+                        entry["outcome"] = serde_json::json!({"Determined":{"selected":selected}});
+                    }
+                }
+                *data = serde_json::json!(entries.to_string());
+                *holon = serde_json::from_value(value).unwrap();
+            }
+            let response = holochain_serialized_bytes::encode(&response).unwrap();
+            let inbound = response.len();
+            let response: LineageRegistryWire =
+                holochain_serialized_bytes::decode(&response).unwrap();
+            let candidate = response.bind(&context)?;
+            let start = Instant::now();
+            assert_eq!(
+                registry.adopt(&basis, &candidate)?,
+                if refreshed { count.max(1) } else { 0 }
+            );
+            let merge_us = start.elapsed().as_micros();
+            println!("lineage_carrier population={count} refreshed={refreshed} outbound_bytes={outbound} inbound_bytes={inbound} capture_us={capture_us} bind_us={bind_us} merge_us={merge_us} roundtrip_us={}",total.elapsed().as_micros());
+            assert_eq!(
+                context.lookup().transient_count()?,
+                domain_count,
+                "registry pools never enter domain transaction"
+            );
+            let mut invalid = wire.clone();
+            invalid.owner.set_tx_id(context.tx_id());
+            assert!(invalid.bind(&context).is_err());
+            let mut invalid = wire;
+            invalid.owner.set_restricted_cache_read(false);
+            assert!(invalid.bind(&context).is_err());
+        }
         Ok(())
     }
 }

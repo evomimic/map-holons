@@ -62,6 +62,29 @@ struct NavigationCandidate {
     descriptor_id: String,
 }
 
+/// Reads the outbound relationship index along an already resolved descriptor lineage.
+/// Guest policy binding uses this during bootstrap as well as ordinary retrieval.
+pub(crate) fn indexed_relationships_in_lineage(
+    lineage: &[HolonReference],
+) -> Result<Vec<RelationshipDescriptor>, HolonError> {
+    let mut seen = HashSet::new();
+    let mut result = Vec::new();
+    for ancestor in lineage {
+        let collection = ancestor.related_holons(CoreRelationshipTypeName::SourceOf)?;
+        let members = collection
+            .read()
+            .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
+            .get_members()
+            .clone();
+        for member in members {
+            if seen.insert(member.full_reference_id_string()) {
+                result.push(RelationshipDescriptor::from_holon(member));
+            }
+        }
+    }
+    Ok(result)
+}
+
 /// Enumerates effective declared relationships for `endpoint`.
 ///
 /// This is staged-safe because it uses the forward `InstanceRelationships`
@@ -271,6 +294,8 @@ pub(crate) fn bind_relationship_policy(
     source: &HolonReference,
     name: &RelationshipName,
 ) -> Result<crate::core_shared_objects::relationship_fetch::RelationshipPolicyBinding, HolonError> {
+    // Membership binding must remain available
+    // while the prepared products themselves are still being assembled.
     let source_type = source.holon_descriptor()?;
     let mut candidates = collect_candidates(&source_type)?;
     let parents = source.related_holons(CoreRelationshipTypeName::Extends)?;
@@ -280,32 +305,24 @@ pub(crate) fn bind_relationship_policy(
         .get_members()
         .is_empty();
     if has_parent || source.key()? == Some("TypeDescriptor".into()) {
-        for ancestor in super::ancestors(source)? {
-            let members = ancestor
-                .related_holons(CoreRelationshipTypeName::SourceOf)?
-                .read()
-                .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
-                .get_members()
-                .clone();
-            for member in members {
-                let descriptor = RelationshipDescriptor::from_holon(member);
-                let candidate_name = descriptor.base_relationship_name()?;
-                if candidate_name != *name {
-                    continue;
-                }
-                let descriptor_id = descriptor.holon().reference_id_string();
-                if candidates.iter().any(|candidate| candidate.descriptor_id == descriptor_id) {
-                    continue;
-                }
-                candidates.push(NavigationCandidate {
-                    name: candidate_name,
-                    descriptor_id,
-                    qualified: QualifiedRelationship {
-                        descriptor_direction: descriptor.direction()?,
-                        descriptor,
-                    },
-                });
+        let lineage = super::ancestors(source)?;
+        for descriptor in indexed_relationships_in_lineage(&lineage)? {
+            let candidate_name = descriptor.base_relationship_name()?;
+            if candidate_name != *name {
+                continue;
             }
+            let descriptor_id = descriptor.holon().reference_id_string();
+            if candidates.iter().any(|candidate| candidate.descriptor_id == descriptor_id) {
+                continue;
+            }
+            candidates.push(NavigationCandidate {
+                name: candidate_name,
+                descriptor_id,
+                qualified: QualifiedRelationship {
+                    descriptor_direction: descriptor.direction()?,
+                    descriptor,
+                },
+            });
         }
     }
     let mut matches = candidates.into_iter().filter(|entry| entry.name == *name);
@@ -397,39 +414,28 @@ fn collect_source_index_candidates(
     let mut inverse_descriptors = Vec::new();
     let mut seen_inverse_refs = HashSet::new();
 
-    // SourceOf is the materialized inverse of each descriptor's SourceType.
-    // Read each source ancestor's local index: SourceOf membership itself is
-    // not inherited, but relationships may accept instances of subtypes.
+    let lineage =
+        crate::descriptors::walk_extends_chain(endpoint.holon()).collect::<Result<Vec<_>, _>>()?;
+    let members = indexed_relationships_in_lineage(&lineage)?;
     #[cfg(test)]
-    let mut has_index = false;
-    for ancestor in crate::descriptors::walk_extends_chain(endpoint.holon()) {
-        let members = ancestor?.related_holons(CoreRelationshipTypeName::SourceOf)?;
-        let members = members
-            .read()
-            .map_err(|_| HolonError::InvalidState("SourceOf collection lock poisoned".into()))?
-            .get_members()
-            .clone();
-        #[cfg(test)]
-        {
-            has_index |= !members.is_empty();
-        }
-        for member in members {
-            let inverse = match InverseRelationshipDescriptor::try_from_holon(member.clone()) {
-                Ok(inverse) => inverse,
-                Err(error @ HolonError::WrongDescriptorKind { .. }) => {
-                    match DeclaredRelationshipDescriptor::try_from_holon(member) {
-                        Ok(declared) => {
-                            declared_descriptors.push(declared);
-                            continue;
-                        }
-                        Err(_) => return Err(error),
+    let has_index = !members.is_empty();
+    for descriptor in members {
+        let member = descriptor.holon().clone();
+        let inverse = match InverseRelationshipDescriptor::try_from_holon(member.clone()) {
+            Ok(inverse) => inverse,
+            Err(error @ HolonError::WrongDescriptorKind { .. }) => {
+                match DeclaredRelationshipDescriptor::try_from_holon(member) {
+                    Ok(declared) => {
+                        declared_descriptors.push(declared);
+                        continue;
                     }
+                    Err(_) => return Err(error),
                 }
-                Err(error) => return Err(error),
-            };
-            if seen_inverse_refs.insert(inverse.holon().reference_id_string()) {
-                inverse_descriptors.push(inverse);
             }
+            Err(error) => return Err(error),
+        };
+        if seen_inverse_refs.insert(inverse.holon().reference_id_string()) {
+            inverse_descriptors.push(inverse);
         }
     }
     Ok(SourceIndexCandidates {

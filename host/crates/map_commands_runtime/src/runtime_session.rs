@@ -14,6 +14,7 @@ use crate::ExecutionPolicy;
 /// The active/archived ClientSessions below are transaction recovery lifetimes,
 /// not the saved-state cache Sessions ended by reset.
 pub struct RuntimeSession {
+    lineage_registry: Arc<holons_core::lineage_resolution::registry::LineageResolutionRegistry>,
     pub(crate) discoveries: crate::discovery_evidence::DiscoveryEvidence,
     pub(crate) usage_transactions: crate::usage_transactions::UsageTransactions,
     descriptor_registry: Arc<
@@ -47,6 +48,7 @@ impl RuntimeSession {
         space_manager.attach_visualizer_evaluations(&visualizer_evaluations);
         Self {
             visualizer_evaluations,
+            lineage_registry: space_manager.lineage_registry(),
             descriptor_registry,
             discoveries: Default::default(),
             usage_transactions: Default::default(),
@@ -63,6 +65,13 @@ impl RuntimeSession {
         &self,
     ) -> &Arc<holons_core::dahn::evaluation_registry::VisualizerEvaluationRegistry> {
         &self.visualizer_evaluations
+    }
+
+    /// Independent lineage selections survive domain and descriptor Session replacement.
+    pub fn lineage_registry(
+        &self,
+    ) -> &Arc<holons_core::lineage_resolution::registry::LineageResolutionRegistry> {
+        &self.lineage_registry
     }
 
     pub fn descriptor_registry(

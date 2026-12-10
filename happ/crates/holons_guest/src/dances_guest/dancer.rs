@@ -39,6 +39,8 @@ struct Dancer {
 impl Dancer {
     fn new() -> Self {
         let mut dispatch_table = HashMap::new();
+        dispatch_table.insert("resolve_lineage", resolve_lineage as DanceFunction);
+        dispatch_table.insert("refresh_lineage", resolve_lineage as DanceFunction);
         // Register functions into the dispatch table
         dispatch_table.insert("commit", commit_dance as DanceFunction);
         dispatch_table.insert("delete_holon", delete_holon_dance as DanceFunction);
@@ -127,4 +129,29 @@ fn process_dispatch_result(dispatch_result: Result<ResponseBody, HolonError>) ->
 /// `HolonError` derives `thiserror::Error` and its `Display` impl is the source of truth.
 fn extract_error_message(error: &HolonError) -> String {
     error.to_string()
+}
+
+/// Explicit foundation operation, separate from ordinary key/navigation dispatch.
+fn resolve_lineage(
+    context: &Arc<TransactionContext>,
+    request: DanceRequest,
+) -> Result<ResponseBody, HolonError> {
+    use holons_core::{RelationshipReadHint, SmartReference};
+    let holons_core::dances::RequestBody::HolonId(core_types::HolonId::Local(root)) = request.body
+    else {
+        return Err(HolonError::InvalidParameter(
+            "Lineage resolution requires a local root".into(),
+        ));
+    };
+    let reference =
+        SmartReference::new_from_id(context.space_read_handle(), core_types::HolonId::Local(root));
+    let hint = if request.dance_name.0 == "refresh_lineage" {
+        RelationshipReadHint::RequireFresh
+    } else {
+        RelationshipReadHint::SchemaDefault
+    };
+    Ok(match reference.lineage_reference()?.resolve(None, hint)? {
+        Some(selected) => ResponseBody::HolonReference(selected),
+        None => ResponseBody::None,
+    })
 }

@@ -34,6 +34,16 @@ pub enum HolonReference {
 
 /// Stages a new Holon by cloning an existing Holon from its HolonReference, without retaining lineage to the Holon its cloned from.
 impl HolonReference {
+    /// Derives a standalone lineage capability only from an exact saved reference.
+    pub fn lineage_reference(&self) -> Result<crate::LineageReference, HolonError> {
+        match self {
+            Self::Smart(reference) => reference.lineage_reference(),
+            _ => Err(HolonError::InvalidHolonReference(
+                "LineageReference requires an exact saved reference".into(),
+            )),
+        }
+    }
+
     /// Creates a `HolonReference` wrapping a `SmartReference` for the given `HolonId`.
 
     #[deprecated(note = "Use `HolonReference::from(staged)` or `staged.into()` instead.")]
