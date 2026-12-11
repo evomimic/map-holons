@@ -11,7 +11,8 @@ pub struct SmartLinkTestControl {
 }
 
 impl SmartLinkTestControl {
-    pub(super) fn new(backend: Arc<MockConductorConfig>) -> Self {
+    /// Wraps the backend created by `setup_probe_enabled_conductor`.
+    pub fn new(backend: Arc<MockConductorConfig>) -> Self {
         Self { backend }
     }
 

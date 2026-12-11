@@ -21,4 +21,4 @@ trap restore_artifacts EXIT
 npm run build:probes -w map-happ
 npm run check:happ-artifacts
 cargo test --manifest-path tests/sweetests/Cargo.toml \
-  --test commit_scalar_constraints_tests -- --ignored --nocapture
+  --test commit_scalar_constraints_tests --test commit_fact_reuse_tests -- --ignored --nocapture
