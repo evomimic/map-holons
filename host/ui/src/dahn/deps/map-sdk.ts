@@ -23,6 +23,7 @@ export type {
   ScalarValueKind,
   HolonCollection,
   HolonDescriptorHandle,
+  HolonError,
   EffectiveHolonDescriptorHandle,
   HolonId,
   MapString,

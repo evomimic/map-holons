@@ -14,8 +14,6 @@ fn all_fixtures_author_without_a_conductor() {
     commit_sibling_fixture::commit_no_op_and_graph_only_siblings_fixture().unwrap();
     commit_graph_only_fixture::commit_disjoint_graph_additions_fixture().unwrap();
     commit_graph_only_fixture::commit_relationship_removals_fixture().unwrap();
-    commit_incomplete_fixture::graph_overlap_retry_fixture().unwrap();
-    commit_incomplete_fixture::key_index_retry_fixture().unwrap();
     commit_key_uniqueness_fixture::commit_historical_key_uniqueness_fixture().unwrap();
     commit_graph_only_fixture::commit_identical_graph_additions_fixture().unwrap();
     commit_graph_only_fixture::commit_graph_overlap_rejection_fixture().unwrap();
@@ -74,50 +72,23 @@ fn all_fixtures_author_without_a_conductor() {
 }
 
 #[test]
-fn incomplete_fixture_authors_all_attempts_without_a_conductor() {
-    let scenario = commit_incomplete_fixture::commit_incomplete_fixture().unwrap();
-    assert_eq!(scenario.attempts.len(), 2);
-    assert!(scenario.attempts[0].unchanged.is_none());
-    assert!(scenario.attempts[1].unchanged.is_some());
-    for sequence in &scenario.attempts {
-        let unchanged_count = usize::from(sequence.unchanged.is_some());
-        let attempts = &scenario.case.steps[sequence.first_attempt..sequence.first_attempt + 3];
-        for (index, step) in attempts.iter().enumerate() {
-            let DanceTestStep::Commit { candidates, retry_participants, expected_status, .. } =
-                step
-            else {
-                panic!("three consecutive Commit attempts");
-            };
-            assert_eq!(candidates.len(), (if index == 0 { 2 } else { 0 }) + unchanged_count);
-            assert_eq!(retry_participants.len(), if index == 0 { 0 } else { 1 });
-            assert_eq!(
-                *expected_status,
-                if index == 2 {
-                    ExpectedCommitStatus::Complete
-                } else {
-                    ExpectedCommitStatus::Incomplete
-                }
-            );
-            if let Some(unchanged) = &sequence.unchanged {
-                let candidate = candidates
-                    .iter()
-                    .find(|candidate| candidate.disposition == ExpectedDisposition::NoAction)
-                    .unwrap();
-                assert_eq!(candidate.staged_token, unchanged.staged);
-                assert!(candidate.expected_new_errors.is_empty());
-                assert_eq!(candidate.result_token.is_some(), index == 2);
-                if index == 2 {
-                    assert_eq!(
-                        candidate.result_token.as_ref().unwrap().expected_id(),
-                        unchanged.saved.expected_id()
-                    );
-                    assert_eq!(unchanged.saved.expected_snapshot().state(), TestHolonState::Saved);
-                }
-            } else {
-                assert!(candidates.iter().all(|candidate| candidate.result_token.is_some()));
-            }
-        }
-    }
+fn rollback_fixture_resubmits_the_original_candidates() {
+    let scenario = commit_atomic_rollback_fixture::commit_atomic_rollback_fixture().unwrap();
+    let first = scenario.first_attempt;
+    let DanceTestStep::CommitAbort { candidate: Some(candidate), .. } = &scenario.case.steps[first]
+    else {
+        panic!("expected an abort for the graph candidate");
+    };
+    assert_eq!(candidate, &scenario.update);
+    let DanceTestStep::Commit {
+        candidates, expected_status: ExpectedCommitStatus::Complete, ..
+    } = &scenario.case.steps[first + 1]
+    else {
+        panic!("expected ordinary Commit resubmission");
+    };
+    assert_eq!(candidates.len(), 2);
+    assert_eq!(&candidates[0].staged_token, candidate);
+    assert_eq!(candidates[0].result_token.expected_snapshot().state(), TestHolonState::Saved);
 }
 
 #[test]
@@ -313,8 +284,7 @@ fn audited_commit_cases_need_no_standalone_graph_step() {
         commit_sibling_fixture::commit_book_title_exact_references_fixture().unwrap(),
         commit_sibling_fixture::commit_branch_across_transactions_fixture().unwrap(),
         commit_schema_fixture::commit_schema_successor_membership_fixture().unwrap(),
-        commit_incomplete_fixture::commit_incomplete_fixture().unwrap().case,
-        commit_incomplete_fixture::graph_overlap_retry_fixture().unwrap().case,
+        commit_atomic_rollback_fixture::commit_atomic_rollback_fixture().unwrap().case,
     ];
     for case in cases {
         assert!(case.verify_committed_workset, "{} requires shared Commit graph checks", case.name);
@@ -382,7 +352,6 @@ fn partial_lookup_removals_remain_explicit_commit_intent() {
             &mut fixture_holons,
             ExpectedCommitStatus::Complete,
             vec![ExpectedCommitCandidate::new(update, ExpectedDisposition::GraphOnly)],
-            vec![],
             None,
             None,
         )
@@ -556,7 +525,6 @@ fn relationship_removal_follows_fixture_ownership_but_not_target_versions() {
                 &mut fixture_holons,
                 ExpectedCommitStatus::Complete,
                 declarations,
-                vec![],
                 None,
                 None,
             )

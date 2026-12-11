@@ -178,6 +178,7 @@ impl StagedReference {
         &self,
         _context: &Arc<TransactionContext>,
     ) -> Result<(), HolonError> {
+        self.bound_context().ensure_staging_allowed()?;
         // Get access to the source holon
         let rc_holon = self.get_rc_holon()?;
 
@@ -221,30 +222,7 @@ impl StagedReference {
         self.get_rc_holon()
     }
 
-    /// Returns errors recorded while committing this staged holon.
-    ///
-    /// Commit implementations attach per-holon failures here so callers can
-    /// project them into their own response or diagnostic representation.
-    pub fn commit_errors(&self) -> Result<Vec<HolonError>, HolonError> {
-        let rc_holon = self.get_rc_holon()?;
-        let holon = rc_holon.read().map_err(|error| {
-            HolonError::FailedToAcquireLock(format!(
-                "Failed to acquire staged holon read lock for commit errors: {error}"
-            ))
-        })?;
-
-        match &*holon {
-            Holon::Staged(staged_holon) => Ok(staged_holon.errors().to_vec()),
-            other => Err(HolonError::InvalidType(format!(
-                "StagedReference points to a non-staged holon: {other:?}"
-            ))),
-        }
-    }
-
     /// Classifies the validation, node-persistence, and `CommitsAttempted` workset.
-    ///
-    /// Pass 2 relationship persistence has separate, wider eligibility: already committed
-    /// entries may still need relationship persistence on retry.
     pub fn is_live_validation_candidate(&self) -> Result<bool, HolonError> {
         match self.staged_state()? {
             StagedState::ForCreate
@@ -1074,6 +1052,9 @@ impl ReadableHolonImpl for StagedReference {
     }
 
     fn is_accessible_impl(&self, access_type: AccessType) -> Result<(), HolonError> {
+        if matches!(access_type, AccessType::Write) {
+            self.bound_context().ensure_staging_allowed()?;
+        }
         let rc_holon = self.get_rc_holon()?;
         let holon = rc_holon.read().map_err(|e| {
             HolonError::FailedToAcquireLock(format!(
@@ -1326,7 +1307,6 @@ mod tests {
             original.touched_relationship_names().clone(),
             original.pending_relationship_deltas().clone(),
             original.relationship_commit_scope(),
-            vec![HolonError::NotImplemented("persistence failure".into())],
         );
         *holon = Holon::Staged(restored);
         Ok(staged)
@@ -1359,10 +1339,6 @@ mod tests {
                 )?;
                 assert_eq!(staged.validation_state()?, ValidationState::Invalid);
                 assert_eq!(staged.validation_findings()?, vec![validation_finding()]);
-                assert_eq!(
-                    staged.commit_errors()?,
-                    vec![HolonError::NotImplemented("persistence failure".into())]
-                );
                 assert_eq!(staged.staged_state()?, state);
             }
         }

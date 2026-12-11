@@ -77,7 +77,6 @@ pub fn commit_version_siblings_fixture() -> Result<DancesTestCase, HolonError> {
             ExpectedCommitCandidate::new(first.clone(), ExpectedDisposition::NewVersion),
             ExpectedCommitCandidate::new(second.clone(), ExpectedDisposition::NewVersion),
         ],
-        vec![],
         None,
         None,
     )?;
@@ -210,7 +209,6 @@ pub fn commit_book_title_exact_references_fixture() -> Result<DancesTestCase, Ho
             ExpectedCommitCandidate::new(unchanged_book, ExpectedDisposition::NoAction),
             ExpectedCommitCandidate::new(book_v2.clone(), ExpectedDisposition::NewVersion),
         ],
-        vec![],
         None,
         None,
     )?;
@@ -280,7 +278,6 @@ pub fn commit_no_op_and_graph_only_siblings_fixture() -> Result<DancesTestCase, 
             ExpectedCommitCandidate::new(unchanged.clone(), ExpectedDisposition::NoAction),
             ExpectedCommitCandidate::new(graph_only.clone(), ExpectedDisposition::GraphOnly),
         ],
-        vec![],
         None,
         None,
     )?;
@@ -331,7 +328,6 @@ pub fn commit_branch_across_transactions_fixture() -> Result<DancesTestCase, Hol
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(branch_b.clone(), ExpectedDisposition::NewVersion)],
-        vec![],
         None,
         None,
     )?;
@@ -360,7 +356,6 @@ pub fn commit_branch_across_transactions_fixture() -> Result<DancesTestCase, Hol
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(branch_c.clone(), ExpectedDisposition::NewVersion)],
-        vec![],
         None,
         None,
     )?;

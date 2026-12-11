@@ -37,7 +37,9 @@
 use base_types::{MapBytes, MapString};
 use core_types::{HolonError, HolonId};
 use futures_executor::block_on;
-use holons_core::core_shared_objects::transactions::TransactionContext;
+use holons_core::core_shared_objects::transactions::{
+    TransactionContext, TransactionLifecycleState,
+};
 use holons_core::dances::{RequestBody, ResponseBody, ResponseStatusCode};
 use holons_core::query_layer::{Node, NodeCollection, QueryExpression};
 use holons_core::reference_layer::TransientReference;
@@ -337,92 +339,60 @@ impl HolonServiceApi for ClientHolonService {
         context: &Arc<TransactionContext>,
         staged_references: &[StagedReference],
     ) -> Result<TransientReference, HolonError> {
-        // A missing or unusable response may follow persistence. Keep evidence
-        // handling inside this boundary so binding/read errors cannot preserve stale state.
         let originating_session = context.space_read_handle().session()?;
-        let outcome = (|| {
-            let request = holon_dance_builders::build_commit_dance_request()?;
-            let response =
-                run_future_synchronously(async move { context.initiate_dance(request).await })?;
-            if response.status_code != ResponseStatusCode::OK {
-                return Err(response.error.unwrap_or_else(|| {
-                    HolonError::Misc(format!(
-                        "Commit dance failed: {:?} — {}",
-                        response.status_code, response.description.0
-                    ))
-                }));
-            }
-            let tref = match response.body {
-                ResponseBody::HolonReference(HolonReference::Transient(tref)) => tref,
-                other => {
-                    return Err(HolonError::CommitFailure(format!(
-                        "Expected transient CommitResponse but received {other:?}"
-                    )))
+        let request = holon_dance_builders::build_commit_dance_request()?;
+        let response =
+            run_future_synchronously(async move { context.initiate_dance(request).await })?;
+        if response.status_code != ResponseStatusCode::OK {
+            return Err(response.error.unwrap_or_else(|| {
+                HolonError::CommitFailure(format!(
+                    "Commit dance failed: {:?} — {}",
+                    response.status_code, response.description.0
+                ))
+            }));
+        }
+        let ResponseBody::HolonReference(HolonReference::Transient(tref)) = response.body else {
+            return Err(HolonError::CommitFailure("Expected transient CommitResponse".into()));
+        };
+        if context.lifecycle_state() == TransactionLifecycleState::Committed {
+            let reset = match tref
+                .property_value(type_names::CorePropertyTypeName::DescriptorResetRequired)
+            {
+                Ok(Some(base_types::BaseValue::BooleanValue(value))) => value.0,
+                // A legacy response can prove an empty scope only if the input was empty.
+                _ => {
+                    !staged_references.is_empty()
+                        || tref
+                            .related_holons(type_names::CoreRelationshipTypeName::SavedHolons)
+                            .and_then(|collection| {
+                                collection
+                                    .read()
+                                    .map(|collection| !collection.get_members().is_empty())
+                                    .map_err(|error| {
+                                        HolonError::FailedToAcquireLock(error.to_string())
+                                    })
+                            })
+                            .unwrap_or(true)
                 }
             };
-            let status =
-                tref.property_value(type_names::CorePropertyTypeName::CommitRequestStatus)?;
-            let persisted = !tref
-                .related_holons(type_names::CoreRelationshipTypeName::SavedHolons)?
-                .read()
-                .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
-                .get_members()
-                .is_empty();
-            let evidence =
-                tref.property_value(type_names::CorePropertyTypeName::DescriptorResetRequired)?;
-            let reset = match status {
-                Some(base_types::BaseValue::StringValue(ref value)) if value.0 == "Rejected" => {
-                    persisted
-                }
-                Some(base_types::BaseValue::StringValue(ref value)) if value.0 == "Complete" => {
-                    match evidence {
-                        Some(base_types::BaseValue::BooleanValue(value)) => value.0,
-                        // Preserve the demonstrably empty legacy path, but never
-                        // infer an empty persistence scope from SavedHolons alone.
-                        _ => persisted || !staged_references.is_empty(),
-                    }
-                }
-                _ => true,
-            };
-            Ok((tref, reset, response.returned_descriptor_products))
-        })();
-        match outcome {
-            Ok((response, reset, products)) => {
-                if reset {
-                    context
-                        .space_read_handle()
-                        .reset_session()
-                        .map_err(|error| HolonError::CacheResetAfterCommit(error.to_string()))?;
-                }
-                if !reset {
-                    if let (Some(registry), Some(products)) =
-                        (context.descriptor_registry(), products)
-                    {
-                        let started = std::time::Instant::now();
-                        if let Err(error) =
-                            registry.merge_returned_products(products, &originating_session)
-                        {
-                            tracing::warn!("Commit registry return was not adopted: {error}");
-                        }
-                        tracing::info!(
-                            "[commit-registry-return-adoption] elapsed_us={}",
-                            started.elapsed().as_micros()
-                        );
-                    }
-                }
-                Ok(response)
-            }
-            Err(error) => {
-                // Preserve the original uncertain outcome; reset failure must not
-                // imply that an already attempted Commit is safe to repeat.
-                if let Err(reset_error) = context.space_read_handle().reset_session() {
-                    tracing::warn!(
-                        "Session retirement after uncertain Commit failed: {reset_error}"
-                    );
-                }
-                Err(error)
+            if reset {
+                reset_after_publication(context)?;
+                return Ok(tref);
             }
         }
+        if let (Some(registry), Some(products)) =
+            (context.descriptor_registry(), response.returned_descriptor_products)
+        {
+            let started = std::time::Instant::now();
+            if let Err(error) = registry.merge_returned_products(products, &originating_session) {
+                tracing::warn!("Commit registry return was not adopted: {error}");
+            }
+            tracing::info!(
+                "[commit-registry-return-adoption] elapsed_us={}",
+                started.elapsed().as_micros()
+            );
+        }
+        Ok(tref)
     }
 
     fn delete_holon_internal(
@@ -959,13 +929,11 @@ impl HolonServiceApi for ClientHolonService {
         invocation: holons_core::dances::DanceInvocation,
     ) -> Result<holons_core::dances::DanceResponseReference, HolonError> {
         let _guard = context.begin_host_commit_ingress_guard()?;
-        let response =
-            run_future_synchronously(async move { context.initiate_invocation(invocation).await })?;
+        let response = run_future_synchronously(context.initiate_invocation(invocation))?;
         // Descriptor reads may perform synchronous remote lookups. Validate after the
         // transport future has completed so those reads cannot nest its executor.
         let response = holons_core::dances::DanceResponseReference::new(response)?;
-        let reference: HolonReference = response.clone().into();
-        reset_after_load(context, &reference)?;
+        reset_after_load(context)?;
         Ok(response)
     }
 
@@ -987,10 +955,12 @@ impl HolonServiceApi for ClientHolonService {
 
         // 3) Check the status
         if response.status_code != ResponseStatusCode::OK {
-            return Err(HolonError::Misc(format!(
-                "LoadHolons dance failed: {:?} — {}",
-                response.status_code, response.description.0
-            )));
+            return Err(response.error.unwrap_or_else(|| {
+                HolonError::Misc(format!(
+                    "LoadHolons dance failed: {:?} — {}",
+                    response.status_code, response.description.0
+                ))
+            }));
         }
 
         // 4) Extract the returned holon
@@ -1001,7 +971,7 @@ impl HolonServiceApi for ClientHolonService {
                     request_millis,
                     dance_millis,
                 );
-                reset_after_load(context, &tref.clone().into())?;
+                reset_after_load(context)?;
                 Ok(tref)
             }
             ResponseBody::HolonReference(other) => Err(HolonError::InvalidParameter(format!(
@@ -1014,6 +984,22 @@ impl HolonServiceApi for ClientHolonService {
             ))),
         }
     }
+}
+
+/// Only a publication accepted by the Trust Channel can retire loader caches.
+fn reset_after_load(context: &Arc<TransactionContext>) -> Result<(), HolonError> {
+    if context.lifecycle_state() == TransactionLifecycleState::Committed {
+        reset_after_publication(context)?;
+    }
+    Ok(())
+}
+
+/// Reports a cache failure after the transaction has already recorded completion.
+fn reset_after_publication(context: &Arc<TransactionContext>) -> Result<(), HolonError> {
+    context
+        .space_read_handle()
+        .reset_session()
+        .map_err(|error| HolonError::CacheResetAfterCommit(error.to_string()))
 }
 
 /// Maps a non-OK `DanceResponse` to a structured `HolonError`, preserving the
@@ -1029,22 +1015,6 @@ impl HolonServiceApi for ClientHolonService {
 /// there is no reliable way to reconstruct the original variant. These fall
 /// through to `HolonError::Misc` until the dance bridge is replaced by native
 /// command dispatch.
-/// Loading performs guest-side Commits; remote observations alone never invoke this hook.
-fn reset_after_load(
-    context: &Arc<TransactionContext>,
-    response: &HolonReference,
-) -> Result<(), HolonError> {
-    let status = response.property_value(type_names::CorePropertyTypeName::LoadCommitStatus)?;
-    if matches!(status, Some(base_types::BaseValue::StringValue(ref value)) if value.0 == "Complete" || value.0 == "Incomplete")
-    {
-        context
-            .space_read_handle()
-            .reset_session()
-            .map_err(|error| HolonError::CacheResetAfterCommit(error.to_string()))?;
-    }
-    Ok(())
-}
-
 fn map_dance_error(operation: &str, response: &holons_core::dances::DanceResponse) -> HolonError {
     let description = &response.description.0;
     match response.status_code {

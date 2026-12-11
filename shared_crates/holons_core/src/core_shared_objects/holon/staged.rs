@@ -23,8 +23,7 @@ use type_names::{CorePropertyTypeName, CoreRelationshipTypeName};
 
 /// Pass-2 relationship persistence scope selected during Commit preparation.
 ///
-/// This is serialized with staged state so an interrupted Commit retry cannot
-/// broaden a graph-only update into a full relationship replay.
+/// Graph-only updates persist the touched relationship collections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum RelationshipCommitScope {
     #[default]
@@ -56,7 +55,6 @@ pub struct StagedHolon {
     pending_relationship_deltas: BTreeMap<RelationshipName, PendingDelta>,
     // Pass-2 relationship persistence decision recorded by Pass 1 of the same commit dance.
     relationship_commit_scope: RelationshipCommitScope,
-    errors: Vec<HolonError>, // Populated during the commit process
 }
 
 impl StagedHolon {
@@ -79,7 +77,6 @@ impl StagedHolon {
             touched_relationship_names: BTreeSet::new(),
             pending_relationship_deltas: BTreeMap::new(),
             relationship_commit_scope: RelationshipCommitScope::Full,
-            errors: Vec::new(),
         }
     }
 
@@ -99,7 +96,6 @@ impl StagedHolon {
             touched_relationship_names: BTreeSet::new(),
             pending_relationship_deltas: BTreeMap::new(),
             relationship_commit_scope: RelationshipCommitScope::Full,
-            errors: Vec::new(),
         };
 
         Ok(staged_holon)
@@ -125,7 +121,6 @@ impl StagedHolon {
             touched_relationship_names: BTreeSet::new(),
             pending_relationship_deltas: BTreeMap::new(),
             relationship_commit_scope: RelationshipCommitScope::Full,
-            errors: Vec::new(),
         })
     }
 
@@ -143,7 +138,6 @@ impl StagedHolon {
         touched_relationship_names: BTreeSet<RelationshipName>,
         pending_relationship_deltas: BTreeMap<RelationshipName, PendingDelta>,
         relationship_commit_scope: RelationshipCommitScope,
-        errors: Vec<HolonError>,
     ) -> Self {
         Self {
             version,
@@ -158,7 +152,6 @@ impl StagedHolon {
             touched_relationship_names,
             pending_relationship_deltas,
             relationship_commit_scope,
-            errors,
         }
     }
 
@@ -289,7 +282,7 @@ impl StagedHolon {
         &self.validation_findings
     }
 
-    /// Replaces a live staged holon's validation outcome without changing operational errors.
+    /// Replaces a live staged holon's validation outcome.
     ///
     /// State and findings are installed together under exclusive mutable access so new
     /// findings cannot be observed under a stale validation state. Abandoned and committed
@@ -338,13 +331,9 @@ impl StagedHolon {
         &self.touched_relationship_names
     }
 
-    /// Recorded changes survive promotion and interrupted relationship retries.
+    /// Recorded changes survive promotion to a successor-producing edit.
     pub fn pending_relationship_deltas(&self) -> &BTreeMap<RelationshipName, PendingDelta> {
         &self.pending_relationship_deltas
-    }
-
-    pub fn errors(&self) -> &[HolonError] {
-        &self.errors
     }
 
     // ==============
@@ -372,14 +361,6 @@ impl StagedHolon {
                 "Only uncommitted StagedHolons can be abandoned".to_string(),
             )),
         }
-    }
-
-    /// Adds an associated HolonError to the errors Vec.
-    ///
-    /// Used to track all errors obtained during the multi-stage commit process.
-    pub fn add_error(&mut self, error: HolonError) -> Result<(), HolonError> {
-        self.errors.push(error);
-        Ok(())
     }
 
     pub fn prepare_full_relationship_commit_scope(&mut self) -> Result<(), HolonError> {
@@ -821,8 +802,7 @@ mod tests {
     }
 
     #[test]
-    fn validation_outcome_replaces_findings_and_preserves_operational_errors(
-    ) -> Result<(), HolonError> {
+    fn validation_outcome_replaces_findings() -> Result<(), HolonError> {
         for state in [
             StagedState::ForCreate,
             StagedState::ForUpdate,
@@ -833,15 +813,12 @@ mod tests {
                 let mut staged = StagedHolon::new_for_create();
                 staged.staged_state = state.clone();
                 staged.holon_state = holon_state;
-                let error = HolonError::NotImplemented("persistence".into());
-                staged.add_error(error.clone())?;
                 staged.replace_validation_outcome(ValidationState::Invalid, vec![finding()])?;
                 assert_eq!(staged.validation_state(), &ValidationState::Invalid);
                 assert_eq!(staged.validation_findings(), &[finding()]);
                 staged.replace_validation_outcome(ValidationState::Validated, Vec::new())?;
                 assert_eq!(staged.validation_state(), &ValidationState::Validated);
                 assert!(staged.validation_findings().is_empty());
-                assert_eq!(staged.errors(), &[error]);
             }
         }
         Ok(())
@@ -853,7 +830,6 @@ mod tests {
             for holon_state in [HolonState::Mutable, HolonState::Immutable] {
                 let mut staged = StagedHolon::new_for_create();
                 staged.replace_validation_outcome(ValidationState::Invalid, vec![finding()])?;
-                staged.add_error(HolonError::NotImplemented("persistence".into()))?;
                 staged.staged_state = state.clone();
                 staged.holon_state = holon_state;
                 let before = staged.clone();
@@ -884,7 +860,6 @@ mod tests {
             touched_relationship_names: BTreeSet::new(),
             pending_relationship_deltas: BTreeMap::new(),
             relationship_commit_scope: RelationshipCommitScope::Full,
-            errors: Vec::new(),
         };
         assert_eq!(initial_holon, expected_holon);
 
@@ -967,7 +942,6 @@ mod tests {
             touched_relationship_names: BTreeSet::new(),
             pending_relationship_deltas: BTreeMap::new(),
             relationship_commit_scope: RelationshipCommitScope::Full,
-            errors: Vec::new(),
         };
 
         assert_eq!(default_holon, expected_holon);
@@ -1059,7 +1033,6 @@ mod tests {
             BTreeSet::new(),
             BTreeMap::new(),
             RelationshipCommitScope::Full,
-            Vec::new(),
         );
 
         staged.mark_relationship_touched(&properties);
@@ -1105,7 +1078,6 @@ mod tests {
             BTreeSet::from([touched.clone()]),
             BTreeMap::new(),
             RelationshipCommitScope::Full,
-            Vec::new(),
         );
 
         for (scope, expected_names) in [

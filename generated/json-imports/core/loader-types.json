@@ -895,9 +895,6 @@
               "$ref": "LoadCommitStatus.MapEnumValueType.Complete"
             },
             {
-              "$ref": "LoadCommitStatus.MapEnumValueType.Incomplete"
-            },
-            {
               "$ref": "LoadCommitStatus.MapEnumValueType.Rejected"
             },
             {
@@ -914,33 +911,6 @@
         "TypeName": "Complete",
         "DisplayName": "Complete",
         "Description": "An enum variant indicating a complete commit."
-      },
-      "relationships": [
-        {
-          "name": "Extends",
-          "target": [
-            {
-              "$ref": "MapEnumVariantValueType.EnumVariantValueType"
-            }
-          ]
-        },
-        {
-          "name": "ComponentOf",
-          "target": [
-            {
-              "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "key": "LoadCommitStatus.MapEnumValueType.Incomplete",
-      "type": "MetaEnumVariantValueType.MetaValueType",
-      "properties": {
-        "TypeName": "Incomplete",
-        "DisplayName": "Incomplete",
-        "Description": "An enum variant indicating an incomplete commit."
       },
       "relationships": [
         {

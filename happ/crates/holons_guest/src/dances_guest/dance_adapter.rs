@@ -7,11 +7,11 @@ use crate::dances_guest::dancer::dispatch_dance;
 use crate::guest_context::init_guest_context_with_registry;
 
 use base_types::MapString;
-use core_types::{HolonError, HolonId};
+use core_types::{commit_abort::CommitAbort, HolonError, HolonId};
 use holons_boundary::envelopes::{
     DanceEnvelopeRequest, DanceEnvelopeResponse, DanceRequestEnvelope, DanceResponseEnvelope,
 };
-use holons_boundary::session_state::{SerializableHolonPool, SessionStateWire};
+use holons_boundary::session_state::SessionStateWire;
 use holons_boundary::{DanceRequestWire, DanceResponseWire, HolonReferenceWire, ResponseBodyWire};
 use holons_core::{
     core_shared_objects::transactions::TransactionContext, dances::ResponseStatusCode,
@@ -22,6 +22,7 @@ use holons_core::{
 /// This function is responsible for ingress binding, runtime dispatch, and egress projection.
 #[hdk_extern]
 pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceResponseEnvelope> {
+    let atomic = envelope.is_atomic_persistence();
     let DanceRequestEnvelope {
         request,
         session,
@@ -32,32 +33,35 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
     if lineage_registry.is_some()
         && !matches!(&request, DanceEnvelopeRequest::Legacy(r) if matches!(r.dance_name.0.as_str(), "resolve_lineage" | "refresh_lineage"))
     {
-        return Ok(create_error_response_envelope(
+        return ingress_error(
             HolonError::InvalidParameter("Lineage carrier requires a consuming operation".into()),
             session,
-        ));
+            atomic,
+        );
     }
     if descriptor_registry.is_some()
         && !matches!(&request, DanceEnvelopeRequest::Legacy(request) if request.dance_name.0 == "commit")
     {
-        return Ok(create_error_response_envelope(
+        return ingress_error(
             HolonError::InvalidParameter("Registry transaction state is Commit-only".into()),
             session,
-        ));
+            atomic,
+        );
     }
     let request = match request {
-        DanceEnvelopeRequest::Invocation { invocation } => {
-            return Ok(execute_invocation_envelope(invocation, session, visualizer_evaluations))
+        DanceEnvelopeRequest::Invocation { invocation, .. } => {
+            return execute_invocation_envelope(invocation, session, visualizer_evaluations, atomic)
         }
         DanceEnvelopeRequest::Legacy(request) => request,
     };
     if visualizer_evaluations.is_some() {
-        return Ok(create_error_response_envelope(
+        return ingress_error(
             HolonError::InvalidParameter(
                 "Evaluation carrier requires canonical composition".into(),
             ),
             session,
-        ));
+            atomic,
+        );
     }
     let dance_name = request.dance_name.clone();
     let is_load_holons = dance_name.0 == "load_holons";
@@ -66,6 +70,13 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
     // ---- ingress validation ----
     let validation_started_at = performance_timestamp_micros();
     if let Err(status_code) = validate_request(&request) {
+        if atomic {
+            return ingress_error(
+                HolonError::InvalidParameter(format!("Invalid persistence request: {status_code}")),
+                session,
+                atomic,
+            );
+        }
         let response_wire = DanceResponseWire {
             status_code,
             description: MapString("Invalid Request".to_string()),
@@ -93,7 +104,7 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
                 wire_type: "InternalDanceRequestEnvelope".to_string(),
                 reason: "Missing SessionStateWire".to_string(),
             };
-            return Ok(create_error_response_envelope(error, session));
+            return ingress_error(error, session, atomic);
         }
     };
 
@@ -107,7 +118,7 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
             && matches!(request.body, holons_boundary::RequestBodyWire::None),
     ) {
         Ok(ctx) => ctx,
-        Err(error) => return Ok(create_error_response_envelope(error, session)),
+        Err(error) => return ingress_error(error, session, atomic),
     };
     let _lineage_owner = if let Some(wire) = lineage_registry {
         match wire.bind(&context) {
@@ -115,7 +126,7 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
                 context.attach_lineage_registry(registry.clone());
                 Some(registry)
             }
-            Err(error) => return Ok(create_error_response_envelope(error, session)),
+            Err(error) => return ingress_error(error, session, atomic),
         }
     } else if matches!(
         dance_name.0.as_str(),
@@ -131,13 +142,18 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
     let request_binding_started_at = performance_timestamp_micros();
     let bound_request = match request.bind(&context) {
         Ok(bound) => bound,
-        Err(error) => return Ok(create_error_response_envelope(error, session)),
+        Err(error) => return ingress_error(error, session, atomic),
     };
     let request_binding_micros = elapsed_micros(request_binding_started_at);
 
     // ---- dispatch ----
     let dispatch_started_at = performance_timestamp_micros();
     let response_runtime = dispatch_dance(&context, bound_request);
+    if atomic {
+        if let Some(error) = response_runtime.error {
+            return Err(persistence_abort(context.tx_id().value(), error));
+        }
+    }
     let dispatch_micros = elapsed_micros(dispatch_started_at);
 
     // ---- project runtime -> wire ----
@@ -147,7 +163,7 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
 
     // ---- export session state ----
     let session_export_started_at = performance_timestamp_micros();
-    let response_session = restore_session_state_from_context(&context);
+    let response_session = export_session(&context, atomic)?;
     let session_export_micros = elapsed_micros(session_export_started_at);
 
     let descriptor_registry = if dance_name.0 == "commit" {
@@ -227,7 +243,8 @@ fn execute_invocation_envelope(
     invocation: HolonReferenceWire,
     session: Option<SessionStateWire>,
     evaluations_wire: Option<holons_boundary::VisualizerEvaluationsWire>,
-) -> DanceResponseEnvelope {
+    mut atomic: bool,
+) -> ExternResult<DanceResponseEnvelope> {
     use holons_core::dances::{execute_dance_v2_locally, DanceInvocation};
     use holons_core::WritableHolon;
     let profile = cfg!(feature = "descriptor-performance-profiling");
@@ -240,15 +257,19 @@ fn execute_invocation_envelope(
         .and_then(|state| initialize_context_from_session_state(state, None, false, false));
     let (context, _registry) = match context {
         Ok(context) => context,
+        Err(error) if atomic => {
+            let tx_id = session.as_ref().and_then(SessionStateWire::get_tx_id);
+            return Err(persistence_abort(tx_id.map(|id| id.value()).unwrap_or_default(), error));
+        }
         Err(error) => {
-            return DanceResponseEnvelope {
+            return Ok(DanceResponseEnvelope {
                 lineage_invalidations: None,
                 lineage_registry: None,
                 visualizer_evaluations: None,
                 descriptor_registry: None,
                 response: DanceEnvelopeResponse::Reference { result: Err(error) },
                 session,
-            }
+            });
         }
     };
     let hydration_us = elapsed(total_started);
@@ -266,7 +287,14 @@ fn execute_invocation_envelope(
         let invocation = DanceInvocation::new(reference)?;
         let invocation_name = invocation.dance_name()?.to_string();
         let composition = invocation_name == "ResolveComposition";
-        may_persist = matches!(invocation_name.as_str(), "Commit" | "LoadHolons" | "DeleteHolon");
+        let invocation_is_atomic = matches!(invocation_name.as_str(), "Commit" | "LoadHolons");
+        if atomic != invocation_is_atomic {
+            atomic |= invocation_is_atomic;
+            return Err(HolonError::InvalidParameter(
+                "Persistence flag does not match the canonical invocation".into(),
+            ));
+        }
+        may_persist = atomic || invocation_name == "DeleteHolon";
         if evaluations_wire.is_some() && !composition {
             return Err(HolonError::InvalidParameter(
                 "Evaluation carrier requires ResolveComposition".into(),
@@ -284,7 +312,7 @@ fn execute_invocation_envelope(
             context.attach_visualizer_evaluations(&registry);
             evaluations = Some(registry);
         }
-        constructing = invocation.dance_name()?.to_string()
+        constructing = invocation_name
             == type_names::CoreHolonTypeName::ConstructEffectiveHolonDescriptor.as_holon_name().0;
         if constructing {
             holons_validation::validate_transient_contract(
@@ -305,7 +333,12 @@ fn execute_invocation_envelope(
         Ok(projected)
     })();
     let export_started = timestamp();
-    let session = restore_session_state_from_context(&context);
+    let result = if atomic {
+        Ok(result.map_err(|error| persistence_abort(context.tx_id().value(), error))?)
+    } else {
+        result
+    };
+    let session = export_session(&context, atomic)?;
     if profile && constructing {
         let export_us = elapsed(export_started);
         warn!("[effective-descriptor-profile] phase=envelope hydration_us={} request_validation_us={} execute_us={} response_projection_us={} export_us={} total_us={} success={}",
@@ -320,7 +353,7 @@ fn execute_invocation_envelope(
         }
         (result, _) => (result, None),
     };
-    DanceResponseEnvelope {
+    Ok(DanceResponseEnvelope {
         lineage_invalidations: if may_persist {
             context.lineage_registry().invalidated_lineages().ok()
         } else {
@@ -331,7 +364,7 @@ fn execute_invocation_envelope(
         descriptor_registry: None,
         response: DanceEnvelopeResponse::Reference { result },
         session,
-    }
+    })
 }
 
 fn performance_timestamp_micros() -> Option<i64> {
@@ -349,6 +382,18 @@ fn elapsed_micros(started_at: Option<i64>) -> i64 {
 #[hdk_extern]
 pub fn dance(envelope: DanceRequestEnvelope) -> ExternResult<DanceResponseEnvelope> {
     dance_adapter(envelope)
+}
+
+fn ingress_error(
+    error: HolonError,
+    session: Option<SessionStateWire>,
+    atomic: bool,
+) -> ExternResult<DanceResponseEnvelope> {
+    if atomic {
+        let tx_id = session.as_ref().and_then(SessionStateWire::get_tx_id);
+        return Err(persistence_abort(tx_id.map(|id| id.value()).unwrap_or_default(), error));
+    }
+    Ok(create_error_response_envelope(error, session))
 }
 
 fn create_error_response_envelope(
@@ -417,49 +462,25 @@ fn initialize_context_from_session_state(
     Ok((context, registry))
 }
 
-/// Restores the session_state wire payload from context.
-///
-/// NOTE: State restoration is **best-effort**. If exporting staged/transient holons
-/// or reading the local space holon fails (e.g., due to lock acquisition errors),
-/// this function logs the error and returns `None` instead of panicking.
-fn restore_session_state_from_context(
+/// Exports the mandatory pools for persistence calls while the outer call can still abort.
+fn export_session(
     context: &Arc<TransactionContext>,
-) -> Option<SessionStateWire> {
-    // ---- export staged holons ----
-    let serializable_staged_pool = match context.export_staged_holons() {
-        Ok(pool) => SerializableHolonPool::from(&pool),
+    atomic: bool,
+) -> ExternResult<Option<SessionStateWire>> {
+    match SessionStateWire::from_context(context) {
+        Ok(state) => Ok(Some(state)),
+        Err(error) if atomic => Err(persistence_abort(context.tx_id().value(), error)),
         Err(error) => {
-            warn!("Failed to export staged holons while restoring session state: {:?}", error);
-            return None;
+            warn!("Failed to export guest session: {error}");
+            Ok(None)
         }
-    };
+    }
+}
 
-    // ---- export transient holons ----
-    let serializable_transient_pool = match context.export_transient_holons() {
-        Ok(pool) => SerializableHolonPool::from(&pool),
-        Err(error) => {
-            warn!("Failed to export transient holons while restoring session state: {:?}", error);
-            return None;
-        }
-    };
-
-    // ---- resolve local space holon ----
-    let local_space_holon = match context.get_space_holon() {
-        Ok(space_opt) => space_opt,
-        Err(error) => {
-            warn!("Failed to read local space holon while restoring session state: {:?}", error);
-            return None;
-        }
-    };
-
-    let mut state = SessionStateWire::new(
-        serializable_transient_pool,
-        serializable_staged_pool,
-        local_space_holon.map(HolonReferenceWire::from),
-        Some(context.tx_id()),
-    );
-    state.set_restricted_cache_read(context.is_restricted_cache_read());
-    Some(state)
+fn persistence_abort(tx_id: u64, error: HolonError) -> WasmError {
+    let message = CommitAbort::encode(tx_id, error)
+        .unwrap_or_else(|error| format!("Could not encode MAP persistence abort: {error}"));
+    wasm_error!(WasmErrorInner::Guest(message))
 }
 
 fn validate_request(_request: &DanceRequestWire) -> Result<(), ResponseStatusCode> {

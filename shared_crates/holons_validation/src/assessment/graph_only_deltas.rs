@@ -1,11 +1,9 @@
 //! Capability checks for overlapping graph-only writes, without saved collection reads.
 use crate::{assessment::support::path, diagnostics::finding, ValidationCollector};
-use core_types::{
-    CommitValidationViolationKind, HolonError, HolonId, LocalId, RelationshipName, TemporaryId,
-};
+use core_types::{CommitValidationViolationKind, HolonError, HolonId, LocalId, RelationshipName};
 use holons_core::{
     core_shared_objects::{
-        holon::{RelationshipCommitScope, StagedState},
+        holon::StagedState,
         pending_relationship_deltas::{PendingDelta, PendingRelationshipTarget},
         transactions::TransactionContext,
         Holon,
@@ -14,13 +12,12 @@ use holons_core::{
     DefinitionIdentity, HolonReference, LineageIdentity, ReadableHolon, StagedReference,
 };
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     sync::Arc,
 };
 
 struct Participant {
     reference: StagedReference,
-    live: bool,
     deltas: BTreeMap<RelationshipName, PendingDelta>,
 }
 
@@ -30,7 +27,7 @@ enum PersistedTarget {
     Lineage(LineageIdentity),
 }
 
-/// Rejects unsupported overlap before persistence, including outstanding graph-only replay.
+/// Rejects unsupported overlap before persistence.
 /// Pending changes belong to saved source buckets; successor snapshots never participate.
 /// Reads only mutation summaries and added targets, never saved relationship collections.
 pub(crate) fn classify_graph_only_delta_overlaps(
@@ -76,34 +73,26 @@ pub(crate) fn classify_graph_only_delta_overlaps(
 
 type ParticipantGroups = BTreeMap<Vec<u8>, (LocalId, Vec<Participant>)>;
 
-/// Includes committed graph-only entries whose recorded deltas remain eligible for replay.
+/// Groups graph-only work from the current attempt by its saved source.
 fn collect_participants(
     context: &Arc<TransactionContext>,
     candidates: &[StagedReference],
 ) -> Result<ParticipantGroups, HolonError> {
-    let live_ids: HashSet<TemporaryId> = candidates.iter().map(|c| c.temporary_id()).collect();
     let mut by_source: BTreeMap<Vec<u8>, (LocalId, Vec<Participant>)> = BTreeMap::new();
-    for reference in context.staged_references()? {
+    for reference in candidates {
         let rc = reference.get_holon_to_commit(context)?;
         let holon = rc.read().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
         let Holon::Staged(staged) = &*holon else { continue };
-        let live = live_ids.contains(&reference.temporary_id());
-        let source = match staged.staged_state() {
-            StagedState::ForUpdateGraphOnly if live => staged.get_versioned_source_id()?,
-            StagedState::Committed(id)
-                if staged.relationship_commit_scope() == RelationshipCommitScope::TouchedOnly
-                    && staged.versioned_source_id_ref() == Some(id) =>
-            {
-                id.clone()
-            }
-            _ => continue,
-        };
+        if !matches!(staged.staged_state(), StagedState::ForUpdateGraphOnly) {
+            continue;
+        }
+        let source = staged.get_versioned_source_id()?;
         let deltas = staged.pending_relationship_deltas().clone();
         by_source
             .entry(source.0.clone())
             .or_insert_with(|| (source, Vec::new()))
             .1
-            .push(Participant { reference, live, deltas });
+            .push(Participant { reference: reference.clone(), deltas });
     }
     for (_, participants) in by_source.values_mut() {
         participants.sort_by_key(|p| HolonReference::from(&p.reference).full_reference_id_string());
@@ -217,7 +206,7 @@ fn overlap_is_unsupported(
     Ok(unsupported)
 }
 
-/// Attaches one finding per live participant; retained committed entries own no new outcome.
+/// Attaches one finding to every affected candidate.
 fn report_unsupported_overlap(
     source_identity: &str,
     participants: &[Participant],
@@ -227,22 +216,11 @@ fn report_unsupported_overlap(
 ) {
     for i in indices {
         let participant = &participants[*i];
-        if !participant.live {
-            continue;
-        }
         let subject: HolonReference = (&participant.reference).into();
         let others = indices
             .iter()
             .filter(|j| *j != i)
-            .map(|j| {
-                let other = &participants[*j];
-                let id = HolonReference::from(&other.reference).full_reference_id_string();
-                if other.live {
-                    id
-                } else {
-                    format!("{id} (outstanding replay from an incomplete Commit)")
-                }
-            })
+            .map(|j| HolonReference::from(&participants[*j].reference).full_reference_id_string())
             .collect::<Vec<_>>()
             .join(", ");
         let message = format!(

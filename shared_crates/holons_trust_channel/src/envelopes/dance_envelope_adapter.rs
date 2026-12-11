@@ -1,15 +1,14 @@
-use core_types::HolonId;
+use core_types::{BaseValue, HolonId, PropertyName, RelationshipName};
 use holons_boundary::DanceRequestWire;
 use holons_boundary::HolonReferenceWire;
-use holons_boundary::envelopes::{
-    DanceEnvelopeRequest, DanceEnvelopeResponse, DanceRequestEnvelope, DanceResponseEnvelope,
-};
+use holons_boundary::envelopes::{DanceEnvelopeRequest, DanceRequestEnvelope};
 use holons_boundary::session_state::SessionStateWire;
 use holons_core::HolonError;
-use holons_core::core_shared_objects::transactions::TransactionContext;
-use holons_core::dances::{DanceRequest, DanceResponse};
-use std::sync::Arc;
-use tracing::debug;
+use holons_core::core_shared_objects::transactions::{TransactionContext, TxId};
+use holons_core::core_shared_objects::{Holon, HolonPool, ReadableHolonState};
+use holons_core::dances::DanceRequest;
+use holons_core::{HolonCollectionHandle, HolonReference};
+use std::sync::{Arc, RwLock};
 
 /// Adapter for translating runtime dance requests/responses into envelope transport types.
 ///
@@ -60,58 +59,31 @@ impl DanceEnvelopeAdapter {
         })
     }
 
-    /// Inbound: hydrate context from envelope session state, then bind response wire to runtime.
-    pub fn bind_response_envelope(
-        context: &Arc<TransactionContext>,
-        envelope: DanceResponseEnvelope,
-    ) -> Result<DanceResponse, HolonError> {
-        let DanceResponseEnvelope {
-            response,
-            session,
-            descriptor_registry,
-            visualizer_evaluations: _,
-            lineage_registry: _,
-            lineage_invalidations: _,
-        } = envelope;
-        let session_state = session.ok_or_else(|| HolonError::InvalidWireFormat {
-            wire_type: "InternalDanceResponseEnvelope".to_string(),
-            reason: "Missing SessionStateWire".to_string(),
-        })?;
-        Self::hydrate_from_response(context, &session_state)?;
-        match response {
-            DanceEnvelopeResponse::Legacy(response) => {
-                let mut response = response.bind(context)?;
-                if let Some(registry) = descriptor_registry {
-                    let started = std::time::Instant::now();
-                    match registry.bind_return(context) {
-                        Ok(products) => response.returned_descriptor_products = products,
-                        Err(error) => {
-                            tracing::warn!("Discarding invalid Commit registry return: {error}")
-                        }
-                    }
-                    tracing::info!(
-                        "[commit-registry-return-binding] elapsed_us={}",
-                        started.elapsed().as_micros()
-                    );
-                }
-                Ok(response)
-            }
-            _ => Err(HolonError::InvalidParameter("Expected legacy Dance response".into())),
-        }
-    }
-
     /// Outbound: serializes staged and transient state into a wire payload.
     pub(crate) fn attach_session_state(
         context: &Arc<TransactionContext>,
     ) -> Result<SessionStateWire, HolonError> {
         SessionStateWire::from_context(context)
     }
+}
 
-    /// Inbound: restores staged and transient state from the wire payload.
-    pub(crate) fn hydrate_from_response(
+/// Holds returned state independently until the mandatory result has been checked.
+pub(crate) struct ReturnedDanceState {
+    tx_id: TxId,
+    staged: HolonPool,
+    transient: HolonPool,
+    space_id: Option<HolonId>,
+}
+
+impl ReturnedDanceState {
+    pub(crate) fn bind(
         context: &Arc<TransactionContext>,
-        state: &SessionStateWire,
-    ) -> Result<(), HolonError> {
+        state: Option<SessionStateWire>,
+    ) -> Result<Self, HolonError> {
+        let state = state.ok_or_else(|| HolonError::InvalidWireFormat {
+            wire_type: "InternalDanceResponseEnvelope".to_string(),
+            reason: "Missing SessionStateWire".to_string(),
+        })?;
         let response_tx_id = state
             .get_tx_id()
             .ok_or_else(|| HolonError::InvalidParameter("SessionState missing tx_id".into()))?;
@@ -123,22 +95,152 @@ impl DanceEnvelopeAdapter {
                 context_tx: context.tx_id().value(),
             });
         }
-
-        let bound_staged_holons = state.get_staged_holons().clone().bind(context)?;
-        let bound_transient_holons = state.get_transient_holons().clone().bind(context)?;
-
-        context.import_staged_holons(bound_staged_holons)?;
-        context.import_transient_holons(bound_transient_holons)?;
-
-        // Space holon anchor is stored as a wire reference for now; extract HolonId without context_binding.
-        if let Some(space_ref_wire) = state.get_local_space_holon_wire() {
-            let space_holon_id = space_holon_id_from_wire_reference(&space_ref_wire)?;
-            context.set_space_holon_id(space_holon_id)?;
-        }
-
-        debug!("DanceEnvelopeAdapter::hydrate_from_response() — {}", state.summarize());
-        Ok(())
+        let space_id = state
+            .get_local_space_holon_wire()
+            .as_ref()
+            .map(space_holon_id_from_wire_reference)
+            .transpose()?;
+        let staged = state.get_staged_holons().clone().bind(context)?;
+        let transient = state.get_transient_holons().clone().bind(context)?;
+        Ok(Self { tx_id: response_tx_id, staged, transient, space_id })
     }
+
+    pub(crate) fn adopt(self, context: &Arc<TransactionContext>) -> Result<(), HolonError> {
+        context.adopt_dance_state(self.staged, self.transient, self.space_id)
+    }
+
+    fn response_holon(&self, reference: &HolonReference) -> Result<Arc<RwLock<Holon>>, HolonError> {
+        let HolonReference::Transient(reference) = reference else {
+            return Err(HolonError::InvalidType(
+                "Expected a transient persistence response".into(),
+            ));
+        };
+        if reference.tx_id() != self.tx_id {
+            return Err(HolonError::InvalidHolonReference(
+                "Persistence result must belong to the returning transaction".into(),
+            ));
+        }
+        self.transient.get_holon_by_id(&reference.temporary_id())
+    }
+
+    /// Checks the mandatory result against returned pools before adoption. The guest
+    /// executor validates the canonical response descriptor against its dance contract.
+    pub(crate) fn publication_completed(
+        &self,
+        reference: &HolonReference,
+        load: bool,
+        canonical: bool,
+    ) -> Result<bool, HolonError> {
+        let response = self.response_holon(reference)?;
+        if canonical {
+            let descriptors = response_members(&response, "DescribedBy")?;
+            match descriptors.as_slice() {
+                [HolonReference::Smart(_)] => {}
+                [HolonReference::Transient(descriptor)] if descriptor.tx_id() == self.tx_id => {
+                    self.transient.get_holon_by_id(&descriptor.temporary_id())?;
+                }
+                [HolonReference::Staged(descriptor)] if descriptor.tx_id() == self.tx_id => {
+                    self.staged.get_holon_by_id(&descriptor.temporary_id())?;
+                }
+                _ => {
+                    return Err(HolonError::InvalidType(
+                        "Expected one canonical persistence response descriptor".into(),
+                    ));
+                }
+            }
+        }
+        if load {
+            let status = response_status(&response, "LoadCommitStatus")?;
+            let complete = match status.as_str() {
+                "Skipped" => {
+                    if response_members(&response, "LoadCommitResponse")?.is_empty() {
+                        return Ok(false);
+                    }
+                    return Err(HolonError::InvalidParameter(
+                        "Skipped load includes a Commit result".into(),
+                    ));
+                }
+                "Complete" => true,
+                "Rejected" => false,
+                _ => return Err(HolonError::InvalidParameter("Invalid LoadCommitStatus".into())),
+            };
+            let commit = self.related_response(&response, "LoadCommitResponse")?;
+            if commit_completed(&commit)? != complete {
+                return Err(HolonError::InvalidParameter(
+                    "LoadCommitStatus disagrees with LoadCommitResponse".into(),
+                ));
+            }
+            Ok(complete)
+        } else if canonical {
+            let commit = self.related_response(&response, "ResponseBody")?;
+            commit_completed(&commit)
+        } else {
+            commit_completed(&response)
+        }
+    }
+
+    fn related_response(
+        &self,
+        response: &RwLock<Holon>,
+        relationship: &str,
+    ) -> Result<Arc<RwLock<Holon>>, HolonError> {
+        let members = response_members(response, relationship)?;
+        let [body] = members.as_slice() else {
+            return Err(HolonError::InvalidType(format!("Expected one {relationship} result")));
+        };
+        self.response_holon(body)
+    }
+}
+
+fn response_status(response: &RwLock<Holon>, property: &str) -> Result<String, HolonError> {
+    let response =
+        response.read().map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+    if !matches!(&*response, Holon::Transient(_)) {
+        return Err(HolonError::InvalidType(
+            "Persistence response pool entry is not transient".into(),
+        ));
+    }
+    match response.property_value(&PropertyName(property.into()))? {
+        Some(BaseValue::StringValue(value)) => Ok(value.0),
+        _ => Err(HolonError::InvalidParameter(format!("Missing or invalid {property}"))),
+    }
+}
+
+fn commit_completed(response: &RwLock<Holon>) -> Result<bool, HolonError> {
+    let complete = match response_status(response, "CommitRequestStatus")?.as_str() {
+        "Complete" => true,
+        "Rejected" => false,
+        _ => return Err(HolonError::InvalidParameter("Invalid CommitRequestStatus".into())),
+    };
+    let saved = response_collection(response, "SavedHolons")?;
+    let saved = saved.read().map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+    let saved = saved.get_members();
+    if (!complete && !saved.is_empty())
+        || saved.iter().any(|reference| !matches!(reference, HolonReference::Smart(_)))
+    {
+        return Err(HolonError::InvalidType("Invalid SavedHolons in CommitResponse".into()));
+    }
+    Ok(complete)
+}
+
+fn response_members(
+    response: &RwLock<Holon>,
+    relationship: &str,
+) -> Result<Vec<HolonReference>, HolonError> {
+    let collection = response_collection(response, relationship)?;
+    let collection =
+        collection.read().map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+    Ok(collection.get_members().clone())
+}
+
+fn response_collection(
+    response: &RwLock<Holon>,
+    relationship: &str,
+) -> Result<HolonCollectionHandle, HolonError> {
+    response
+        .read()
+        .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
+        .related_holons(&RelationshipName(relationship.into()))
 }
 
 // TEMPORARY: remove once SessionState stores HolonId directly

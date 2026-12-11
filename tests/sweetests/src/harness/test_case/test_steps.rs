@@ -33,7 +33,6 @@ pub enum RejectionVerification {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExpectedLoadStatus {
     Complete,
-    Incomplete,
     Rejected,
     Skipped,
 }
@@ -42,7 +41,6 @@ impl core::fmt::Display for ExpectedLoadStatus {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let value = match self {
             ExpectedLoadStatus::Complete => "Complete",
-            ExpectedLoadStatus::Incomplete => "Incomplete",
             ExpectedLoadStatus::Rejected => "Rejected",
             ExpectedLoadStatus::Skipped => "Skipped",
         };
@@ -50,14 +48,10 @@ impl core::fmt::Display for ExpectedLoadStatus {
     }
 }
 
-/// Expected `CommitRequestStatus` on the commit response holon. An
-/// `Incomplete` commit is an `Ok` response with operational persistence errors;
-/// partial writes may have occurred. `Rejected` is an `Ok` semantic refusal with no writes.
-/// Display values match the on-holon property strings.
+/// Successful response status for Complete publication or semantic Rejected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExpectedCommitStatus {
     Complete,
-    Incomplete,
     Rejected,
 }
 
@@ -65,7 +59,6 @@ impl core::fmt::Display for ExpectedCommitStatus {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let value = match self {
             ExpectedCommitStatus::Complete => "Complete",
-            ExpectedCommitStatus::Incomplete => "Incomplete",
             ExpectedCommitStatus::Rejected => "Rejected",
         };
         write!(f, "{value}")
@@ -77,7 +70,7 @@ impl core::fmt::Display for ExpectedCommitStatus {
 pub enum ExpectedDisposition {
     /// Persist a new root, including an independent clone, without inherited lineage.
     NewRoot,
-    /// Save nothing; retain the staged head under Incomplete, or bind the source under Complete.
+    /// Save nothing and bind the existing source on Complete.
     NoAction,
     /// Persist graph changes using the saved source's identity.
     GraphOnly,
@@ -102,44 +95,11 @@ impl core::fmt::Display for ExpectedDisposition {
 pub struct ExpectedCommitCandidate {
     pub token: TestReference,
     pub disposition: ExpectedDisposition,
-    /// Newly appended operational error occurrences; an empty list expects none.
-    /// Repeated kinds represent separate occurrences.
-    pub expected_new_errors: Vec<HolonErrorKind>,
 }
 
 impl ExpectedCommitCandidate {
-    /// Declares a candidate's disposition with no new operational errors expected.
     pub fn new(token: TestReference, disposition: ExpectedDisposition) -> Self {
-        Self { token, disposition, expected_new_errors: Vec::new() }
-    }
-
-    /// Sets the expected new operational error occurrences for this attempt.
-    pub fn with_expected_new_errors(mut self, expected_new_errors: Vec<HolonErrorKind>) -> Self {
-        self.expected_new_errors = expected_new_errors;
-        self
-    }
-}
-
-/// A committed staged entry retained for a Pass 2 relationship retry.
-/// It has no live node disposition and produces no new `SavedHolons` entry.
-#[derive(Clone, Debug)]
-pub struct ExpectedRetryParticipant {
-    pub token: TestReference,
-    /// Newly appended operational error occurrences; an empty list expects none.
-    /// Multiplicity follows [`ExpectedCommitCandidate::expected_new_errors`].
-    pub expected_new_errors: Vec<HolonErrorKind>,
-}
-
-impl ExpectedRetryParticipant {
-    /// Declares a relationship retry participant with no new operational errors expected.
-    pub fn new(token: TestReference) -> Self {
-        Self { token, expected_new_errors: Vec::new() }
-    }
-
-    /// Sets the expected new operational error occurrences for this attempt.
-    pub fn with_expected_new_errors(mut self, expected_new_errors: Vec<HolonErrorKind>) -> Self {
-        self.expected_new_errors = expected_new_errors;
-        self
+        Self { token, disposition }
     }
 }
 
@@ -169,15 +129,8 @@ pub struct ResolvedCommitCandidate {
     pub saved_source: Option<TestReference>,
     pub relationships: Vec<ExpectedCommitRelationship>,
     pub disposition: ExpectedDisposition,
-    /// Advanced fixture-head token, absent only for `NoAction` under `Incomplete`.
-    /// That candidate keeps its staged head and remains live for the next attempt.
-    /// The Commit executor records the corresponding saved reference against this token;
-    /// for `NoAction`, it constructs that reference from the candidate's `versioned_source_id`
-    /// without consuming a `SavedHolons` entry.
-    pub result_token: Option<TestReference>,
-    /// Newly appended operational error occurrences; an empty list expects none.
-    /// Multiplicity follows [`ExpectedCommitCandidate::expected_new_errors`].
-    pub expected_new_errors: Vec<HolonErrorKind>,
+    /// Saved correspondence bound after Complete, including the saved source for NoAction.
+    pub result_token: TestReference,
 }
 
 /// Identity-only subject shape; the executor supplies the realized holon's identity.
@@ -383,9 +336,13 @@ pub enum DanceTestStep {
     Commit {
         rejection_verification: RejectionVerification,
         candidates: Vec<ResolvedCommitCandidate>,
-        retry_participants: Vec<ExpectedRetryParticipant>,
         expected_status: ExpectedCommitStatus,
         expected_error: Option<HolonErrorKind>,
+        description: String,
+    },
+    CommitAbort {
+        cause: HolonErrorKind,
+        candidate: Option<TestReference>,
         description: String,
     },
     VerifyCommitRejection {
@@ -577,7 +534,6 @@ impl core::fmt::Display for DanceTestStep {
             }
             DanceTestStep::Commit {
                 candidates,
-                retry_participants,
                 expected_status,
                 expected_error,
                 description,
@@ -593,28 +549,14 @@ impl core::fmt::Display for DanceTestStep {
                     }
                     write!(
                         f,
-                        "{{token: {}, disposition: {}, result: {}, expected_new_errors: {:?}}}",
-                        candidate.staged_token,
-                        candidate.disposition,
-                        candidate.result_token.as_ref().map_or_else(
-                            || "retained staged head".to_string(),
-                            |token| token.to_string(),
-                        ),
-                        candidate.expected_new_errors
-                    )?;
-                }
-                write!(f, "], retry_participants: [")?;
-                for (index, participant) in retry_participants.iter().enumerate() {
-                    if index > 0 {
-                        write!(f, ", ")?;
-                    }
-                    write!(
-                        f,
-                        "{{token: {}, expected_new_errors: {:?}}}",
-                        participant.token, participant.expected_new_errors
+                        "{{token: {}, disposition: {}, result: {}}}",
+                        candidate.staged_token, candidate.disposition, candidate.result_token
                     )?;
                 }
                 write!(f, "]]")
+            }
+            DanceTestStep::CommitAbort { cause, candidate, description } => {
+                write!(f, "{description} [abort: {cause:?}, candidate: {candidate:?}]")
             }
             DanceTestStep::DeleteHolon { step_token, expected_error, description } => {
                 write!(f, "{description} [token: {step_token}, expected_error: {expected_error:?}]")

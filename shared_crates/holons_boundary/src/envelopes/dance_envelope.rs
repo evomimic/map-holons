@@ -6,7 +6,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum DanceEnvelopeRequest {
-    Invocation { invocation: HolonReferenceWire },
+    Invocation {
+        invocation: HolonReferenceWire,
+        /// Selects the persistence error channel before the guest binds the invocation.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        atomic_persistence: bool,
+    },
     Legacy(DanceRequestWire),
 }
 
@@ -40,6 +45,18 @@ pub struct DanceRequestEnvelope {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub descriptor_registry: Option<crate::DescriptorRegistryWire>,
     pub session: Option<SessionStateWire>,
+}
+
+impl DanceRequestEnvelope {
+    /// Identifies the persistence error channel before binding or execution.
+    pub fn is_atomic_persistence(&self) -> bool {
+        match &self.request {
+            DanceEnvelopeRequest::Invocation { atomic_persistence, .. } => *atomic_persistence,
+            DanceEnvelopeRequest::Legacy(request) => {
+                matches!(request.dance_name.0.as_str(), "commit" | "load_holons")
+            }
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -133,7 +150,13 @@ mod tests {
         let wire = json!({"request":{"invocation":{"Transient":{"tx_id":41,"id":"2f9dcd83-47ee-482e-8059-28dca43d8a64"}}},"session":null});
         let envelope: DanceRequestEnvelope = serde_json::from_value(wire.clone()).unwrap();
         assert!(matches!(envelope.request, DanceEnvelopeRequest::Invocation { .. }));
+        assert!(!envelope.is_atomic_persistence());
         assert_eq!(serde_json::to_value(envelope).unwrap(), wire);
+        let mut persistence = wire;
+        persistence["request"]["atomic_persistence"] = json!(true);
+        let envelope: DanceRequestEnvelope = serde_json::from_value(persistence.clone()).unwrap();
+        assert!(envelope.is_atomic_persistence());
+        assert_eq!(serde_json::to_value(envelope).unwrap(), persistence);
         let failure = DanceResponseEnvelope {
             lineage_invalidations: None,
             lineage_registry: None,

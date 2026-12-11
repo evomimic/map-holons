@@ -459,10 +459,10 @@ describe('packaged Welcome', () => {
     expect(button.hidden).toBe(true);
   });
 
-  it.each(['rejected', 'incomplete'])('retains %s work without submitting a new create', async outcome => {
+  it('retains rejected work without submitting a new create', async () => {
     const invoke = vi.fn()
       .mockResolvedValueOnce({ phase: 'foundation-present', constitution_available: true, message: 'Ready.' })
-      .mockResolvedValueOnce(outcome);
+      .mockResolvedValueOnce('rejected');
     await start(invoke);
     (document.getElementById('last-name') as HTMLInputElement).value = 'Example';
     (document.getElementById('constitute') as HTMLButtonElement).click();

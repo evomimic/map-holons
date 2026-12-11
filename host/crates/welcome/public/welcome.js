@@ -334,7 +334,7 @@ setupForm.addEventListener('submit', async event => {
       constitutionCommitted = true;
       available = false;
       await refresh();
-    } else {
+    } else if (outcome === 'rejected') {
       stopActivity();
       localFailure = true;
       renderStory();
@@ -342,9 +342,9 @@ setupForm.addEventListener('submit', async event => {
       button.hidden = true;
       startupDetails.open = true;
       available = false;
-      status.textContent = outcome === 'rejected'
-        ? 'Constitution was rejected. The transaction and findings are retained for correction and resubmission.'
-        : 'Constitution is incomplete. Saved and staged work is retained for remediation and resubmission.';
+      status.textContent = 'Constitution was rejected. The transaction and findings are retained for correction and resubmission.';
+    } else {
+      throw 'MAP could not determine the constitution outcome.';
     }
   } catch (error) {
     stopActivity();

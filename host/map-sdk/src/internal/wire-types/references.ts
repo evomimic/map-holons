@@ -208,7 +208,6 @@ export interface StagedHolonWire {
   touched_relationship_names?: RelationshipName[];
   pending_relationship_deltas: Record<string, PendingDelta>;
   relationship_commit_scope: RelationshipCommitScope;
-  errors: HolonErrorWire[];
 }
 
 export interface SavedHolonWire {
@@ -505,8 +504,12 @@ export type HolonErrorWire =
   | { MultipleDescribedBy: { holon: string; count: number } }
   | { OperandCountMismatch: { operator: string; expected: number; found: number } }
   | { CacheError: string }
+  | { CacheResetAfterCommit: string }
   | { CommitFailure: string }
   | { ConductorError: string }
+  | { PersistenceNotExecuted: HolonErrorWire }
+  | { CommitAborted: { error: HolonErrorWire; candidate: string | null } }
+  | { PersistenceOutcomeUnknown: string }
   | {
       CrossTransactionReference: {
         reference_kind: string;
@@ -1246,8 +1249,19 @@ export function isHolonErrorWire(value: unknown): value is HolonErrorWire {
         isRecord(candidate) && isString(candidate['holon']),
     ) ||
     isTaggedValue(value, 'CacheError', isString) ||
+    isTaggedValue(value, 'CacheResetAfterCommit', isString) ||
     isTaggedValue(value, 'CommitFailure', isString) ||
     isTaggedValue(value, 'ConductorError', isString) ||
+    isTaggedValue(value, 'PersistenceNotExecuted', isHolonErrorWire) ||
+    isTaggedValue(value, 'PersistenceOutcomeUnknown', isString) ||
+    isTaggedValue(
+      value,
+      'CommitAborted',
+      (candidate): candidate is { error: HolonErrorWire; candidate: string | null } =>
+        isRecord(candidate) &&
+        isHolonErrorWire(candidate['error']) &&
+        isNullable(candidate['candidate'], isString),
+    ) ||
     isTaggedValue(
       value,
       'CrossTransactionReference',
@@ -1433,9 +1447,7 @@ export function isStagedHolonWire(value: unknown): value is StagedHolonWire {
     isRecord(value['pending_relationship_deltas']) &&
     Object.values(value['pending_relationship_deltas']).every(isPendingDelta) &&
     (value['relationship_commit_scope'] === 'Full' ||
-      value['relationship_commit_scope'] === 'TouchedOnly') &&
-    Array.isArray(value['errors']) &&
-    value['errors'].every(isHolonErrorWire)
+      value['relationship_commit_scope'] === 'TouchedOnly')
   );
 }
 

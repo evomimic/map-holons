@@ -1783,3 +1783,45 @@ async fn session_descriptor_context_restricts_reads_to_admitted_products() {
     }
     assert_eq!(owner.lookup().transient_count().unwrap(), before);
 }
+
+#[tokio::test]
+async fn unknown_persistence_refuses_mutating_commands_and_recovery() -> Result<(), HolonError> {
+    use holons_core::{
+        dances::{DanceRequest, DanceType, RequestBody},
+        ReadableHolon,
+    };
+    let runtime = build_test_runtime();
+    let tx_id = begin_tx(&runtime).await;
+    let context = runtime.session().get_transaction(&tx_id)?;
+    let evidence = context.mutation().new_holon(Some("retained".into()))?;
+    let mut attempt = context.begin_persistence_attempt()?;
+    attempt.dispatch();
+    drop(attempt);
+    for action in [
+        TransactionAction::Commit,
+        TransactionAction::UndoLast,
+        TransactionAction::RedoLast,
+        TransactionAction::DeleteHolon { local_id: core_types::LocalId(vec![1]) },
+        TransactionAction::Dance(DanceRequest::new(
+            "commit".into(),
+            DanceType::Standalone,
+            RequestBody::None,
+        )),
+    ] {
+        assert!(matches!(
+            runtime.execute_command(tx_cmd(&runtime, &tx_id, action), ExecutionPolicy::default()).await,
+            Err(HolonError::TransactionNotOpen { state, .. }) if state == "OutcomeUnknown"
+        ));
+    }
+    assert!(runtime.session().undo_last(&tx_id).await.is_err());
+    assert!(runtime.session().redo_last(&tx_id).await.is_err());
+    assert_eq!(context.lookup().transient_count()?, 1);
+    assert_eq!(evidence.key()?, Some("retained".into()));
+    runtime
+        .execute_command(
+            tx_cmd(&runtime, &tx_id, TransactionAction::Dispose),
+            ExecutionPolicy::default(),
+        )
+        .await?;
+    Ok(())
+}

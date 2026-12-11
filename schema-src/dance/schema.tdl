@@ -1353,7 +1353,7 @@ enum CommitRequestStatus.MapEnumValueType {
   type MetaEnumValueType.MetaValueType
   extends MapEnumValueType.EnumValueType
   header {
-    description: "Enum value type for commit request outcomes (Complete, Incomplete, Rejected)."
+    description: "Enum value type for commit request outcomes (Complete and Rejected)."
     display_name: "CommitRequestStatus"
     display_plural: "CommitRequestStatus"
     plural: "CommitRequestStatus"
@@ -1367,16 +1367,6 @@ enum CommitRequestStatus.MapEnumValueType {
         display_name: "Complete"
         display_plural: "Completes"
         plural: "Completes"
-      }
-    }
-    variant Incomplete {
-      type MetaEnumVariantValueType.MetaValueType
-      extends MapEnumVariantValueType.EnumVariantValueType
-      header {
-        description: "Operational persistence failed; some writes may have completed and staged entries remain available for retry."
-        display_name: "Incomplete"
-        display_plural: "Incompletes"
-        plural: "Incompletes"
       }
     }
     variant Rejected {
@@ -1410,7 +1400,7 @@ property CommitRequestStatus.PropertyType {
   extends PropertyType.TypeDescriptor
   value CommitRequestStatus.MapEnumValueType
   header {
-    description: "Overall status of the commit request (Complete, Incomplete, or Rejected)."
+    description: "Overall status of the commit request (Complete or Rejected)."
     display_name: "commit_request_status"
     display_plural: "commit_request_statuses"
     plural: "CommitRequestStatuses"

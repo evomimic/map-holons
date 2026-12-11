@@ -106,6 +106,8 @@ path = "../../host/crates/map_commands_runtime"
 path = "../../shared_crates/holons_trust_channel"
 
 [dev-dependencies]
+holochain_client = "0.9"
+holochain_receptor = { path = "../../host/crates/holochain_receptor" }
 tokio = { version = "1", features = ["full"] }
 holons_validation = { path = "../../shared_crates/holons_validation" }
 rstest = "0.26.1"

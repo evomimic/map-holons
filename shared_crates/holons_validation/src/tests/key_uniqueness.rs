@@ -221,12 +221,11 @@ fn evidence_is_reused_once_per_exact_key_and_skipped_for_non_claims() -> Result<
 }
 
 #[test]
-fn committed_nursery_claims_cover_a_missing_saved_key_index_entry() -> Result<(), HolonError> {
+fn retained_committed_entries_do_not_supply_saved_key_evidence() -> Result<(), HolonError> {
     let f = keyed_fixture(&[("PublishedRecord", "PublishedKey", None)])?;
     f.remove_saved_key_association("PublishedKey");
     let published = create(&f, "PublishedKey")?;
-    // Simulate Pass 1's publication, before keyed Owns maintenance. The committed record
-    // is readable, but no saved association exists for the staged candidate's final key.
+    // A reconstructed committed entry is not authoritative key-index evidence.
     {
         let rc = published.get_holon_to_commit(&f.context)?;
         let mut guard = rc.write().unwrap();
@@ -236,7 +235,7 @@ fn committed_nursery_claims_cover_a_missing_saved_key_index_entry() -> Result<()
     }
     let claim = create(&f, "PublishedKey")?;
     let report = validate_commit_candidates(&f.context, &[claim])?;
-    assert_eq!(key_findings(&report).len(), 1);
+    assert!(key_findings(&report).is_empty());
     assert!(
         published.validation_findings()?.is_empty(),
         "persisted entries receive no new outcome"

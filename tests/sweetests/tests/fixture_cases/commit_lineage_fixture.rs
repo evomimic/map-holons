@@ -27,7 +27,6 @@ fn commit_candidate(
         holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(candidate, disposition)],
-        vec![],
         None,
         None,
     )?;

@@ -4726,7 +4726,7 @@
         "TypeNamePlural": "CommitRequestStatus",
         "DisplayName": "CommitRequestStatus",
         "DisplayNamePlural": "CommitRequestStatus",
-        "Description": "Enum value type for commit request outcomes (Complete, Incomplete, Rejected)."
+        "Description": "Enum value type for commit request outcomes (Complete and Rejected)."
       },
       "relationships": [
         {
@@ -4752,9 +4752,6 @@
               "$ref": "CommitRequestStatus.MapEnumValueType.Complete"
             },
             {
-              "$ref": "CommitRequestStatus.MapEnumValueType.Incomplete"
-            },
-            {
               "$ref": "CommitRequestStatus.MapEnumValueType.Rejected"
             }
           ]
@@ -4778,43 +4775,6 @@
         "DisplayName": "Complete",
         "DisplayNamePlural": "Completes",
         "Description": "Validation accepted and all eligible node and relationship persistence completed."
-      },
-      "relationships": [
-        {
-          "name": "Extends",
-          "target": [
-            {
-              "$ref": "MapEnumVariantValueType.EnumVariantValueType"
-            }
-          ]
-        },
-        {
-          "name": "ComponentOf",
-          "target": [
-            {
-              "$ref": "MAP Dance Schema-v0.1.4"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "key": "CommitRequestStatus.MapEnumValueType.Incomplete",
-      "type": "MetaEnumVariantValueType.MetaValueType",
-      "properties": {
-        "TypeName": "Incomplete",
-        "TypeNamePlural": "Incompletes",
-        "DisplayName": "Incomplete",
-        "DisplayNamePlural": "Incompletes",
-        "Description": "Operational persistence failed; some writes may have completed and staged entries remain available for retry."
       },
       "relationships": [
         {
@@ -4933,7 +4893,7 @@
         "TypeNamePlural": "CommitRequestStatuses",
         "DisplayName": "commit_request_status",
         "DisplayNamePlural": "commit_request_statuses",
-        "Description": "Overall status of the commit request (Complete, Incomplete, or Rejected)."
+        "Description": "Overall status of the commit request (Complete or Rejected)."
       },
       "relationships": [
         {

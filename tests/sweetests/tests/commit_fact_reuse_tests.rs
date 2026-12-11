@@ -34,7 +34,6 @@ struct CommitAudit {
     kind: String,
     smartlink_bucket_loads: usize,
     smartlink_write_bucket_loads: usize,
-    smartlink_already_present: usize,
     owns_bucket_loads: usize,
     owns_key_lookups: usize,
     lineage_root_reads: usize,
@@ -189,7 +188,7 @@ async fn pass_2_reuses_commit_facts() {
 
     let (book, hub) = create_books(&mut scenario, &space).await;
     let head = check_successor_keys(&mut scenario, &space, &book).await;
-    check_published_retry(&mut scenario, &space, &book, head).await;
+    check_rollback_resubmission(&mut scenario, &space, &book, head).await;
     let (first_author, other_authors) = check_mixed_bucket_and_removal(&mut scenario, &hub).await;
     check_lineage_targets(&mut scenario, &hub, first_author, other_authors).await;
     tokio::time::timeout(Duration::from_millis(100), scenario.audits.recv())
@@ -280,7 +279,7 @@ async fn check_successor_keys(scenario: &mut Scenario, space: &LocalId, root: &L
     head
 }
 
-async fn check_published_retry(
+async fn check_rollback_resubmission(
     scenario: &mut Scenario,
     space: &LocalId,
     root: &LocalId,
@@ -300,23 +299,50 @@ async fn check_published_retry(
     })
     .unwrap();
     let conflict = scenario.control.plant_stale_link(space.clone(), root.clone(), encoded).await;
-    let first = scenario.commit(&context, "Incomplete").await;
-    assert_eq!(first.node_updates, 1);
-    assert_eq!(first.smartlink_write_bucket_loads, 0, "{first:?}");
-    let published = local_id(&version);
     let predecessor = Relationship::Predecessor.as_relationship_name();
-    let before = scenario.control.live_links(published.clone(), predecessor.clone()).await;
-    assert_eq!(before.len(), 1);
-    assert_eq!(before[0].target_id, HolonId::Local(head));
+    let successor = Relationship::Successor.as_relationship_name();
+    let existing_successors = scenario.control.live_links(head.clone(), successor.clone()).await;
+    let existing_predecessors =
+        scenario.control.live_links(head.clone(), predecessor.clone()).await;
+    let owned = scenario.owns_rows(space).await;
+    let chain = scenario.control.action_counts().await;
+    let first = scenario
+        .runtime
+        .execute_command(
+            MapCommand::Transaction(TransactionCommand {
+                context: context.clone(),
+                action: TransactionAction::Commit,
+            }),
+            ExecutionPolicy::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(first, HolonError::CommitAborted { candidate: Some(id), .. }
+        if id == version.temporary_id().0.to_string()));
+    let aborted = scenario.audit().await;
+    assert_eq!(aborted.node_updates, 1, "the failed call reached node authoring");
+    assert!(context.is_open());
+    assert!(version.holon_id().is_err());
+    assert_eq!(scenario.control.action_counts().await, chain);
+    assert_eq!(scenario.owns_rows(space).await, owned);
+    assert_eq!(
+        scenario.control.live_links(head.clone(), successor.clone()).await,
+        existing_successors
+    );
+    assert_eq!(
+        scenario.control.live_links(head.clone(), predecessor.clone()).await,
+        existing_predecessors
+    );
     assert_eq!(scenario.control.delete_link(conflict).await, DeleteSmartLinkOutcome::Deleted);
 
     let retry = scenario.commit(&context, "Complete").await;
-    assert_eq!(retry.node_updates + retry.node_creates, 0);
-    // Three forward buckets plus the version-bound Instances and Successor inverses.
-    assert_eq!(retry.smartlink_write_bucket_loads, 5, "{retry:?}");
-    assert_eq!(retry.smartlink_already_present, 5, "{retry:?}");
+    assert_eq!(retry.node_updates, 1);
+    assert_eq!(retry.node_creates, 0);
     assert_eq!(retry.owns_bucket_loads, 1, "{retry:?}");
-    assert_eq!(scenario.control.live_links(published, predecessor).await, before);
+    let published = local_id(&version);
+    assert_ne!(published, head);
+    scenario.assert_targets(&published, "Predecessor", vec![head.clone()]).await;
+    scenario.assert_targets(&head, "Successor", vec![published]).await;
     assert_eq!(
         owns_for(&scenario.owns_rows(space).await, root)
             .iter()

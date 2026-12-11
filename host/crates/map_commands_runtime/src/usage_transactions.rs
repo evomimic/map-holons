@@ -19,7 +19,7 @@ use map_commands_contract::{
 use crate::prepared_visualizer_bindings::{
     same_request, PreparedVisualizerBinding, PreparedVisualizerBindings,
 };
-use crate::usage_persistence::{SaveOutcome, SaveStatus, UsagePersistence, UsageSave};
+use crate::usage_persistence::{SaveStatus, UsagePersistence, UsageSave};
 
 /// Attribute backend trace events to preparation phases without changing their execution.
 /// The enclosing IPC span identifies the selection; nested phases must not be summed twice.
@@ -1033,7 +1033,7 @@ impl UsageSave for BatchSave {
         })
     }
 
-    fn attempt(&mut self) -> Result<SaveOutcome, HolonError> {
+    fn attempt(&mut self) -> Result<(), HolonError> {
         if !self.reports_prepared {
             let context = &self.batch.context;
             for (identity, snapshot) in &self.batch.snapshots {
@@ -1077,24 +1077,26 @@ impl UsageSave for BatchSave {
         // A repeated automatic presentation may contain no durable changes.
         let changed = self.staged.values().any(|value| matches!(value, HolonReference::Staged(_)))
             || !self.staged_preferences.is_empty();
+        let mut cache_error = None;
         if changed {
-            let response = self.batch.context.commit()?;
-            if self.batch.context.is_open() {
-                return match response.property_value("CommitRequestStatus")? {
-                    Some(base_types::BaseValue::StringValue(status))
-                        if status.0 == "Incomplete" =>
-                    {
-                        Ok(SaveOutcome::Incomplete)
-                    }
-                    Some(base_types::BaseValue::StringValue(status)) if status.0 == "Rejected" => {
-                        Err(HolonError::InvalidState(
-                            "Usage commit was rejected; correction is required".into(),
-                        ))
-                    }
-                    _ => Err(HolonError::InvalidState(
-                        "Usage commit has no confirmed completion outcome".into(),
-                    )),
-                };
+            match self.batch.context.commit() {
+                Ok(response) if self.batch.context.is_open() => {
+                    return Err(match response.property_value("CommitRequestStatus")? {
+                        Some(base_types::BaseValue::StringValue(status))
+                            if status.0 == "Rejected" =>
+                        {
+                            HolonError::InvalidState(
+                                "Usage commit was rejected; correction is required".into(),
+                            )
+                        }
+                        _ => HolonError::InvalidState(
+                            "Usage commit has no confirmed completion outcome".into(),
+                        ),
+                    });
+                }
+                Ok(_) => {}
+                Err(error @ HolonError::CacheResetAfterCommit(_)) => cache_error = Some(error),
+                Err(error) => return Err(error),
             }
         }
         for (identity, snapshot) in &self.batch.snapshots {
@@ -1109,7 +1111,7 @@ impl UsageSave for BatchSave {
         for (progress, _, revision) in self.batch.preference_revisions.values() {
             progress.lock().map_err(lock_error)?.committed = *revision;
         }
-        Ok(SaveOutcome::Complete)
+        cache_error.map_or(Ok(()), Err)
     }
 }
 

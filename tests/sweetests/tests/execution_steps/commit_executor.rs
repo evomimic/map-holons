@@ -2,11 +2,10 @@ use super::rejection_verification_executor::RejectionObservations;
 use core_types::{TemporaryId, ValidationSubjectPath};
 use holons_core::core_shared_objects::holon::{StagedState, ValidationState};
 use holons_test::{
-    classify, disposition_report, error_delta_report, match_saved_holons, new_error_occurrences,
-    ExecutionHandle, ExecutionReference, ExpectedCommitCarrierFinding, ExpectedCommitStatus,
-    ExpectedDisposition, ExpectedRejectedHolon, ExpectedRetryParticipant,
+    classify, disposition_report, match_saved_holons, ExecutionHandle, ExecutionReference,
+    ExpectedCommitCarrierFinding, ExpectedCommitStatus, ExpectedDisposition, ExpectedRejectedHolon,
     ExpectedValidationSubject, ObservedCandidate, RejectionVerification, ResolveBy,
-    ResolvedCommitCandidate, TestExecutionState,
+    ResolvedCommitCandidate, TestExecutionState, TestReference,
 };
 use integrity_core_types::HolonErrorKind;
 use map_commands_contract::{MapCommand, MapResult, TransactionAction, TransactionCommand};
@@ -68,29 +67,18 @@ fn persistence_snapshot(
 }
 
 /// Pre-attempt observations for a retained Nursery entry, including excluded entries.
-/// Operational errors accumulate across attempts; expectations apply only to the new delta.
 struct CommitEntryBaseline {
     reference: StagedReference,
     temporary_id: TemporaryId,
     observation: ObservedCandidate,
-    was_committed: bool,
-    errors: Vec<HolonErrorKind>,
-    expected_new_errors: Vec<HolonErrorKind>,
 }
 
 /// Dispatches a `Commit` command through the Runtime and validates the result.
 ///
-/// Asserts the `CommitRequestStatus` on the commit response against
-/// `expected_status`. An `Incomplete` commit is still an `Ok` response with
-/// potentially saved holons, so saved-holon registration proceeds for both
-/// statuses. `Rejected` instead retains staged handles and performs no saved registration.
-///
-/// On success, reads committed holons from the `SavedHolons` relationship on the
-/// commit response holon and registers them in the test execution state.
+/// Complete binds saved fixture correspondence. Rejected retains staged evidence.
 pub async fn execute_commit(
     state: &mut TestExecutionState,
     declarations: Vec<ResolvedCommitCandidate>,
-    retry_participants: Vec<ExpectedRetryParticipant>,
     rejection_verification: RejectionVerification,
     expected_status: ExpectedCommitStatus,
     expected_error: Option<HolonErrorKind>,
@@ -118,29 +106,22 @@ pub async fn execute_commit(
     let before_rejection = (expected_status == ExpectedCommitStatus::Rejected
         && matches!(&rejection_verification, RejectionVerification::ExistingPersistenceSnapshot))
     .then(|| persistence_snapshot(&context, &candidates).expect("pre-Commit persisted state"));
-    let bounded_observations =
-        match &rejection_verification {
-            RejectionVerification::FixtureScoped { subjects, unchanged_relationships } => {
-                assert_eq!(expected_status, ExpectedCommitStatus::Rejected);
-                assert!(staged.iter().all(|reference| !reference.is_committed().unwrap()),
-                "fixture-scoped rejection does not support retained committed retry participants");
-                assert!(
-                    expected_error.is_none()
-                        && declarations.is_empty()
-                        && retry_participants.is_empty()
-                );
-                Some(
-                    RejectionObservations::capture(
-                        state,
-                        subjects,
-                        unchanged_relationships,
-                        &candidates,
-                    )
-                    .await,
+    let bounded_observations = match &rejection_verification {
+        RejectionVerification::FixtureScoped { subjects, unchanged_relationships } => {
+            assert_eq!(expected_status, ExpectedCommitStatus::Rejected);
+            assert!(expected_error.is_none() && declarations.is_empty());
+            Some(
+                RejectionObservations::capture(
+                    state,
+                    subjects,
+                    unchanged_relationships,
+                    &candidates,
                 )
-            }
-            RejectionVerification::ExistingPersistenceSnapshot => None,
-        };
+                .await,
+            )
+        }
+        RejectionVerification::ExistingPersistenceSnapshot => None,
+    };
     let excluded: Vec<_> = staged
         .iter()
         .filter(|reference| !reference.is_live_validation_candidate().unwrap())
@@ -154,7 +135,7 @@ pub async fn execute_commit(
         })
         .collect();
 
-    let mut retained: Vec<_> = staged
+    let retained: Vec<_> = staged
         .iter()
         .map(|reference| CommitEntryBaseline {
             reference: reference.clone(),
@@ -170,16 +151,6 @@ pub async fn execute_commit(
                     .expect("pre-Commit retained entry staged state"),
                 saved_holons_id: None,
             },
-            was_committed: reference
-                .is_committed()
-                .expect("pre-Commit retained entry committed state"),
-            errors: reference
-                .commit_errors()
-                .expect("pre-Commit retained entry operational errors")
-                .iter()
-                .map(HolonErrorKind::from)
-                .collect(),
-            expected_new_errors: Vec::new(),
         })
         .collect();
     let retained_by_id: HashMap<_, _> = retained
@@ -223,7 +194,6 @@ pub async fn execute_commit(
                     reference.reference_id_string()
                 )
             });
-            retained[index].expected_new_errors = declaration.expected_new_errors.clone();
             declared_indices.push(index);
         }
         let live_ids: HashSet<_> =
@@ -232,51 +202,6 @@ pub async fn execute_commit(
             declared_ids, live_ids,
             "Declared Commit candidates must cover the live Pass 1 workset exactly before dispatch"
         );
-
-        let mut retry_indices = HashSet::new();
-        for participant in &retry_participants {
-            let reference = state
-                .resolve_execution_reference(&context, ResolveBy::Expected, &participant.token)
-                .expect("Commit relationship retry token must remain resolvable");
-            let HolonReference::Smart(_) = &reference else {
-                panic!(
-                    "Commit retry participant {} must resolve to a saved handle",
-                    participant.token
-                )
-            };
-            let HolonId::Local(saved_id) =
-                reference.holon_id().expect("retry participant identity")
-            else {
-                panic!(
-                    "Commit retry participant {} must have a local saved identity",
-                    participant.token
-                )
-            };
-            let claimants: Vec<_> = retained
-                .iter()
-                .enumerate()
-                .filter(|(_, entry)| {
-                    entry.was_committed
-                        && entry.observation.staged_state
-                            == StagedState::Committed(saved_id.clone())
-                })
-                .map(|(index, _)| index)
-                .collect();
-            assert_eq!(claimants.len(), 1,
-                "Commit retry participant {} with saved identity {:?} must identify exactly one retained committed entry; claimants: {:?}",
-                participant.token, saved_id, claimants.iter().map(|index| &retained[*index].observation.identity).collect::<Vec<_>>());
-            let index = claimants[0];
-            assert!(
-                retry_indices.insert(index),
-                "Duplicate Commit retry participant {}",
-                participant.token
-            );
-            assert!(
-                !declared_indices.contains(&index),
-                "Commit retry participants must be separate from live candidates"
-            );
-            retained[index].expected_new_errors = participant.expected_new_errors.clone();
-        }
     }
 
     // 1. BUILD — transaction commit command
@@ -481,37 +406,9 @@ pub async fn execute_commit(
                 "SavedHolons matches the declared saved workset"
             );
 
-            // Baseline every retained entry: Pass 2 can append errors to previously
-            // committed entries even when this attempt has no live node candidates.
-            let error_rows: Vec<_> = retained
-                .iter()
-                .map(|entry| {
-                    let after: Vec<_> = entry
-                        .reference
-                        .commit_errors()
-                        .expect("post-Commit retained entry operational errors")
-                        .iter()
-                        .map(HolonErrorKind::from)
-                        .collect();
-                    (
-                        entry.observation.identity.clone(),
-                        entry.expected_new_errors.clone(),
-                        new_error_occurrences(&entry.errors, &after),
-                    )
-                })
-                .collect();
-            if let Some(report) = error_delta_report(&error_rows) {
-                panic!("{report}");
-            }
-
-            // Bind saved results by identity. Unchanged updates bind their saved sources
-            // only when the transaction completes; incomplete attempts keep them staged.
-            // Retained relationship retries keep their existing mappings.
+            // Bind saved results and unchanged sources by exact identity.
             for (reference, index) in saved_refs.into_iter().zip(matched_indices) {
-                let token = declarations[index]
-                    .result_token
-                    .as_ref()
-                    .expect("a SavedHolons outcome must bind a result token");
+                let token = &declarations[index].result_token;
                 let execution_reference = ExecutionReference::from_token_execution(
                     token,
                     ExecutionHandle::from(reference),
@@ -520,17 +417,7 @@ pub async fn execute_commit(
             }
             for (declaration, observed) in declarations.iter().zip(&observations) {
                 if declaration.disposition == ExpectedDisposition::NoAction {
-                    if expected_status == ExpectedCommitStatus::Incomplete {
-                        assert!(
-                            declaration.result_token.is_none(),
-                            "NoAction under Incomplete must retain its staged head without a result binding"
-                        );
-                        continue;
-                    }
-                    let token = declaration
-                        .result_token
-                        .as_ref()
-                        .expect("NoAction under Complete must bind its saved source");
+                    let token = &declaration.result_token;
                     let source_id = HolonId::Local(
                         observed
                             .versioned_source_id
@@ -556,12 +443,7 @@ pub async fn execute_commit(
             }
 
             if verify_committed_workset {
-                super::commit_verification_executor::verify(
-                    state,
-                    verification_baselines,
-                    expected_status,
-                )
-                .await;
+                super::commit_verification_executor::verify(state, verification_baselines).await;
             }
             trace!("Commit complete: {} holons committed", commit_count.0);
         }
@@ -571,6 +453,46 @@ pub async fn execute_commit(
         }
         Ok(other) => panic!("commit: expected Transient reference, got {:?}", other),
     }
+}
+
+/// Checks the typed abort independently of successful response dispositions.
+pub async fn execute_commit_abort(
+    state: &mut TestExecutionState,
+    cause: HolonErrorKind,
+    candidate: Option<TestReference>,
+) {
+    let context = state.context();
+    let expected_candidate = candidate.map(|token| {
+        let HolonReference::Staged(reference) =
+            state.resolve_execution_reference(&context, ResolveBy::Expected, &token).unwrap()
+        else {
+            panic!("Abort candidate must still be staged");
+        };
+        reference.temporary_id().0.to_string()
+    });
+    let before = holons_boundary::session_state::SessionStateWire::from_context(&context).unwrap();
+    state.set_last_commit_response(None);
+    let error = state
+        .dispatch_command(
+            MapCommand::Transaction(TransactionCommand {
+                context: context.clone(),
+                action: TransactionAction::Commit,
+            }),
+            "commit abort",
+        )
+        .await
+        .expect_err("Commit must abort the outer call");
+    let HolonError::CommitAborted { error, candidate } = error else {
+        panic!("Expected a verified MAP abort, received {error}");
+    };
+    assert_eq!(HolonErrorKind::from(error.as_ref()), cause);
+    assert_eq!(candidate, expected_candidate);
+    assert!(context.is_open());
+    assert_eq!(
+        holons_boundary::session_state::SessionStateWire::from_context(&context).unwrap(),
+        before,
+        "an aborted call must retain the host pools"
+    );
 }
 
 /// Checks the response relationship against client-side staged handles and their restored findings.

@@ -160,6 +160,21 @@ describe('unwrapMapResponse', () => {
     );
   });
 
+  it('surfaces a cache reset failure as a post-publication domain error', () => {
+    const response: MapIpcResponse = {
+      request_id: 17,
+      result: { Err: { CacheResetAfterCommit: 'cache lock failed' } },
+    };
+
+    expect(() => unwrapMapResponse(response)).toThrow(
+      expect.objectContaining({
+        code: 'DOMAIN_ERROR',
+        variant: 'CacheResetAfterCommit',
+        message: 'Publication completed. Cache reset failed: cache lock failed',
+      }),
+    );
+  });
+
   it('throws MalformedResponseError when the result envelope is malformed', () => {
     const badResponse: MapIpcResponse = {
       request_id: 17,

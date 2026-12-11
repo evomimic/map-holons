@@ -76,5 +76,14 @@ export class DomainError extends MapError {
  */
 export function parseDomainError(wire: HolonErrorWire): DomainError {
   const [variant, payload] = Object.entries(wire)[0] ?? ['UnknownDomainError', undefined];
+  if ('CommitAborted' in wire) {
+    return new DomainError(variant, payload, `Persistence rolled back. ${parseDomainError(wire.CommitAborted.error).message}`);
+  }
+  if ('PersistenceNotExecuted' in wire) {
+    return new DomainError(variant, payload, `Persistence request did not execute. ${parseDomainError(wire.PersistenceNotExecuted).message}`);
+  }
+  if ('CacheResetAfterCommit' in wire) {
+    return new DomainError(variant, payload, `Publication completed. Cache reset failed: ${wire.CacheResetAfterCommit}`);
+  }
   return new DomainError(variant, payload, 'LoaderParsingError' in wire ? wire.LoaderParsingError.message : undefined);
 }

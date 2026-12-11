@@ -1,7 +1,7 @@
 pub mod abandon_staged_changes_fixture;
 pub mod attachment_defaults_fixture;
+pub mod commit_atomic_rollback_fixture;
 pub mod commit_disposition_fixture;
-pub mod commit_incomplete_fixture;
 pub mod commit_lineage_fixture;
 pub mod commit_schema_fixture;
 pub mod commit_sibling_fixture;

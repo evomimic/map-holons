@@ -120,7 +120,6 @@ pub async fn create_personal_agent(
 pub enum ConstitutionOutcome {
     Complete,
     Rejected,
-    Incomplete,
 }
 
 /// One constitution attempt per installation runtime. The conductor's existing
@@ -173,9 +172,6 @@ impl PersonalConstitution {
                 }
                 Some(base_types::BaseValue::StringValue(status)) if status.0 == "Rejected" => {
                     ConstitutionOutcome::Rejected
-                }
-                Some(base_types::BaseValue::StringValue(status)) if status.0 == "Incomplete" => {
-                    ConstitutionOutcome::Incomplete
                 }
                 _ => return Err(HolonError::InvalidState(
                     "Commit did not return a recognized completion outcome; transaction retained"

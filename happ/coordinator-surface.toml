@@ -139,6 +139,34 @@ rationale = "Read-only source-chain action counts proving semantic Commit reject
 
 [[export]]
 zome = "holons_test_probes"
+symbol = "persistence_action_counts_for_test"
+exposure_kind = "zome_call"
+classification = "test_only"
+rationale = "Read-only source-chain counts including deletion actions for atomic rollback verification."
+
+[[export]]
+zome = "holons_test_probes"
+symbol = "persistence_final_validation_failure_for_test"
+exposure_kind = "zome_call"
+classification = "test_only"
+rationale = "Authors one valid and one fixed invalid HolonNode to exercise final validation rollback."
+
+[[export]]
+zome = "holons_test_probes"
+symbol = "persistence_malformed_abort_for_test"
+exposure_kind = "zome_call"
+classification = "test_only"
+rationale = "Returns a malformed diagnostic through the outer error channel."
+
+[[export]]
+zome = "holons_test_probes"
+symbol = "persistence_future_abort_for_test"
+exposure_kind = "zome_call"
+classification = "test_only"
+rationale = "Returns a future-version diagnostic through the outer error channel."
+
+[[export]]
+zome = "holons_test_probes"
 symbol = "smartlink_author_raw_tag_for_test"
 exposure_kind = "zome_call"
 classification = "test_only"

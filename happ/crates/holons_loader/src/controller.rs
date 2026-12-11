@@ -34,7 +34,6 @@ pub type ProvenanceIndex = HashMap<MapString /* loader_holon_key */, FileProvena
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LoadCommitStatus {
     Complete,
-    Incomplete,
     Rejected,
     Skipped,
 }
@@ -45,7 +44,6 @@ impl LoadCommitStatus {
         match value {
             Some(BaseValue::StringValue(status)) => match status.0.as_str() {
                 "Complete" => Ok(Self::Complete),
-                "Incomplete" => Ok(Self::Incomplete),
                 "Rejected" => Ok(Self::Rejected),
                 _ => Err(HolonError::InvalidParameter(format!(
                     "Unexpected CommitRequestStatus: {}",
@@ -63,7 +61,6 @@ impl fmt::Display for LoadCommitStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let value = match self {
             LoadCommitStatus::Complete => "Complete",
-            LoadCommitStatus::Incomplete => "Incomplete",
             LoadCommitStatus::Rejected => "Rejected",
             LoadCommitStatus::Skipped => "Skipped",
         };
@@ -135,7 +132,6 @@ impl HolonLoaderController {
                 0, // holons_staged
                 0, // holons_committed
                 0, // links_created
-                0, // errors_encountered
                 0, // validation_violation_count (Commit not invoked)
                 total_bundles,
                 0, // total_loader_holons
@@ -220,10 +216,9 @@ impl HolonLoaderController {
                     response_descriptor.clone(),
                     run_id,
                     total_holons_staged,
-                    0,                 // holons_committed
-                    0,                 // links_created
-                    pass1_error_count, // always use real error count, not holon count
-                    0,                 // validation_violation_count (Commit not invoked)
+                    0, // holons_committed
+                    0, // links_created
+                    0, // validation_violation_count (Commit not invoked)
                     total_bundles,
                     total_loader_holons,
                     LoadCommitStatus::Skipped,
@@ -266,10 +261,9 @@ impl HolonLoaderController {
                 response_descriptor.clone(),
                 run_id,
                 total_holons_staged,
-                0,                     // holons_committed
-                0,                     // links_created (none attempted)
-                duplicate_error_count, // errors_encountered
-                0,                     // validation_violation_count (Commit not invoked)
+                0, // holons_committed
+                0, // links_created (none attempted)
+                0, // validation_violation_count (Commit not invoked)
                 total_bundles,
                 total_loader_holons,
                 LoadCommitStatus::Skipped,
@@ -303,7 +297,6 @@ impl HolonLoaderController {
                 0, // holons_staged
                 0, // holons_committed
                 0, // links_created
-                0, // errors_encountered
                 0, // validation_violation_count (Commit not invoked)
                 total_bundles,
                 total_loader_holons,
@@ -362,7 +355,6 @@ impl HolonLoaderController {
                 total_holons_staged,
                 0, // holons_committed
                 links_created,
-                resolver_error_count,
                 0, // validation_violation_count (Commit not invoked)
                 total_bundles,
                 total_loader_holons,
@@ -400,7 +392,6 @@ impl HolonLoaderController {
                 total_holons_staged,
                 0,
                 links_created,
-                population_error_count,
                 0, // validation_violation_count (Commit not invoked)
                 total_bundles,
                 total_loader_holons,
@@ -470,29 +461,15 @@ impl HolonLoaderController {
             }
         };
 
-        let commit_errors = Self::collect_commit_errors(context)?;
-        let commit_error_count = commit_errors.len() as i64;
-        let commit_error_holons = make_load_error_holons(
-            context,
-            error_descriptor.clone(),
-            &commit_errors,
-            Some(&provenance_index),
-        )?;
-
         let summary = if matches!(load_commit_status, LoadCommitStatus::Complete) {
             format!(
                 "Commit successful: {} holons staged; {} committed; {} attempts.",
                 total_holons_staged, saved_holons, commits_attempted
             )
-        } else if matches!(load_commit_status, LoadCommitStatus::Rejected) {
+        } else {
             format!(
                 "Commit rejected: {} holons staged; 0 committed; {} attempts; {} validation violations; findings on the returned staged holons.",
                 total_holons_staged, commits_attempted, validation_violation_count
-            )
-        } else {
-            format!(
-                "Commit incomplete: {} holons staged; {} committed; {} attempts; {} commit errors.",
-                total_holons_staged, saved_holons, commits_attempted, commit_error_count
             )
         };
 
@@ -503,13 +480,12 @@ impl HolonLoaderController {
             total_holons_staged,
             saved_holons,
             links_created,
-            commit_error_count,
             validation_violation_count,
             total_bundles,
             total_loader_holons,
             load_commit_status,
             summary,
-            commit_error_holons,
+            Vec::new(),
         )?;
 
         // Retain the original Commit carriers, including findings without a staged subject.
@@ -594,25 +570,6 @@ impl HolonLoaderController {
     // ─────────────────────────────────────────────────────────────────────────
     // Private helpers
     // ─────────────────────────────────────────────────────────────────────────
-
-    /// Collects per-holon errors recorded by the commit implementation and
-    /// preserves loader-key context for provenance enrichment.
-    /// Semantic findings remain on staged holons and never become loader errors.
-    fn collect_commit_errors(
-        context: &Arc<TransactionContext>,
-    ) -> Result<Vec<ErrorWithContext>, HolonError> {
-        let mut commit_errors = Vec::new();
-
-        for staged_reference in context.staged_references()? {
-            let source_loader_key = staged_reference.key()?;
-            for error in staged_reference.commit_errors()? {
-                commit_errors
-                    .push(ErrorWithContext { error, source_loader_key: source_loader_key.clone() });
-            }
-        }
-
-        Ok(commit_errors)
-    }
 
     /// Discover HolonLoaderBundle references from a HolonLoadSet.
     /// - Uses `related_holons()` and manages the RwLock explicitly (current TransientHolonManager behavior).
@@ -799,7 +756,6 @@ impl HolonLoaderController {
         holons_staged: i64,
         holons_committed: i64,
         links_created: i64,
-        errors_encountered: i64,
         validation_violation_count: i64,
         total_bundles: i64,
         total_loader_holons: i64,
@@ -835,7 +791,7 @@ impl HolonLoaderController {
         )?;
         response_reference.with_property_value(
             CorePropertyTypeName::ErrorCount,
-            BaseValue::IntegerValue(MapInteger(errors_encountered)),
+            BaseValue::IntegerValue(MapInteger(transient_error_references.len() as i64)),
         )?;
         response_reference.with_property_value(
             CorePropertyTypeName::ValidationViolationCount,

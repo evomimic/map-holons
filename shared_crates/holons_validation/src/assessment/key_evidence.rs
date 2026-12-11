@@ -17,7 +17,6 @@ use std::{
 pub struct KeyEvidence {
     pub(crate) key: MapString,
     saved: BTreeSet<LineageIdentity>,
-    committed: BTreeSet<LineageIdentity>,
     live: BTreeSet<LineageIdentity>,
 }
 impl KeyEvidence {
@@ -25,13 +24,7 @@ impl KeyEvidence {
         &self,
         subject: &LineageIdentity,
     ) -> BTreeSet<LineageIdentity> {
-        self.saved
-            .iter()
-            .chain(&self.committed)
-            .chain(&self.live)
-            .filter(|lineage| *lineage != subject)
-            .cloned()
-            .collect()
+        self.saved.iter().chain(&self.live).filter(|lineage| *lineage != subject).cloned().collect()
     }
 }
 
@@ -43,7 +36,7 @@ pub struct KeyClaim {
 }
 
 /// Prepares one bounded lookup per distinct applicable key. Abandoned candidates and
-/// intermediate keys reserve nothing; committed entries supply persisted evidence on retry.
+/// intermediate keys reserve nothing.
 /// No-op, graph-only, and keyless subjects request no evidence or retrospective key composition.
 pub(crate) fn prepare_key_evidence(
     context: &Arc<TransactionContext>,
@@ -65,18 +58,6 @@ pub(crate) fn prepare_key_evidence(
     if by_key.is_empty() {
         return Ok(HashMap::new());
     }
-    let mut committed_by_key: BTreeMap<MapString, BTreeSet<LineageIdentity>> = BTreeMap::new();
-    for candidate in context.staged_references()? {
-        if !matches!(candidate.staged_state()?, StagedState::Committed(_)) {
-            continue;
-        }
-        let Some(key) = candidate.key()? else { continue };
-        if by_key.contains_key(&key) {
-            // Resolve the committed record's lineage through the Reference Layer/cache.
-            let lineage = LineageIdentity::for_reference(&candidate.into(), context)?;
-            committed_by_key.entry(key).or_default().insert(lineage);
-        }
-    }
     let mut result = HashMap::new();
     for (key, claims) in by_key {
         observer(AssessmentEvent::PreparationOperation {
@@ -93,7 +74,6 @@ pub(crate) fn prepare_key_evidence(
         let saved =
             saved?.into_iter().map(|root| LineageIdentity::Saved(HolonId::Local(root))).collect();
         let evidence = Arc::new(KeyEvidence {
-            committed: committed_by_key.remove(&key).unwrap_or_default(),
             live: claims.iter().map(|(_, lineage)| lineage.clone()).collect(),
             key,
             saved,

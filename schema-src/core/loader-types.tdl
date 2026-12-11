@@ -319,14 +319,6 @@ enum LoadCommitStatus.MapEnumValueType {
         display_name: "Complete"
       }
     }
-    variant Incomplete {
-      type MetaEnumVariantValueType.MetaValueType
-      extends MapEnumVariantValueType.EnumVariantValueType
-      header {
-        description: "An enum variant indicating an incomplete commit."
-        display_name: "Incomplete"
-      }
-    }
     variant Rejected {
       type MetaEnumVariantValueType.MetaValueType
       extends MapEnumVariantValueType.EnumVariantValueType

@@ -38,6 +38,7 @@ impl SessionStateWire {
             holons_core::core_shared_objects::transactions::TransactionContext,
         >,
     ) -> Result<Self, core_types::HolonError> {
+        context.ensure_state_transfer_allowed()?;
         let mut state = Self::new(
             SerializableHolonPool::from(context.export_transient_holons()?),
             SerializableHolonPool::from(context.export_staged_holons()?),

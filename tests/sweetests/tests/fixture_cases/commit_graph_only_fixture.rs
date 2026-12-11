@@ -126,7 +126,6 @@ pub fn commit_relationship_removals_fixture() -> Result<DancesTestCase, HolonErr
                     ExpectedDisposition::GraphOnly
                 },
             )],
-            vec![],
             None,
             None,
         )?;
@@ -291,7 +290,6 @@ fn graph_siblings(
                     ExpectedCommitCandidate::new(target.clone(), ExpectedDisposition::NoAction)
                 }))
                 .collect(),
-            vec![],
             None,
             None,
         )?;

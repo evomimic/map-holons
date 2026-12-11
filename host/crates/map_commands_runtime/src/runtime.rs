@@ -69,38 +69,52 @@ impl Runtime {
             ));
         }
 
-        // A lease covers execution and recovery persistence. Disposal excludes leases,
-        // including commands already bound by another ingress caller.
         let disposing = matches!(&command, MapCommand::Transaction(cmd) if matches!(cmd.action, TransactionAction::Dispose));
+        let rewinds_state = matches!(&command, MapCommand::Transaction(cmd) if matches!(cmd.action,
+            TransactionAction::UndoLast | TransactionAction::RedoLast | TransactionAction::UndoToMarker { .. } | TransactionAction::RedoToMarker { .. }));
+        let mutating =
+            rewinds_state || lifecycle_policy.mutation != MutationClassification::ReadOnly;
+
+        // Unknown transactions retain the same read surface and refuse every mutating command.
+        if let Some(ctx) = &context {
+            let state = ctx.lifecycle_state();
+            if (state == TransactionLifecycleState::OutcomeUnknown && mutating)
+                || (lifecycle_policy.requires_open_tx
+                    && !matches!(
+                        state,
+                        TransactionLifecycleState::Open | TransactionLifecycleState::OutcomeUnknown
+                    ))
+            {
+                let tx_id = ctx.tx_id().value();
+                return match state {
+                    TransactionLifecycleState::Committed => {
+                        Err(HolonError::TransactionAlreadyCommitted { tx_id })
+                    }
+                    state => {
+                        Err(HolonError::TransactionNotOpen { tx_id, state: format!("{state:?}") })
+                    }
+                };
+            }
+        }
+
+        // A lease covers execution and recovery persistence, and excludes disposal.
         let _lease = if disposing {
             None
         } else if let Some(ctx) = &context {
-            let rewinds_state = matches!(&command, MapCommand::Transaction(cmd) if matches!(cmd.action,
-                TransactionAction::UndoLast | TransactionAction::RedoLast | TransactionAction::UndoToMarker { .. } | TransactionAction::RedoToMarker { .. }));
-            Some(self.session.admission(ctx.tx_id())?.enter(
-                rewinds_state || lifecycle_policy.mutation != MutationClassification::ReadOnly,
-            )?)
+            let admission = self.session.admission(ctx.tx_id())?;
+            let is_load = match &command {
+                MapCommand::Transaction(cmd) => match &cmd.action {
+                    TransactionAction::DanceV2 { invocation } => {
+                        invocation.dance_name()?.to_string() == "LoadHolons"
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
+            Some(if is_load { admission.enter_load()? } else { admission.enter(mutating)? })
         } else {
             None
         };
-
-        // Open-transaction check: reject commands that require an open transaction
-        if lifecycle_policy.requires_open_tx {
-            if let Some(ref ctx) = context {
-                if !ctx.is_open() {
-                    let tx_id = ctx.tx_id().value();
-                    return match ctx.lifecycle_state() {
-                        TransactionLifecycleState::Committed => {
-                            Err(HolonError::TransactionAlreadyCommitted { tx_id })
-                        }
-                        other => Err(HolonError::TransactionNotOpen {
-                            tx_id,
-                            state: format!("{:?}", other),
-                        }),
-                    };
-                }
-            }
-        }
 
         // Commit guard: hold across handler execution for commit-guarded commands
         let _commit_guard = if lifecycle_policy.requires_commit_guard {

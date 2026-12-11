@@ -45,6 +45,18 @@ pub struct TransientHolonManager {
 }
 
 impl TransientHolonManager {
+    /// Provides exclusive access during transaction-level pool adoption.
+    pub(super) fn with_transient_pool(
+        &self,
+        update: impl FnOnce(&mut HolonPool) -> Result<(), HolonError>,
+    ) -> Result<(), HolonError> {
+        let mut pool = self
+            .transient_holons
+            .write()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+        update(&mut pool)
+    }
+
     pub fn new_empty(tx_id: TxId, context: Weak<TransactionContext>) -> Self {
         Self { tx_id, context, transient_holons: RwLock::new(TransientHolonPool(HolonPool::new())) }
     }

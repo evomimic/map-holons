@@ -6,9 +6,8 @@ use holons_core::descriptors::TargetBinding;
 use holons_core::{Descriptor, EffectiveHolonDescriptor};
 use holons_prelude::prelude::*;
 use holons_test::{
-    assert_edge_occurrences, CommitVerificationBaseline, EdgeExpectation, ExpectedCommitStatus,
-    ExpectedDisposition, ExpectedMembershipEdit, ResolvedCommitCandidate, TestExecutionState,
-    TestReference,
+    assert_edge_occurrences, CommitVerificationBaseline, EdgeExpectation, ExpectedDisposition,
+    ExpectedMembershipEdit, ResolvedCommitCandidate, TestExecutionState, TestReference,
 };
 use integrity_core_types::LocalId;
 use std::{collections::HashMap, sync::Arc};
@@ -124,18 +123,8 @@ fn bound_id(reference: &HolonReference, binding: TargetBinding) -> LocalId {
     }
 }
 
-/// Complete attempts verify all retained intentions once, including earlier incomplete writes.
-/// Partial attempts retain their pre-write baselines rather than accepting partial writes as intent.
-pub async fn verify(
-    state: &mut TestExecutionState,
-    baselines: Vec<CommitVerificationBaseline>,
-    status: ExpectedCommitStatus,
-) {
-    state.pending_commit_verification().extend(baselines);
-    if status != ExpectedCommitStatus::Complete {
-        return;
-    }
-    let plans = std::mem::take(state.pending_commit_verification());
+/// Verifies each completed candidate against its own attempt's baseline.
+pub async fn verify(state: &mut TestExecutionState, plans: Vec<CommitVerificationBaseline>) {
     if plans.is_empty() {
         return;
     }
@@ -146,13 +135,7 @@ pub async fn verify(
     let mut owned_inverse_keys = std::collections::HashSet::new();
     for plan in &plans {
         let candidate = &plan.candidate;
-        // Incomplete NoAction retains its staged token. Its saved source still has
-        // to preserve the original pre-attempt graph through any later retry.
-        let result = candidate
-            .result_token
-            .as_ref()
-            .or(candidate.saved_source.as_ref())
-            .expect("saved verification participant");
+        let result = &candidate.result_token;
         let result_id = identity(state, result);
         let result_ref = saved(&context, &result_id);
         let source_id = candidate.saved_source.as_ref().map(|source| identity(state, source));

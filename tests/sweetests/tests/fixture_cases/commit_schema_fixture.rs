@@ -145,7 +145,6 @@ pub fn commit_cross_schema_dependency_gap_fixture() -> Result<DancesTestCase, Ho
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(replacement, ExpectedDisposition::NewVersion)],
-        vec![],
         None,
         None,
     )?;
@@ -228,7 +227,6 @@ fn commit_versions(
                 ExpectedCommitCandidate::new((*token).clone(), ExpectedDisposition::NewVersion)
             })
             .collect(),
-        vec![],
         None,
         None,
     )
@@ -363,7 +361,6 @@ pub fn commit_core_successor_fixture() -> Result<DancesTestCase, HolonError> {
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(unchanged.clone(), ExpectedDisposition::NoAction)],
-        vec![],
         None,
         None,
     )?;
@@ -416,7 +413,6 @@ pub fn commit_core_successor_fixture() -> Result<DancesTestCase, HolonError> {
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(successor, ExpectedDisposition::NewVersion)],
-        vec![],
         None,
         None,
     )?;

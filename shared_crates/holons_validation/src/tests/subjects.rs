@@ -157,14 +157,6 @@ fn subject_gate_replaces_all_outcomes_and_accepts_corrected_retry() -> Result<()
             .violations;
     clean.replace_validation_outcome(ValidationState::Invalid, stale_findings)?;
     undescribed.replace_validation_outcome(ValidationState::Validated, Vec::new())?;
-    {
-        let rc_holon = missing_title.get_holon_to_commit(&fixture.context)?;
-        let mut holon = rc_holon.write().expect("test staged holon lock");
-        let Holon::Staged(staged) = &mut *holon else {
-            unreachable!("staged reference must resolve to a staged holon");
-        };
-        staged.add_error(HolonError::NotImplemented("prior persistence failure".into()))?;
-    }
 
     let candidates = [missing_title.clone(), clean.clone(), undescribed.clone()];
     let report = validate_commit_candidates(&fixture.context, &candidates)?;
@@ -187,10 +179,6 @@ fn subject_gate_replaces_all_outcomes_and_accepts_corrected_retry() -> Result<()
         Some(CoreValidationRuleName::RequiredPropertyPresence.as_str())
     );
     assert_eq!(report.violations[1].kind, CommitValidationViolationKind::NoDescriptor);
-    assert_eq!(
-        missing_title.commit_errors()?,
-        vec![HolonError::NotImplemented("prior persistence failure".into())]
-    );
 
     missing_title.with_property_value("Title", "corrected")?;
     undescribed.with_descriptor(fixture.nodes["Contract"].clone())?;
@@ -202,10 +190,6 @@ fn subject_gate_replaces_all_outcomes_and_accepts_corrected_retry() -> Result<()
         assert_eq!(candidate.validation_state()?, ValidationState::Validated);
         assert!(candidate.validation_findings()?.is_empty());
     }
-    assert_eq!(
-        missing_title.commit_errors()?,
-        vec![HolonError::NotImplemented("prior persistence failure".into())]
-    );
     Ok(())
 }
 
@@ -929,7 +913,6 @@ fn subject_gate_rejects_unlicensed_relationships_assembled_before_descriptors(
             ValidationSubjectPath::Relationship { name: actual, .. } if actual == name));
         assert_eq!(candidate.validation_state()?, ValidationState::Invalid);
         assert_eq!(clean.validation_state()?, ValidationState::Validated);
-        assert!(candidate.commit_errors()?.is_empty());
         // Empty collections left by removal are not authored occurrences.
         candidate.remove_related_holons(name, vec![clean.into()])?;
         assert!(validate_commit_candidates(&fixture.context, &candidates)?.is_accepted());

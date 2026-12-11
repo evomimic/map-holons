@@ -217,7 +217,6 @@ pub async fn refresh_lifecycle(handle: &AppHandle) -> anyhow::Result<()> {
 pub enum ConstitutionOutcome {
     Complete,
     Rejected,
-    Incomplete,
 }
 
 impl From<map_commands_runtime::personal_constitution::ConstitutionOutcome>
@@ -228,7 +227,6 @@ impl From<map_commands_runtime::personal_constitution::ConstitutionOutcome>
         match outcome {
             Domain::Complete => Self::Complete,
             Domain::Rejected => Self::Rejected,
-            Domain::Incomplete => Self::Incomplete,
         }
     }
 }

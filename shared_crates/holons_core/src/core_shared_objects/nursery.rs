@@ -67,6 +67,18 @@ impl Nursery {
         Ok(id)
     }
 
+    /// Provides exclusive access during transaction-level pool adoption.
+    pub(super) fn with_staged_pool(
+        &self,
+        update: impl FnOnce(&mut HolonPool) -> Result<(), HolonError>,
+    ) -> Result<(), HolonError> {
+        let mut pool = self
+            .staged_holons
+            .write()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+        update(&mut pool)
+    }
+
     /// This function converts a TemporaryId into a StagedReference.
     /// Returns HolonError::HolonNotFound if id is not present in the holon pool.
     fn to_validated_staged_reference(

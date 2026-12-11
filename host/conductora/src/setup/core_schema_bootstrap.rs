@@ -367,7 +367,7 @@ mod tests {
         use holons_core::WritableHolon;
         let manager = holons_client::init_client_runtime(None);
         let context = manager.get_transaction_manager().open_public_transaction(manager.clone())?;
-        for status in ["Complete", "Rejected", "Incomplete", "Unknown"] {
+        for status in ["Complete", "Rejected", "Skipped", "Unknown"] {
             let mut result = context.mutation().new_holon(Some(status.into()))?;
             result.with_property_value("LoadCommitStatus", status)?;
             assert_eq!(

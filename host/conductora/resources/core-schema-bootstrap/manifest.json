@@ -71,7 +71,7 @@
     },
     {
       "path": "imports/core/loader-types.json",
-      "sha256": "215e1764392056f3f147268871599bd29597c411e24bff5840630cd44992fb4d"
+      "sha256": "2ca5f3e44dad5fe049f1987df6e12855a030d3c5a57fea9a12c7ebbdba1d5333"
     },
     {
       "path": "imports/core/operator-types.json",
@@ -103,7 +103,7 @@
     },
     {
       "path": "imports/dance/schema.json",
-      "sha256": "c2625597a5590a2b6e802dad9fee0edc4e26a1e3e4f42f734c0ecc2419a29907"
+      "sha256": "5c6c4076df08a56bddd4d90fcf799d34044d356520e56f12169d0cea4172ed46"
     },
     {
       "path": "imports/dancer/schema.json",
@@ -2140,10 +2140,6 @@
       "type": "MetaEnumVariantValueType.MetaValueType"
     },
     {
-      "key": "CommitRequestStatus.MapEnumValueType.Incomplete",
-      "type": "MetaEnumVariantValueType.MetaValueType"
-    },
-    {
       "key": "CommitRequestStatus.MapEnumValueType.Rejected",
       "type": "MetaEnumVariantValueType.MetaValueType"
     },
@@ -4029,10 +4025,6 @@
     },
     {
       "key": "LoadCommitStatus.MapEnumValueType.Complete",
-      "type": "MetaEnumVariantValueType.MetaValueType"
-    },
-    {
-      "key": "LoadCommitStatus.MapEnumValueType.Incomplete",
       "type": "MetaEnumVariantValueType.MetaValueType"
     },
     {

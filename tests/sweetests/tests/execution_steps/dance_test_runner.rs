@@ -185,7 +185,6 @@ pub async fn run_dance_test_case(
             DanceTestStep::Commit {
                 rejection_verification,
                 candidates,
-                retry_participants,
                 expected_status,
                 expected_error,
                 ..
@@ -193,11 +192,18 @@ pub async fn run_dance_test_case(
                 execute_commit(
                     &mut test_execution_state,
                     candidates,
-                    retry_participants,
                     rejection_verification,
                     expected_status,
                     expected_error,
                     test_case.verify_committed_workset,
+                )
+                .await
+            }
+            DanceTestStep::CommitAbort { cause, candidate, .. } => {
+                super::commit_executor::execute_commit_abort(
+                    &mut test_execution_state,
+                    cause,
+                    candidate,
                 )
                 .await
             }

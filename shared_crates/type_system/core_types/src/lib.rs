@@ -14,6 +14,7 @@
 //! These types define the shape and meaning of data in MAP holons and descriptors,
 //! and are shared across guest and client implementations.
 
+pub mod commit_abort;
 pub mod commit_validation;
 pub mod holon_storage;
 pub mod ids;

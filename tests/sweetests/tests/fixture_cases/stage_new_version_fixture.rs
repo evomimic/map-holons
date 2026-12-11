@@ -106,7 +106,6 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
             graph_only_update.clone(),
             ExpectedDisposition::GraphOnly,
         )],
-        vec![],
         None,
         Some("Commit graph-only Book relationship update".to_string()),
     )?;
@@ -162,7 +161,6 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(replay_update.clone(), ExpectedDisposition::GraphOnly)],
-        vec![],
         None,
         Some(
             "Commit replayed graph-only edge --- expecting SmartLink duplicate suppression"
@@ -217,7 +215,6 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(staged_clone.clone(), ExpectedDisposition::NewVersion)],
-        vec![],
         None,
         Some("Commit --- after staging new first version".to_string()),
     )?;

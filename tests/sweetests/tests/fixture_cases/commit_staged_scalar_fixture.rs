@@ -296,7 +296,6 @@ pub fn commit_staged_scalar_fixture() -> Result<DancesTestCase, HolonError> {
             ExpectedCommitCandidate::new(updated_type, ExpectedDisposition::NewVersion),
             ExpectedCommitCandidate::new(record, ExpectedDisposition::NewRoot),
         ],
-        vec![],
         None,
         None,
     )?;

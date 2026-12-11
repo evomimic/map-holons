@@ -1032,6 +1032,7 @@ name = "core_types"
 version = "0.1.0"
 dependencies = [
  "base_types",
+ "hex",
  "integrity_core_types",
  "serde",
  "serde_json",
@@ -2999,6 +3000,7 @@ dependencies = [
  "core_types",
  "futures-executor",
  "holochain_client",
+ "holochain_conductor_api",
  "holochain_types",
  "holochain_websocket",
  "holochain_zome_types",
@@ -3492,7 +3494,9 @@ dependencies = [
  "digest 0.11.3",
  "hdi",
  "holochain",
+ "holochain_client",
  "holochain_data",
+ "holochain_receptor",
  "holochain_state",
  "holochain_wasmer_common",
  "holon_dance_builders",

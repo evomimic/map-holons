@@ -261,7 +261,7 @@ fn root_affiliation_fixes_presence_and_absence_and_successors_cannot_author_it()
     let unaffiliated = EuAffiliation::Unaffiliated;
     assert!(
         validate(PublishedRoot(&unaffiliated), Some(&eu)).is_err(),
-        "published absence is fixed, including retained Incomplete retries"
+        "published absence stays fixed"
     );
     let affiliated = validate(FirstRoot, Some(&eu)).unwrap();
     assert!(validate(PublishedRoot(&affiliated), Some(&eu)).is_ok());

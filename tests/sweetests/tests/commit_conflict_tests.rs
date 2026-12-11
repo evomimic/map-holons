@@ -1,48 +1,8 @@
-//! Live-conductor coverage for commit's SmartLink conflict policy (Storage SL4, #630).
-//!
-//! `persist_smartlink` in `commit_functions.rs` converts a `PutSmartLinkOutcome::Conflict` into a
-//! `HolonError::CommitFailure`. Pass 2 records that error on the staged holon and downgrades the
-//! commit response to `Incomplete`; the commit call itself still returns `Ok`, because Pass 1 has
-//! already persisted the holon.
-//!
-//! **What actually needs pinning is the status downgrade, not the absence of a write.** A conflict
-//! never writes either way — `put_smartlink` declines before authoring — so relaxing the `Conflict`
-//! arm to `Ok(())` would leave the DHT identical and only change the reported outcome from
-//! `Incomplete` to `Complete`. That silent "we committed your relationship" is the actual defect the
-//! policy prevents, so it is what this test asserts.
-//!
-//! Reaching the conflict requires a commit whose SmartLink source is an *already-persisted* id.
-//! Creates and version-producing updates both mint a new node id, so their links can never collide
-//! with an existing one. Graph-only updates are the exception: `StagedState::ForUpdateGraphOnly`
-//! commits to the existing source anchor, so `(source, target, relationship)` can genuinely
-//! pre-exist when Pass 2 runs. A non-definitional relationship mutation on a staged-for-update
-//! holon is what selects that state.
-//!
-//! The mutation used here is `Book --ReferencesProperty--> Title.PropertyType`, matching the graph-only
-//! phase of `stage_new_version_fixture`. `ReferencesProperty` is declared for Book instances through
-//! `Book.HolonType`'s `InstanceRelationships` and is non-definitional. The Book instance is described
-//! explicitly rather than loaded, because a descriptor is what makes the relationship declaration
-//! resolvable at all.
-//!
-//! # Why the colliding link is planted *after* staging
-//!
-//! Ordering is the whole trick, and getting it wrong makes the test silently vacuous.
-//!
-//! Staging a holon for update hydrates its persisted relationships, and `add_related_holons`
-//! drops an entry whose *reference identity* already exists as an idempotent no-op — canonical key
-//! is not consulted in that comparison. So planting the stale-keyed link *before* staging makes the
-//! subsequent add a no-op: the collection is never touched, Pass 2 writes nothing, and the commit
-//! reports `Complete` having tested nothing. (That is not hypothetical; it is what this test did
-//! before the ordering was fixed.)
-//!
-//! Planting between staging and commit is therefore not a contrivance — it is the only shape the
-//! conflict has. It models the real case the policy defends against: a link authored by someone
-//! else, or by an older writer with different key semantics, appearing under an identity this
-//! commit is about to write.
+//! Semantic rejection and operational preflight diagnostics at the Commit boundary.
 
 use core_types::{
-    encode_smartlink_tag, CanonicalKey, CommitValidationViolationKind, ContentSet, HolonError,
-    HolonId, SmartLink, SmartLinkTagInput, ValidationSubjectPath,
+    CommitValidationViolationKind, ContentSet, HolonError, HolonId, SmartLink,
+    ValidationSubjectPath,
 };
 use holons_client::ClientHolonService;
 use holons_core::core_shared_objects::holon::{StagedState, ValidationState};
@@ -56,7 +16,7 @@ use holons_test::harness::helpers::{
 };
 use holons_test::MockConductorConfig;
 use holons_trust_channel::TrustChannel;
-use integrity_core_types::{LocalId, PropertyMap, RelationshipName};
+use integrity_core_types::{LocalId, RelationshipName};
 use map_commands_contract::{
     HolonAction, HolonCommand, MapCommand, MapResult, SpaceCommand, TransactionAction,
     TransactionCommand, WritableHolonAction,
@@ -70,10 +30,6 @@ const PROBE_ZOME: &str = "holons_test_probes";
 const BOOK_KEY: &str = "Book.CommitConflict.1";
 const TITLE_PROPERTY_KEY: &str = "Title.PropertyType";
 const REFERENCES_PROPERTY: &str = "ReferencesProperty";
-
-/// Canonical key on the planted link. Differs from the target property's key, which makes the
-/// commit-time write a `Conflict` rather than an idempotent `AlreadyPresent`.
-const STALE_KEY: &str = "stale-key-from-an-older-writer";
 
 fn rel(name: &str) -> RelationshipName {
     RelationshipName(MapString(name.to_string()))
@@ -199,7 +155,7 @@ async fn create_described_book(runtime: &Runtime, backend: &MockConductorConfig)
     // Length16k bounds graphemes while PVL bounds bytes. Two-byte "é" yields a
     // value within Length16k but over PVL's limit: a semantically clean candidate
     // that deterministically fails persist_holon preflight, exercising Pass 1
-    // error recording through public Commit.
+    // abort diagnostics through public Commit.
     runtime
         .execute_command(
             MapCommand::Holon(HolonCommand {
@@ -214,7 +170,7 @@ async fn create_described_book(runtime: &Runtime, backend: &MockConductorConfig)
         )
         .await
         .expect("stage oversized native string");
-    let incomplete = runtime
+    let aborted = runtime
         .execute_command(
             MapCommand::Transaction(TransactionCommand {
                 context: Arc::clone(&context),
@@ -223,34 +179,28 @@ async fn create_described_book(runtime: &Runtime, backend: &MockConductorConfig)
             ExecutionPolicy::default(),
         )
         .await
-        .expect("Pass 1 failure returns a response");
-    let MapResult::Reference(response) = incomplete else {
-        panic!("Commit response");
-    };
+        .expect_err("Pass 1 failure aborts the outer response");
     assert_eq!(
-        response.property_value(CorePropertyTypeName::CommitRequestStatus).unwrap(),
-        Some("Incomplete".to_base_value())
+        aborted,
+        HolonError::CommitAborted {
+            error: Box::new(HolonError::PvlViolation(
+                integrity_core_types::PvlViolation::StringValueTooLarge {
+                    property_name: "Title".to_property_name(),
+                    actual_bytes: 16_386,
+                    max_bytes: 16_384,
+                }
+            )),
+            candidate: Some(staged_reference.temporary_id().0.to_string()),
+        },
     );
-    assert_eq!(
-        response.property_value(CorePropertyTypeName::ValidationViolationCount).unwrap(),
-        Some(0_i64.to_base_value())
-    );
-    assert_eq!(staged_reference.validation_state().unwrap(), ValidationState::Validated);
-    assert!(staged_reference.validation_findings().unwrap().is_empty());
-    assert!(
-        staged_reference.is_in_state(&context, StagedState::ForCreate).unwrap(),
-        "operational failure retains the staged lifecycle, never Abandoned"
-    );
-    let errors = staged_reference.commit_errors().unwrap();
-    assert_eq!(errors.len(), 1, "Pass 1 records its failure exactly once");
-    assert_eq!(
-        errors[0],
-        HolonError::PvlViolation(integrity_core_types::PvlViolation::StringValueTooLarge {
-            property_name: "Title".to_property_name(),
-            actual_bytes: 16_386,
-            max_bytes: 16_384,
-        })
-    );
+    assert!(staged_reference.is_in_state(&context, StagedState::ForCreate).unwrap());
+    assert_eq!(staged_reference.validation_state().unwrap(), ValidationState::Invalid);
+    let after_abort: (u32, u32, u32, u32) = backend
+        .conductor
+        .call(&backend.cell.zome(PROBE_ZOME), "persistence_action_counts_for_test", ())
+        .await;
+    assert_eq!(after_abort.0, before.0);
+    assert_eq!(after_abort.1, before.1);
     assert!(context.is_open());
 
     runtime
@@ -292,11 +242,6 @@ async fn create_described_book(runtime: &Runtime, backend: &MockConductorConfig)
         .await;
     assert_eq!(accepted_counts.0, before.0 + 2, "the two Books persist exactly once");
     assert!(accepted_counts.1 > before.1, "correction persists SmartLinks");
-    assert_eq!(
-        staged_reference.commit_errors().unwrap(),
-        errors,
-        "correction preserves operational history"
-    );
 
     let context = begin_transaction(runtime).await;
     local_id_of(&saved_reference_by_key(runtime, &context, BOOK_KEY).await)
@@ -430,7 +375,6 @@ async fn verify_loader_rejects_non_declared_relationship_input(
                 ValidationState::Validated
             };
             assert_eq!(staged.validation_state().unwrap(), expected_state);
-            assert!(staged.commit_errors().unwrap().is_empty());
         }
         runtime.session().archive_transaction(&context.tx_id()).unwrap();
     }
@@ -483,7 +427,6 @@ async fn verify_loader_rejects_non_declared_relationship_input(
     );
     assert_eq!(staged.validation_state().unwrap(), ValidationState::Invalid);
     assert!(staged.is_in_state(&context, StagedState::ForCreate).unwrap());
-    assert!(staged.commit_errors().unwrap().is_empty());
     let findings = staged.validation_findings().unwrap();
     assert_eq!(findings.len(), 1);
     assert!(
@@ -616,7 +559,6 @@ async fn verify_update_relationship_cleanup(runtime: &Runtime, backend: &MockCon
             Some("Complete".to_base_value())
         );
         assert!(staged.validation_findings().unwrap().is_empty());
-        assert!(staged.commit_errors().unwrap().is_empty());
         let persisted: (u32, u32) = backend
             .conductor
             .call(&backend.cell.zome(PROBE_ZOME), "commit_write_counts_for_test", ())
@@ -784,243 +726,11 @@ async fn live_smartlinks(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn smartlink_conflict_downgrades_commit_to_incomplete() {
+async fn semantic_rejection_and_verified_preflight_abort_keep_the_book_editable() {
     let backend = setup_probe_enabled_conductor().await;
     let runtime = runtime_over(Arc::clone(&backend)).await;
-
-    // --- Phase 1: schema, then one described Book instance ---------------------------------
     load(&runtime, build_book_person_inverse_content_set().unwrap(), "book/person schema load")
         .await;
-
     verify_loader_rejects_non_declared_relationship_input(&runtime, &backend).await;
-
-    let context = begin_transaction(&runtime).await;
-    let title_property_id =
-        local_id_of(&saved_reference_by_key(&runtime, &context, TITLE_PROPERTY_KEY).await);
-
-    let book_id = create_described_book(&runtime, &backend).await;
-
-    // --- Phase 2: stage the graph-only relationship add ------------------------------------
-    // `ReferencesProperty` is non-definitional, so this stays a graph-only edit and Pass 2 anchors the
-    // link to the book's *existing* id — the only commit shape that can collide with a live link.
-    // Nothing is planted yet: see the module doc on why planting first makes the add a no-op.
-    let context = begin_transaction(&runtime).await;
-    // Re-resolved in this transaction: the reference from Phase 1 belongs to a closed one.
-    let title_property = saved_reference_by_key(&runtime, &context, TITLE_PROPERTY_KEY).await;
-    let name_property = saved_reference_by_key(&runtime, &context, "Name.PropertyType").await;
-    let name_property_id = local_id_of(&name_property);
-    let staged = match runtime
-        .execute_command(
-            MapCommand::Transaction(TransactionCommand {
-                context: Arc::clone(&context),
-                action: TransactionAction::StageNewVersionFromId {
-                    holon_id: HolonId::Local(book_id.clone()),
-                },
-            }),
-            ExecutionPolicy::default(),
-        )
-        .await
-        .expect("staging the book for update failed")
-    {
-        MapResult::Reference(reference) => reference,
-        other => panic!("expected a staged Reference, got {other:?}"),
-    };
-
-    runtime
-        .execute_command(
-            MapCommand::Holon(HolonCommand {
-                context: Arc::clone(&context),
-                target: staged.clone(),
-                action: HolonAction::Write(WritableHolonAction::AddRelatedHolons {
-                    name: rel(REFERENCES_PROPERTY),
-                    // Persist this first occurrence before hitting the planted
-                    // Title conflict. Retry must replay it idempotently.
-                    holons: vec![name_property, title_property.clone()],
-                }),
-            }),
-            ExecutionPolicy::default(),
-        )
-        .await
-        .expect("adding the ReferencesProperty relationship failed");
-
-    // --- Phase 3: a foreign writer lands the same edge, with a different key ----------------
-    // Between staging and commit, so the staged collection cannot absorb it. The identity matches
-    // what Pass 2 is about to write (source + target + relationship, no occurrence); only the
-    // canonical key differs, which is exactly the `Conflict` condition. Authored through the probe
-    // zome because no supported write path produces a stale-keyed row.
-    let stale_tag = encode_smartlink_tag(&SmartLinkTagInput {
-        target_id: HolonId::Local(title_property_id.clone()),
-        relationship_name: rel(REFERENCES_PROPERTY),
-        canonical_key: CanonicalKey::new(STALE_KEY).unwrap(),
-        occurrence_id: None,
-        relationship_property_values: PropertyMap::new(),
-        target_property_cache_candidates: Vec::new(),
-    })
-    .expect("stale tag must encode");
-
-    let planted_id: LocalId = backend
-        .conductor
-        .call(
-            &backend.cell.zome(PROBE_ZOME),
-            "smartlink_author_raw_tag_for_test",
-            (book_id.clone(), title_property_id.clone(), stale_tag),
-        )
-        .await;
-
-    let planted = live_smartlinks(&backend, &book_id, &rel(REFERENCES_PROPERTY)).await;
-    assert_eq!(planted.len(), 1, "setup: exactly one planted link should be live");
-    assert_eq!(
-        planted[0].canonical_key.as_str(),
-        STALE_KEY,
-        "setup: the planted link must carry the stale key"
-    );
-
-    let commit_result = runtime
-        .execute_command(
-            MapCommand::Transaction(TransactionCommand {
-                context: Arc::clone(&context),
-                action: TransactionAction::Commit,
-            }),
-            ExecutionPolicy::default(),
-        )
-        .await
-        .expect("commit itself returns Ok; the conflict surfaces in the response status");
-
-    // --- Phase 4: the assertions ------------------------------------------------------------
-    // The one that carries the test. Relaxing `persist_smartlink`'s Conflict arm to `Ok(())`
-    // reports "Complete" here while the relationship remains unpersisted.
-    let response = match commit_result {
-        MapResult::Reference(HolonReference::Transient(response)) => response,
-        other => panic!("expected a transient CommitResponse reference, got {other:?}"),
-    };
-    let status = match response.property_value(&CorePropertyTypeName::CommitRequestStatus) {
-        Ok(Some(PropertyValue::StringValue(MapString(status)))) => status,
-        other => panic!("expected a string CommitRequestStatus, got {other:?}"),
-    };
-    let after = live_smartlinks(&backend, &book_id, &rel(REFERENCES_PROPERTY)).await;
-    let from_target: Vec<SmartLink> = backend
-        .conductor
-        .call(&backend.cell.zome(ZOME), "smartlink_expand_all", title_property_id.clone())
-        .await;
-    assert_eq!(
-        status,
-        "Incomplete",
-        "a SmartLink conflict must downgrade the commit response, not report success.\n\
-         book_id                = {:?}\n\
-         {REFERENCES_PROPERTY} from book = {:?}\n\
-         links from the target  = {:?}",
-        book_id,
-        after
-            .iter()
-            .map(|link| (link.canonical_key.as_str().to_string(), link.target_id.clone()))
-            .collect::<Vec<_>>(),
-        from_target
-            .iter()
-            .map(|link| (
-                link.relationship_name.0 .0.clone(),
-                link.canonical_key.as_str().to_string(),
-                link.target_id.clone()
-            ))
-            .collect::<Vec<_>>()
-    );
-
-    // Supporting: the requested link was not written and the planted row is untouched.
-    assert_eq!(after.len(), 2, "one successful occurrence plus the untouched planted conflict");
-    assert_eq!(
-        after
-            .iter()
-            .find(|link| link.target_id == HolonId::Local(title_property_id.clone()))
-            .expect("planted Title link")
-            .canonical_key
-            .as_str(),
-        STALE_KEY,
-        "the planted link must survive the failed commit unchanged"
-    );
-
-    // Pass 2 stops at the first relationship error, so the inverse direction is never reached.
-    // Asserted by target identity rather than by inverse relationship name, so the assertion does
-    // not depend on how the schema names the reciprocal edge.
-    assert!(
-        !from_target.iter().any(|link| link.target_id == HolonId::Local(book_id.clone())),
-        "the inverse link back to the book must not be written after a forward conflict"
-    );
-
-    let HolonReference::Staged(staged) = staged else {
-        panic!("staged update");
-    };
-    assert!(staged.is_in_state(&context, StagedState::Committed(book_id.clone())).unwrap());
-    assert_eq!(staged.commit_errors().unwrap().len(), 1, "one operational failure, recorded once");
-    assert!(context.is_open());
-
-    // The Name occurrence was persisted before the Title conflict. The same
-    // committed staged entry must retry that collection with zero live candidates.
-    assert!(after.iter().any(|link| link.target_id == HolonId::Local(name_property_id.clone())));
-    let described_before = live_smartlinks(
-        &backend,
-        &book_id,
-        &CoreRelationshipTypeName::DescribedBy.as_relationship_name(),
-    )
-    .await;
-    assert_eq!(described_before.len(), 1);
-    let deleted: core_types::DeleteSmartLinkOutcome =
-        backend.conductor.call(&backend.cell.zome(ZOME), "smartlink_delete", planted_id).await;
-    assert_eq!(deleted, core_types::DeleteSmartLinkOutcome::Deleted);
-    let retry_before: (u32, u32) = backend
-        .conductor
-        .call(&backend.cell.zome(PROBE_ZOME), "commit_write_counts_for_test", ())
-        .await;
-    let retry = runtime
-        .execute_command(
-            MapCommand::Transaction(TransactionCommand {
-                context: Arc::clone(&context),
-                action: TransactionAction::Commit,
-            }),
-            ExecutionPolicy::default(),
-        )
-        .await
-        .expect("relationship retry");
-    let MapResult::Reference(response) = retry else {
-        panic!("Commit response");
-    };
-    assert_eq!(
-        response.property_value(CorePropertyTypeName::CommitRequestStatus).unwrap(),
-        Some("Complete".to_base_value())
-    );
-    assert_eq!(
-        response.property_value(CorePropertyTypeName::CommitsAttempted).unwrap(),
-        Some(0_i64.to_base_value())
-    );
-    assert_eq!(
-        response
-            .related_holons(CoreRelationshipTypeName::SavedHolons)
-            .unwrap()
-            .read()
-            .unwrap()
-            .get_count()
-            .0,
-        0
-    );
-    let retry_after: (u32, u32) = backend
-        .conductor
-        .call(&backend.cell.zome(PROBE_ZOME), "commit_write_counts_for_test", ())
-        .await;
-    assert_eq!(retry_after.0, retry_before.0, "retry must not persist another node");
-    assert_eq!(
-        retry_after.1,
-        retry_before.1 + 2,
-        "only the missing forward/inverse pair is authored"
-    );
-    assert_eq!(
-        live_smartlinks(
-            &backend,
-            &book_id,
-            &CoreRelationshipTypeName::DescribedBy.as_relationship_name()
-        )
-        .await
-        .len(),
-        1,
-        "identical replay must not duplicate DescribedBy"
-    );
-    assert_eq!(live_smartlinks(&backend, &book_id, &rel(REFERENCES_PROPERTY)).await.len(), 2);
-    assert_eq!(staged.commit_errors().unwrap().len(), 1, "retry preserves operational history");
+    create_described_book(&runtime, &backend).await;
 }

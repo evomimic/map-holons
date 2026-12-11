@@ -164,8 +164,7 @@ fn additions_compose_and_definition_or_cached_key_collisions_reject() -> Result<
 }
 
 #[test]
-fn removals_repeats_and_outstanding_replay_reject_only_live_participants() -> Result<(), HolonError>
-{
+fn removals_and_repeats_reject_overlaps_between_live_candidates() -> Result<(), HolonError> {
     for removals in [1, 2] {
         let f = graph_fixture(false, true)?;
         let a = f.stage_update_of("Source")?;
@@ -174,7 +173,7 @@ fn removals_repeats_and_outstanding_replay_reject_only_live_participants() -> Re
         mutate(&f, &b, f.nodes["X"].clone(), removals == 2)?;
         let findings = overlap(&f, &[a.clone(), b.clone()])?;
         assert_eq!(findings.len(), 2);
-        // Committed graph-only deltas remain participants, with no new outcome of their own.
+        // Retained committed entries are outside the current attempt.
         {
             let rc = a.get_holon_to_commit(&f.context)?;
             let mut guard = rc.write().unwrap();
@@ -183,11 +182,7 @@ fn removals_repeats_and_outstanding_replay_reject_only_live_participants() -> Re
             staged.to_committed(f.nodes["Source"].holon_id()?.local_id().clone())?;
             assert_eq!(staged.relationship_commit_scope(), RelationshipCommitScope::TouchedOnly);
         }
-        let findings = overlap(&f, std::slice::from_ref(&b))?;
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].subject, path(&b.into()));
-        assert!(findings[0].message.contains("outstanding replay from an incomplete Commit"));
-        assert!(findings[0].message.contains(&HolonReference::from(&a).full_reference_id_string()));
+        assert!(overlap(&f, std::slice::from_ref(&b))?.is_empty());
     }
     // Existing occurrences are distinct from new duplicate-allowing additions.
     let f = graph_fixture(false, true)?;

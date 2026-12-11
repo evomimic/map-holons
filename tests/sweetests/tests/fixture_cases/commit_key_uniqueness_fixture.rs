@@ -45,7 +45,6 @@ pub fn commit_historical_key_uniqueness_fixture() -> Result<DancesTestCase, Holo
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(update, ExpectedDisposition::NewVersion)],
-        vec![],
         None,
         None,
     )?;

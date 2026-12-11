@@ -76,6 +76,7 @@ pub async fn handle_transaction(
             } else {
                 None
             };
+            let mut submitted = None;
             let result = async {
                 if is_load {
                     let resolved =
@@ -85,7 +86,9 @@ pub async fn handle_transaction(
                             "LoadHolons requires a prepared request".into(),
                         )
                     })?;
-                    session.admission(context.tx_id())?.submit(request)?;
+                    let admission = session.admission(context.tx_id())?;
+                    admission.submit(request)?;
+                    submitted = Some(admission);
                 }
                 execute_dance_v2(context, invocation).await
             }
@@ -99,8 +102,17 @@ pub async fn handle_transaction(
                     Ok(MapResult::Reference(response))
                 }
                 Err(error) => {
-                    if let Some(completion) = completion.as_mut() {
-                        completion.failed(context, &error)?;
+                    if let (Some(admission), HolonError::CommitAborted { .. }) =
+                        (&submitted, &error)
+                    {
+                        // Keep the prepared request intact for explicit resubmission.
+                        admission.allow_resubmission_after_abort()?;
+                    } else if context.is_open()
+                        && !matches!(error, HolonError::PersistenceOutcomeUnknown(_))
+                    {
+                        if let Some(completion) = completion.as_mut() {
+                            completion.failed(context, &error)?;
+                        }
                     }
                     Err(error)
                 }
