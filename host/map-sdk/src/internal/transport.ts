@@ -11,7 +11,6 @@ import {
   type MapResultWire,
   hasSingleKey,
   isHolonErrorWire,
-  isMapIpcRequest,
   isMapResultWire,
   isNumber,
   isRecord,
@@ -26,7 +25,7 @@ import {
  *
  * Responsibilities:
  * - call the Tauri `dispatch_map_command` entrypoint
- * - validate structural request and response shapes
+ * - validate structural response shape
  * - correlate response.request_id with the originating request
  * - map transport and malformed-response failures into the internal
  *   SDK error hierarchy
@@ -34,9 +33,6 @@ import {
 export async function invokeMapCommand(
   request: MapIpcRequest,
 ): Promise<MapIpcResponse> {
-  if (!isMapIpcRequest(request)) {
-    throw new TypeError('Invalid MAP IPC request representation');
-  }
   let response: unknown;
   const navigation = performance.getEntriesByName('map.navigation.active', 'mark').at(-1) as PerformanceMark | undefined;
   const profiling = navigation !== undefined || performance.getEntriesByName('map.startup.active', 'mark').length > 0;

@@ -750,14 +750,13 @@ export function isHolonId(value: unknown): value is HolonId {
   );
 }
 
-/** Checks typed array shape, preserving the SDK's exact safe-integer boundary. */
+/** Checks decoded array shape using the same numeric representation as scalar values. */
 export function isValueArray(value: unknown): value is ValueArray {
   const items = <T>(guard: (item: unknown) => item is T) =>
-    (candidate: unknown): candidate is T[] => Array.isArray(candidate) &&
-      candidate.length <= 1024 && candidate.every(guard);
+    (candidate: unknown): candidate is T[] => Array.isArray(candidate) && candidate.every(guard);
   return isTaggedValue(value, 'String', items(isString)) ||
     isTaggedValue(value, 'Boolean', items((item): item is boolean => typeof item === 'boolean')) ||
-    isTaggedValue(value, 'Integer', items((item): item is number => typeof item === 'number' && Number.isSafeInteger(item))) ||
+    isTaggedValue(value, 'Integer', items(isNumber)) ||
     isTaggedValue(value, 'Enum', items(isString)) ||
     isTaggedValue(value, 'Bytes', items(isMapBytes));
 }

@@ -6,7 +6,7 @@ const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 beforeEach(() => vi.resetAllMocks());
 
-it('fetches materialized Canvas artifact bytes through the validated IPC boundary', async () => {
+it('fetches materialized Canvas artifact bytes through the IPC boundary', async () => {
   invoke.mockImplementation(async (_name, { request }) => ({
     request_id: request.request_id,
     result: { Ok: { Value: { BytesValue: [0, 127, 255] } } },

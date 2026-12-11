@@ -8,8 +8,16 @@ describe('array values at the SDK boundary', () => {
     }
     expect(isBaseValue({ BytesValue: [1, 2] })).toBe(true);
   });
-  it('rejects malformed, mixed, nested, out-of-range and lossy representations', () => {
-    for (const array of [{ String: [null] }, { Integer: [1, '2'] }, { Integer: [1.5] }, { Integer: [Number.MAX_SAFE_INTEGER + 1] }, { Bytes: [[256]] }, { Bytes: [[-1]] }, { String: [['a']] }, { Array: [1] }, { String: [], Enum: [] }, { Boolean: Array(1025).fill(false) }]) {
+  it('uses the scalar numeric representation for integer array elements', () => {
+    for (const value of [0, -1, Number.MAX_SAFE_INTEGER, 2 ** 60, -(2 ** 60), 1.5, NaN, Infinity, -Infinity, '1', null]) {
+      expect(isBaseValue({ ArrayValue: { Integer: [value] } })).toBe(isBaseValue({ IntegerValue: value }));
+    }
+  });
+  it('leaves array item limits to Rust validation', () => {
+    expect(isBaseValue({ ArrayValue: { Boolean: Array(1025).fill(false) } })).toBe(true);
+  });
+  it('rejects malformed, mixed and nested decoded representations', () => {
+    for (const array of [{ String: [null] }, { Integer: [1, '2'] }, { Bytes: [[256]] }, { Bytes: [[-1]] }, { String: [['a']] }, { Array: [1] }, { String: [], Enum: [] }]) {
       expect(isBaseValue({ ArrayValue: array })).toBe(false);
     }
   });
