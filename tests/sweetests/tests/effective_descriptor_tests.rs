@@ -1,5 +1,7 @@
 //! Guest preparation, Session reuse, and Commit registry-owner transport.
-use holons_core::descriptors::{ComputedEffectiveSchema, Descriptor, EffectiveHolonDescriptor};
+use holons_core::descriptors::{
+    ComputedEffectiveSchema, Descriptor, EffectiveHolonDescriptor, TargetBinding,
+};
 use holons_core::reference_layer::HolonSpaceBehavior;
 use holons_prelude::prelude::*;
 use holons_test::{
@@ -221,6 +223,33 @@ async fn guest_construction_returns_a_retained_sealed_schema_graph(runtime: Runt
     assert_eq!(references[0].full_reference_id_string(), references[1].full_reference_id_string());
     let descriptor = EffectiveHolonDescriptor::try_from_holon(references[0].clone()).unwrap();
     assert!(!descriptor.instance_deletion_allowed().unwrap(), "HolonSpace is a durable anchor");
+    // Lifecycle facts come from the bootstrap's completed defaults and explicit declarations.
+    assert!(descriptor.instance_versioning_allowed().unwrap());
+    let prepared = descriptor.prepared_schema().unwrap();
+    let lifecycle = |name: CoreRelationshipTypeName| {
+        let name = name.to_relationship_name();
+        let relationship = prepared
+            .relationships
+            .iter()
+            .find(|relationship| relationship.name == name)
+            .unwrap_or_else(|| panic!("{name} is prepared"));
+        (
+            relationship.membership_fixed_at_first_commit().unwrap(),
+            relationship.target_binding().unwrap(),
+            relationship.is_definitional().unwrap(),
+        )
+    };
+    assert_eq!(
+        lifecycle(CoreRelationshipTypeName::DescribedBy),
+        (true, TargetBinding::Version, true)
+    );
+    assert_eq!(lifecycle(CoreRelationshipTypeName::OwnedBy), (true, TargetBinding::Lineage, false));
+    assert_eq!(
+        lifecycle(CoreRelationshipTypeName::AvailableSchemas),
+        (false, TargetBinding::Version, false)
+    );
+    // Inverse memberships are derived, so the declared-direction lock is not repeated here.
+    assert_eq!(lifecycle(CoreRelationshipTypeName::Owns), (false, TargetBinding::Lineage, false));
     assert_eq!(
         descriptor
             .get_declared_relationship_by_name("DescribedBy")
@@ -761,7 +790,9 @@ async fn value_and_property_wrappers_reuse_guest_derived_products(runtime: Runti
         .get_saved_holon_by_key(&MapString("MAP Core Schema-v0.0.12".into()))
         .unwrap()
         .into();
-    graph_update.add_related_holons("AvailableSchemas", vec![available_schema]).unwrap();
+    graph_update
+        .add_related_holons(CoreRelationshipTypeName::AvailableSchemas, vec![available_schema])
+        .unwrap();
     assert!(graph_update
         .is_in_state(
             &graph_context,

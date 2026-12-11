@@ -167,6 +167,7 @@ pub enum CoreRelationshipTypeName {
     AffordsOperator,
     AffordsTransactionModel,
     ApplicableToDescriptorTypes,
+    AvailableSchemas,
     BundleMembers,
     CollectionMembers,
     CommandAffordedBy,

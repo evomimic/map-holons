@@ -439,7 +439,8 @@
         "IsDefinitional": true,
         "DeletionSemantic": {
           "EnumValue": "Block"
-        }
+        },
+        "MembershipFixedAtFirstCommit": true
       },
       "relationships": [
         {
@@ -576,6 +577,7 @@
         "DeletionSemantic": {
           "EnumValue": "Block"
         },
+        "MembershipFixedAtFirstCommit": true,
         "TargetBinding": {
           "EnumValue": "Lineage"
         }

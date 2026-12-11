@@ -123,6 +123,7 @@ def relationship (HolonType.TypeDescriptor)-[DescribedBy]->(TypeDescriptor) {
   extends DeclaredRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target TypeDescriptor
+  MembershipFixedAtFirstCommit true
   deletion_semantic enum("Block")
   header {
     description: "Links every holon, including a descriptor holon, to the concrete type descriptor that describes it."
@@ -159,6 +160,7 @@ relationship (HolonType.TypeDescriptor)-[OwnedBy]->(HolonSpace.HolonType) {
   source HolonType.TypeDescriptor
   target HolonSpace.HolonType
   TargetBinding enum("Lineage")
+  MembershipFixedAtFirstCommit true
   deletion_semantic enum("Block")
   header {
     description: "Identifies the stewarding HolonSpace lineage that owns a holon across Space versions; infrastructure supplies this relationship."

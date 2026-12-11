@@ -21,10 +21,23 @@ pub struct RelationshipDescriptor {
 }
 
 /// Physical target semantics selected by a completed relationship descriptor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TargetBinding {
     Version,
     Lineage,
+}
+
+impl TargetBinding {
+    /// Parses the completed `TargetBinding` enum member name.
+    pub(crate) fn from_enum_name(name: &str) -> Result<Self, HolonError> {
+        match name {
+            "Version" => Ok(Self::Version),
+            "Lineage" => Ok(Self::Lineage),
+            other => Err(HolonError::InvalidParameter(format!(
+                "Relationship descriptor has invalid TargetBinding enum value {other:?}"
+            ))),
+        }
+    }
 }
 
 /// Inclusive bounds admitted by directly attached directional cardinality constraints.
@@ -154,13 +167,40 @@ impl RelationshipDescriptor {
 
     /// Returns the completed physical-target binding declared for this direction.
     pub fn target_binding(&self) -> Result<TargetBinding, HolonError> {
-        match accessor_helpers::relationship_target_binding(&self.holon)?.0.as_str() {
-            "Version" => Ok(TargetBinding::Version),
-            "Lineage" => Ok(TargetBinding::Lineage),
-            other => Err(HolonError::InvalidParameter(format!(
-                "Relationship descriptor has invalid TargetBinding enum value {other:?}"
-            ))),
-        }
+        TargetBinding::from_enum_name(
+            accessor_helpers::relationship_target_binding(&self.holon)?.0.as_str(),
+        )
+    }
+
+    /// Returns whether a source lineage's first successful Commit fixes its membership here.
+    ///
+    /// Restrictive OR over this declared relationship's specialization lineage; an
+    /// ancestor's true cannot be relaxed. Inverse memberships are derived rather than
+    /// authored, so they carry no lock of their own. Like instance deletion and versioning
+    /// permission, this named policy leaves the kernel's `Local` property rule unchanged.
+    pub fn membership_fixed_at_first_commit(&self) -> Result<bool, HolonError> {
+        self.policy_with_fixed_membership()?.1
+    }
+
+    /// Decodes the derived direction and cache policy once and reuses that direction for the
+    /// fixed-membership policy. The outer Result reports read failures; the inner one retains
+    /// readable schema defects.
+    pub(super) fn policy_with_fixed_membership(
+        &self,
+    ) -> Result<
+        (super::derived_descriptor::DerivedRelationshipPolicy, Result<bool, HolonError>),
+        HolonError,
+    > {
+        self.derived_fields.read(&self.holon, |derived| {
+            let policy = derived.relationship_policy()?;
+            let fixed = match policy.direction {
+                super::RelationshipDirection::Declared => {
+                    super::prepared_schema::prepare_fixed_membership(&derived.lineage()?)?
+                }
+                super::RelationshipDirection::Inverse => Ok(false),
+            };
+            Ok((policy, fixed))
+        })
     }
 
     /// Returns the optional deletion semantic declared by this relationship, when populated.

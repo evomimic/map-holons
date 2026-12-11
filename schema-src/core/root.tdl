@@ -157,7 +157,8 @@ holon MetaHolonType.MetaTypeDescriptor {
   }
   relationships {
     InstanceProperties -> [
-      InstanceDeletionAllowed.PropertyType
+      InstanceDeletionAllowed.PropertyType,
+      InstanceVersioningAllowed.PropertyType
     ]
     InstanceRelationships -> [
       (HolonType.TypeDescriptor)-[InstanceKeyRule]->(KeyRuleType.HolonType),
@@ -224,6 +225,9 @@ holon MetaDeclaredRelationshipType.MetaRelationshipType {
     plural: "MetaDeclaredRelationshipTypes"
   }
   relationships {
+    InstanceProperties -> [
+      MembershipFixedAtFirstCommit.PropertyType
+    ]
     InstanceRelationships -> [
       (DeclaredRelationshipType.RelationshipType)-[HasInverse]->(InverseRelationshipType.RelationshipType)
     ]

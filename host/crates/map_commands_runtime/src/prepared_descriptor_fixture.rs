@@ -64,6 +64,9 @@ pub(crate) fn construct(
                 name: descriptor.base_relationship_name()?,
                 policy: holons_core::RelationshipCachePolicy::Fresh,
                 updateable: declared.contains(&entry.member.full_reference_id_string()),
+                membership_fixed_at_first_commit: None,
+                target_binding: None,
+                is_definitional: None,
             })
         })
         .collect::<Result<_, HolonError>>()?;

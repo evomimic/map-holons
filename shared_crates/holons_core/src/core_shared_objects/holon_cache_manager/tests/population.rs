@@ -304,6 +304,9 @@ fn singular_availability_does_not_warm_plural_navigation() {
                         } else {
                             crate::descriptors::RelationshipNavigation::Plural
                         }),
+                        membership_fixed_at_first_commit: None,
+                        target_binding: None,
+                        is_definitional: None,
                     })
                     .collect(),
                 ..Default::default()

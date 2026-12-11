@@ -400,6 +400,84 @@
       ]
     },
     {
+      "key": "InstanceVersioningAllowed.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "InstanceVersioningAllowed",
+        "TypeNamePlural": "InstanceVersioningAllowed",
+        "DisplayName": "instanceVersioningAllowed",
+        "DisplayNamePlural": "instanceVersioningAllowed",
+        "Description": "Controls whether successors of instances described by a holon type may be published. A false declaration is restrictive through the describing type's Extends lineage; it does not govern evolution of the type descriptor itself.",
+        "IsValueRequired": true,
+        "DefaultValue": true
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapBooleanValueType.BooleanValueType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "MembershipFixedAtFirstCommit.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "MembershipFixedAtFirstCommit",
+        "TypeNamePlural": "MembershipFixedAtFirstCommit",
+        "DisplayName": "membershipFixedAtFirstCommit",
+        "DisplayNamePlural": "membershipFixedAtFirstCommit",
+        "Description": "When true, a source lineage's first successful Commit fixes its declared membership in this relationship, including an empty collection. A true declaration is restrictive through the relationship descriptor's Extends lineage.",
+        "IsValueRequired": true,
+        "DefaultValue": false
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapBooleanValueType.BooleanValueType"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "key": "IsValueRequired.PropertyType",
       "type": "MetaPropertyType.MetaTypeDescriptor",
       "properties": {

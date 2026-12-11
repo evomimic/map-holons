@@ -80,6 +80,15 @@ impl HolonDescriptor {
         self.derived_fields.read(&self.holon, |result| result.instance_deletion_allowed())
     }
 
+    /// Returns whether successors of instances described by this type may be published.
+    ///
+    /// Like deletion, a false declaration anywhere in the self-first `Extends` lineage is
+    /// restrictive and cannot be relaxed by a subtype. It governs instances, not evolution
+    /// of this descriptor holon itself.
+    pub fn instance_versioning_allowed(&self) -> Result<bool, HolonError> {
+        self.derived_fields.read(&self.holon, |result| result.instance_versioning_allowed())
+    }
+
     /// Returns effective instance property descriptors across this descriptor's inheritance chain.
     /// Default population uses this while assembling preparation requests; ordinary
     /// consumers acquire the effective descriptor instead.

@@ -92,6 +92,9 @@ impl HolonServiceApi for FixtureStorage {
                     name: descriptor.base_relationship_name()?,
                     policy: holons_core::RelationshipCachePolicy::Reuse,
                     updateable: true,
+                    membership_fixed_at_first_commit: None,
+                    target_binding: None,
+                    is_definitional: None,
                 })
             })
             .collect::<Result<Vec<_>, HolonError>>()?;

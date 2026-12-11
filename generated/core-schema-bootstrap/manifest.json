@@ -79,15 +79,15 @@
     },
     {
       "path": "imports/core/property-types.json",
-      "sha256": "1bdc3d4ab76f77a0e996821f815ca6037a164a570b7e6c032c891395fec4a0cf"
+      "sha256": "10d9c4353c69b5e6177a23ee298bd4270a971901ed3fedf0c7939ce766426c74"
     },
     {
       "path": "imports/core/relationship-types.json",
-      "sha256": "15f76c7f4273a3fe821d534eb667cfd536f27b289990d96c6568dba4d3820f90"
+      "sha256": "5729d5a9d471006cdae4490b3c5cbf867e4abb10a839705d55874ae3c200fcfe"
     },
     {
       "path": "imports/core/root.json",
-      "sha256": "fd7767ee26c7066876113e012a24cd36818353033ce1b074055b9372fa09c601"
+      "sha256": "dfc658c1b8062ca1329be8fd1bf8d2ba3e3a3a111f1200a3ee2a7806e17902b5"
     },
     {
       "path": "imports/core/validation.json",
@@ -151,7 +151,7 @@
     },
     {
       "path": "imports/agent-spaces/schema.json",
-      "sha256": "d98b6279309ca10e7919c0a69c36faa9916a7dc53ee8a1ed787cbf7cf18fb8d2"
+      "sha256": "92388ffc72cd0c4827689916af30bfdb95a9efbbddec5d9712a1a2145705c3e4"
     },
     {
       "path": "imports/dahn/schema.json",
@@ -3864,6 +3864,10 @@
       "type": "HolonValidationRule.HolonType"
     },
     {
+      "key": "InstanceVersioningAllowed.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
       "key": "IntegerPropertyValueDefault.VisualizerSlotDefault",
       "type": "VisualizerSlotDefault.HolonType"
     },
@@ -4329,6 +4333,10 @@
     },
     {
       "key": "MembershipCacheMaxAgeMillis.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
+      "key": "MembershipFixedAtFirstCommit.PropertyType",
       "type": "MetaPropertyType.MetaTypeDescriptor"
     },
     {

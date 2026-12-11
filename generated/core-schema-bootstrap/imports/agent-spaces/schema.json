@@ -362,6 +362,7 @@
         "DeletionSemantic": {
           "EnumValue": "Block"
         },
+        "MembershipFixedAtFirstCommit": true,
         "TargetBinding": {
           "EnumValue": "Version"
         }

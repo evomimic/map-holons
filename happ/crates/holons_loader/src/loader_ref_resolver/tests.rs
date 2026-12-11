@@ -54,6 +54,9 @@ impl HolonServiceApi for SavedSourceService {
                 name: descriptor.base_relationship_name()?,
                 policy: holons_core::RelationshipCachePolicy::Fresh,
                 updateable: true,
+                membership_fixed_at_first_commit: None,
+                target_binding: None,
+                is_definitional: None,
             });
         }
         let mut result = context.mutation().new_holon(None)?;

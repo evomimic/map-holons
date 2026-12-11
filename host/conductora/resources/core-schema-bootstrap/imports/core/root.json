@@ -488,6 +488,9 @@
           "target": [
             {
               "$ref": "InstanceDeletionAllowed.PropertyType"
+            },
+            {
+              "$ref": "InstanceVersioningAllowed.PropertyType"
             }
           ]
         },
@@ -686,6 +689,14 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "InstanceProperties",
+          "target": [
+            {
+              "$ref": "MembershipFixedAtFirstCommit.PropertyType"
             }
           ]
         },

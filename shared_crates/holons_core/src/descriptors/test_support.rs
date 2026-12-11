@@ -708,6 +708,9 @@ pub(crate) fn construct_prepared_fixture_with_policy(
                 policy: policy(&entry.descriptor)?,
                 updateable: entry.descriptor_direction
                     == crate::descriptors::RelationshipDirection::Declared,
+                membership_fixed_at_first_commit: None,
+                target_binding: None,
+                is_definitional: None,
             })
         })
         .collect::<Result<_, HolonError>>()?;
@@ -715,6 +718,9 @@ pub(crate) fn construct_prepared_fixture_with_policy(
         relationships,
         instance_deletion_allowed: Some(
             super::prepared_schema::prepare_instance_deletion_permission(&schema.lineage)?,
+        ),
+        instance_versioning_allowed: Some(
+            super::prepared_schema::prepare_instance_versioning_permission(&schema.lineage)?,
         ),
         ..Default::default()
     };

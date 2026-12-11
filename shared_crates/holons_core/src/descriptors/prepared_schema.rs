@@ -1,9 +1,13 @@
 //! Compact prepared metadata; contains identities and values, never bound handles.
-use super::{ComputedEffectiveSchema, Descriptor, RelationshipDescriptor, RelationshipDirection};
+use super::{
+    ComputedEffectiveSchema, Descriptor, RelationshipDescriptor, RelationshipDirection,
+    TargetBinding,
+};
 use crate::{HolonReference, ReadableHolon, RelationshipCachePolicy};
+use base_types::BaseValue;
 use core_types::{HolonError, HolonId, RelationshipName};
 use serde::{Deserialize, Serialize};
-use type_names::CorePropertyTypeName;
+use type_names::{CoreDefinitionRole, CorePropertyTypeName};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RelationshipNavigation {
@@ -38,6 +42,16 @@ pub struct PreparedRelationship {
     /// Prepared for the complete contract, including members outside type navigation.
     #[serde(default)]
     pub navigation: Option<RelationshipNavigation>,
+    /// Restrictive OR lifecycle policy; inverse directions author no membership and carry false.
+    /// `None` means the fact was not prepared. Readable malformed declarations retain their error.
+    #[serde(default)]
+    pub membership_fixed_at_first_commit: Option<Result<bool, HolonError>>,
+    /// Local completed physical-target binding of this exact direction.
+    #[serde(default)]
+    pub target_binding: Option<Result<TargetBinding, HolonError>>,
+    /// Local completed `IsDefinitional` value of this exact direction.
+    #[serde(default)]
+    pub is_definitional: Option<Result<bool, HolonError>>,
 }
 
 impl PreparedRelationship {
@@ -46,15 +60,47 @@ impl PreparedRelationship {
         relationship: &RelationshipDescriptor,
     ) -> Result<Self, HolonError> {
         let navigation = RelationshipNavigation::from_descriptor(relationship)?;
-        let updateable = relationship.direction()? == RelationshipDirection::Declared;
-        let policy = relationship.membership_cache_policy()?;
+        let (derived, membership_fixed_at_first_commit) =
+            relationship.policy_with_fixed_membership()?;
+        let holon = relationship.holon();
         Ok(Self {
-            identity: relationship.holon().full_reference_id_string(),
+            identity: holon.full_reference_id_string(),
             name: relationship.base_relationship_name()?,
-            policy,
-            updateable,
+            policy: derived.policy,
+            updateable: derived.direction == RelationshipDirection::Declared,
             navigation: Some(navigation),
+            membership_fixed_at_first_commit: Some(membership_fixed_at_first_commit),
+            target_binding: Some(prepare_local_fact(
+                holon,
+                CorePropertyTypeName::TargetBinding,
+                "Enum",
+                |value| match value {
+                    BaseValue::EnumValue(value) => {
+                        Some(TargetBinding::from_enum_name(value.0 .0.as_str()))
+                    }
+                    _ => None,
+                },
+            )?),
+            is_definitional: Some(prepare_boolean_fact(
+                holon,
+                CorePropertyTypeName::IsDefinitional,
+            )?),
         })
+    }
+
+    /// Reads the prepared fixed-membership policy without reinterpreting descriptor properties.
+    pub fn membership_fixed_at_first_commit(&self) -> Result<bool, HolonError> {
+        prepared_fact(&self.membership_fixed_at_first_commit, "MembershipFixedAtFirstCommit")
+    }
+
+    /// Reads the prepared target binding of this exact relationship direction.
+    pub fn target_binding(&self) -> Result<TargetBinding, HolonError> {
+        prepared_fact(&self.target_binding, "TargetBinding")
+    }
+
+    /// Reads the prepared definitional classification of this exact relationship direction.
+    pub fn is_definitional(&self) -> Result<bool, HolonError> {
+        prepared_fact(&self.is_definitional, "IsDefinitional")
     }
 
     /// Tests prepared navigation limits and the source's committed state without reading schema.
@@ -80,6 +126,10 @@ pub struct PreparedSchema {
     /// Readable malformed declarations retain their error; storage failures abort preparation.
     #[serde(default)]
     pub instance_deletion_allowed: Option<Result<bool, HolonError>>,
+    /// Restrictive HolonType permission to publish successors of instances, with the same
+    /// separation of retained declaration errors from aborting read failures.
+    #[serde(default)]
+    pub instance_versioning_allowed: Option<Result<bool, HolonError>>,
     pub relationships: Vec<PreparedRelationship>,
     pub lineage: Vec<HolonId>,
     pub navigation_origins: Vec<(HolonId, usize, bool)>,
@@ -92,6 +142,9 @@ impl PreparedSchema {
     pub(super) fn compute(computed: &ComputedEffectiveSchema) -> Result<Self, HolonError> {
         let mut prepared = Self {
             instance_deletion_allowed: Some(prepare_instance_deletion_permission(
+                &computed.lineage,
+            )?),
+            instance_versioning_allowed: Some(prepare_instance_versioning_permission(
                 &computed.lineage,
             )?),
             ..Self::default()
@@ -166,24 +219,101 @@ impl PreparedSchema {
 pub(crate) fn prepare_instance_deletion_permission(
     lineage: &[HolonReference],
 ) -> Result<Result<bool, HolonError>, HolonError> {
+    prepare_restrictive_permission(lineage, CorePropertyTypeName::InstanceDeletionAllowed)
+}
+
+/// Computes the restrictive AND of local versioning permissions over a self-first lineage.
+pub(crate) fn prepare_instance_versioning_permission(
+    lineage: &[HolonReference],
+) -> Result<Result<bool, HolonError>, HolonError> {
+    prepare_restrictive_permission(lineage, CorePropertyTypeName::InstanceVersioningAllowed)
+}
+
+/// A false local value anywhere in the lineage denies; it cannot be relaxed by a descendant.
+/// Every local value is read, so a decisive false never hides missing or malformed evidence.
+fn prepare_restrictive_permission(
+    lineage: &[HolonReference],
+    property: CorePropertyTypeName,
+) -> Result<Result<bool, HolonError>, HolonError> {
+    let mut allowed = true;
     for descriptor in lineage {
-        match descriptor.property_value(CorePropertyTypeName::InstanceDeletionAllowed)? {
-            Some(base_types::BaseValue::BooleanValue(value)) if !value.0 => return Ok(Ok(false)),
-            Some(base_types::BaseValue::BooleanValue(_)) => {}
-            Some(other) => {
-                return Ok(Err(HolonError::UnexpectedValueType(
-                    format!("{other:?}"),
-                    "Boolean".into(),
-                )));
+        match prepare_boolean_fact(descriptor, property.clone())? {
+            Ok(value) => allowed &= value,
+            Err(HolonError::EmptyField(_)) => {
+                return Ok(Err(HolonError::InvalidState(format!(
+                    "{property:?} is missing from a holon type descriptor"
+                ))));
             }
-            None => {
-                return Ok(Err(HolonError::InvalidState(
-                    "InstanceDeletionAllowed is missing from a holon type descriptor".into(),
-                )));
-            }
+            Err(error) => return Ok(Err(error)),
         }
     }
-    Ok(Ok(true))
+    Ok(Ok(allowed))
+}
+
+/// Computes the restrictive OR over a declared relationship's self-first specialization
+/// lineage, through the Core declared-relationship root recognized by its role key. A true
+/// local value fixes membership and cannot be relaxed by a descendant. Every local value is
+/// read: default completion supplies each one, so a missing or malformed value is
+/// unestablished evidence wherever it occurs, never an implicit false or hidden by a true.
+pub(crate) fn prepare_fixed_membership(
+    lineage: &[HolonReference],
+) -> Result<Result<bool, HolonError>, HolonError> {
+    let mut fixed = false;
+    for descriptor in lineage {
+        match prepare_boolean_fact(descriptor, CorePropertyTypeName::MembershipFixedAtFirstCommit)?
+        {
+            Ok(value) => fixed |= value,
+            Err(HolonError::EmptyField(_)) => {
+                return Ok(Err(HolonError::InvalidState(
+                    "MembershipFixedAtFirstCommit is missing from a declared relationship descriptor"
+                        .into(),
+                )));
+            }
+            Err(error) => return Ok(Err(error)),
+        }
+        // A specialization may reuse the root's TypeName; only the role key identifies the root.
+        if super::has_role(descriptor, CoreDefinitionRole::DeclaredRelationshipType)? {
+            return Ok(Ok(fixed));
+        }
+    }
+    Ok(Err(HolonError::InvalidState(
+        "Declared relationship lineage has no DeclaredRelationshipType root".into(),
+    )))
+}
+
+/// Reads one completed local Boolean; the outer Result reports read failures only.
+fn prepare_boolean_fact(
+    holon: &HolonReference,
+    property: CorePropertyTypeName,
+) -> Result<Result<bool, HolonError>, HolonError> {
+    prepare_local_fact(holon, property, "Boolean", |value| match value {
+        BaseValue::BooleanValue(value) => Some(Ok(value.0)),
+        _ => None,
+    })
+}
+
+/// Reads one completed local property and classifies readable defects as inner errors.
+/// `parse` returns `None` for a value that is not of the `expected` kind.
+fn prepare_local_fact<T>(
+    holon: &HolonReference,
+    property: CorePropertyTypeName,
+    expected: &str,
+    parse: impl FnOnce(&BaseValue) -> Option<Result<T, HolonError>>,
+) -> Result<Result<T, HolonError>, HolonError> {
+    Ok(match holon.property_value(property.clone())? {
+        Some(value) => parse(&value).unwrap_or_else(|| {
+            Err(HolonError::UnexpectedValueType(format!("{value:?}"), expected.into()))
+        }),
+        None => Err(HolonError::EmptyField(format!("{property:?}"))),
+    })
+}
+
+/// Distinguishes an unprepared fact from a retained declaration error.
+fn prepared_fact<T: Clone>(
+    fact: &Option<Result<T, HolonError>>,
+    name: &str,
+) -> Result<T, HolonError> {
+    fact.clone().ok_or_else(|| HolonError::InvalidParameter(format!("Missing prepared {name}")))?
 }
 
 #[cfg(test)]
@@ -273,6 +403,283 @@ mod tests {
         );
         let reference = HolonReference::smart_from_id(context.space_read_handle(), id);
         assert_eq!(prepare_instance_deletion_permission(&[reference]), Err(error));
+        Ok(())
+    }
+
+    /// One local policy declaration in a test lineage.
+    #[derive(Clone, Copy, Debug)]
+    enum Local {
+        Set(bool),
+        Missing,
+        Malformed,
+    }
+    use Local::{Malformed, Missing, Set};
+
+    /// Builds a self-first lineage of descriptors carrying the given local declarations.
+    fn lineage_with(
+        context: &std::sync::Arc<crate::core_shared_objects::transactions::TransactionContext>,
+        property: CorePropertyTypeName,
+        values: &[Local],
+    ) -> Result<Vec<HolonReference>, HolonError> {
+        use crate::descriptors::test_support::new_test_holon;
+        values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                let mut descriptor = new_test_holon(context, &format!("{property:?}-{index}"))?;
+                match value {
+                    Set(value) => {
+                        descriptor.with_property_value(property.clone(), *value)?;
+                    }
+                    Malformed => {
+                        descriptor.with_property_value(property.clone(), "invalid")?;
+                    }
+                    Missing => {}
+                }
+                Ok(descriptor.into())
+            })
+            .collect()
+    }
+
+    /// Creates the Core declared-relationship root, recognized by its role key.
+    fn declared_root(
+        context: &std::sync::Arc<crate::core_shared_objects::transactions::TransactionContext>,
+        fixed: bool,
+    ) -> Result<crate::TransientReference, HolonError> {
+        let mut root = crate::descriptors::test_support::new_declared_relationship_type_descriptor(
+            context,
+            CoreDefinitionRole::DeclaredRelationshipType.key(),
+        )?;
+        root.with_property_value(CorePropertyTypeName::MembershipFixedAtFirstCommit, fixed)?;
+        Ok(root)
+    }
+
+    #[test]
+    fn restrictive_permissions_read_every_local_value() -> Result<(), HolonError> {
+        let context = build_context();
+        for (property, prepare) in [
+            (
+                CorePropertyTypeName::InstanceDeletionAllowed,
+                prepare_instance_deletion_permission
+                    as fn(&[HolonReference]) -> Result<Result<bool, HolonError>, HolonError>,
+            ),
+            (
+                CorePropertyTypeName::InstanceVersioningAllowed,
+                prepare_instance_versioning_permission,
+            ),
+        ] {
+            for (values, expected) in [
+                ([Set(true), Set(true)], Ok(true)),
+                ([Set(true), Set(false)], Ok(false)),
+                ([Set(false), Set(true)], Ok(false)),
+            ] {
+                let lineage = lineage_with(&context, property.clone(), &values)?;
+                assert_eq!(prepare(&lineage)?, expected, "{property:?} {values:?}");
+            }
+            // A decisive false must not hide incomplete evidence elsewhere in the lineage.
+            for values in [[Set(true), Missing], [Set(false), Missing], [Missing, Set(false)]] {
+                let lineage = lineage_with(&context, property.clone(), &values)?;
+                let result = prepare(&lineage)?;
+                assert!(
+                    matches!(result, Err(HolonError::InvalidState(_))),
+                    "{values:?} {result:?}"
+                );
+            }
+            for values in [[Set(true), Malformed], [Set(false), Malformed], [Malformed, Set(false)]]
+            {
+                let lineage = lineage_with(&context, property.clone(), &values)?;
+                let result = prepare(&lineage)?;
+                assert!(
+                    matches!(result, Err(HolonError::UnexpectedValueType(_, ref kind)) if kind == "Boolean"),
+                    "{values:?} {result:?}"
+                );
+            }
+        }
+
+        let malformed = prepare_instance_versioning_permission(&lineage_with(
+            &context,
+            CorePropertyTypeName::InstanceVersioningAllowed,
+            &[Malformed],
+        )?)?;
+        let prepared = PreparedSchema {
+            instance_versioning_allowed: Some(malformed.clone()),
+            ..Default::default()
+        };
+        let restored: PreparedSchema =
+            serde_json::from_str(&serde_json::to_string(&prepared).unwrap()).unwrap();
+        assert_eq!(restored.instance_versioning_allowed, Some(malformed));
+        let unprepared: PreparedSchema = serde_json::from_str(
+            r#"{"relationships":[],"lineage":[],"navigation_origins":[],"navigation_members":[],"origins":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(unprepared.instance_versioning_allowed, None);
+        Ok(())
+    }
+
+    #[test]
+    fn fixed_membership_reads_every_declaration_through_the_core_root() -> Result<(), HolonError> {
+        use crate::descriptors::test_support::{
+            new_declared_relationship_type_descriptor, new_test_holon,
+        };
+        let context = build_context();
+        let property = CorePropertyTypeName::MembershipFixedAtFirstCommit;
+        let root = declared_root(&context, false)?;
+        // Ancestors above the Core root are outside the declared-relationship contract.
+        let above_root = new_test_holon(&context, "above")?;
+        let with_root = |values: &[Local]| -> Result<Vec<HolonReference>, HolonError> {
+            let mut lineage = lineage_with(&context, property.clone(), values)?;
+            lineage.push(root.clone().into());
+            lineage.push(above_root.clone().into());
+            Ok(lineage)
+        };
+        for (values, expected) in [
+            ([Set(false), Set(false)], false),
+            ([Set(false), Set(true)], true),
+            ([Set(true), Set(false)], true),
+            ([Set(true), Set(true)], true),
+        ] {
+            assert_eq!(prepare_fixed_membership(&with_root(&values)?)?, Ok(expected), "{values:?}");
+        }
+        // A decisive true must not hide incomplete evidence before the root.
+        for values in [[Set(true), Missing], [Set(false), Missing]] {
+            let result = prepare_fixed_membership(&with_root(&values)?)?;
+            assert!(matches!(result, Err(HolonError::InvalidState(_))), "{values:?} {result:?}");
+        }
+        for values in [[Set(true), Malformed], [Set(false), Malformed]] {
+            let result = prepare_fixed_membership(&with_root(&values)?)?;
+            assert!(
+                matches!(result, Err(HolonError::UnexpectedValueType(_, _))),
+                "{values:?} {result:?}"
+            );
+        }
+
+        // A specialization reusing the root's TypeName does not end the walk early.
+        let mut same_name = new_declared_relationship_type_descriptor(&context, "same-name")?;
+        same_name.with_property_value(property.clone(), false)?;
+        let mut lineage = lineage_with(&context, property.clone(), &[Set(false)])?;
+        lineage.push(same_name.clone().into());
+        lineage.extend(with_root(&[Set(true)])?);
+        assert_eq!(prepare_fixed_membership(&lineage)?, Ok(true));
+
+        // Without the Core root, even an explicit true is unestablished evidence.
+        for rootless in
+            [lineage_with(&context, property.clone(), &[Set(true)])?, vec![same_name.into()]]
+        {
+            let result = prepare_fixed_membership(&rootless)?;
+            assert!(matches!(result, Err(HolonError::InvalidState(_))), "{result:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn completed_defaults_are_policy_evidence_while_omissions_are_not() -> Result<(), HolonError> {
+        use crate::descriptors::test_support::{
+            new_descriptor_holon, new_property_descriptor_holon,
+        };
+        let context = build_context();
+        let boolean = new_holon_type_descriptor(&context, "boolean-value", "Boolean")?;
+        let mut meta = new_holon_type_descriptor(&context, "meta", "Meta")?;
+        let mut licensed = Vec::new();
+        for (property, default) in [
+            (CorePropertyTypeName::InstanceVersioningAllowed, true),
+            (CorePropertyTypeName::MembershipFixedAtFirstCommit, false),
+        ] {
+            let mut definition = new_property_descriptor_holon(
+                &context,
+                &format!("{property:?}-definition"),
+                &format!("{property:?}"),
+                true,
+                boolean.clone().into(),
+            )?;
+            definition.with_property_value(CorePropertyTypeName::DefaultValue, default)?;
+            licensed.push(definition.into());
+        }
+        meta.add_related_holons(R::InstanceProperties, licensed)?;
+
+        let mut holon_type = new_descriptor_holon(&context, "versioned", "Versioned", "Holon")?;
+        let omitted = [HolonReference::from(holon_type.clone())];
+        assert!(matches!(
+            prepare_instance_versioning_permission(&omitted)?,
+            Err(HolonError::InvalidState(_))
+        ));
+        holon_type.with_descriptor(meta.clone().into())?;
+        assert_eq!(prepare_instance_versioning_permission(&[holon_type.into()])?, Ok(true));
+
+        let mut relationship =
+            crate::descriptors::test_support::new_declared_relationship_type_descriptor(
+                &context,
+                CoreDefinitionRole::DeclaredRelationshipType.key(),
+            )?;
+        let omitted = [HolonReference::from(relationship.clone())];
+        assert!(matches!(prepare_fixed_membership(&omitted)?, Err(HolonError::InvalidState(_))));
+        relationship.with_descriptor(meta.into())?;
+        assert_eq!(prepare_fixed_membership(&[relationship.into()])?, Ok(false));
+        Ok(())
+    }
+
+    #[test]
+    fn staged_and_freshly_computed_types_prepare_the_same_lifecycle_facts() -> Result<(), HolonError>
+    {
+        use crate::descriptors::test_support::{new_relationship_descriptor_holon, new_test_holon};
+        let context = build_context();
+        // Staging keeps edges only to committable targets, so ancestors are staged first and
+        // both subjects below share them.
+        let stage = |holon| -> Result<HolonReference, HolonError> {
+            Ok(context.mutation().stage_new_holon(holon)?.into())
+        };
+        let mut parent = new_holon_type_descriptor(&context, "parent", "Parent")?;
+        parent.with_property_value(CorePropertyTypeName::InstanceVersioningAllowed, false)?;
+        let parent = stage(parent)?;
+        let root = declared_root(&context, true)?;
+        let constraint_type = stage(new_holon_type_descriptor(
+            &context,
+            "cardinality-type",
+            "CardinalityConstraint",
+        )?)?;
+        let mut constraint = new_test_holon(&context, "bounds")?;
+        constraint.add_related_holons(R::DescribedBy, vec![constraint_type])?;
+        constraint.with_property_value("Minimum", 0i64)?;
+        constraint.with_property_value("Maximum", 1i64)?;
+        let mut declared = new_relationship_descriptor_holon(
+            &context,
+            "fixed",
+            "Fixed",
+            parent.clone(),
+            parent.clone(),
+        )?;
+        declared
+            .with_property_value(CorePropertyTypeName::MembershipFixedAtFirstCommit, false)?
+            .with_property_value(CorePropertyTypeName::IsDefinitional, true)?
+            .with_property_value(
+                CorePropertyTypeName::TargetBinding,
+                base_types::BaseValue::EnumValue(base_types::MapEnumValue(base_types::MapString(
+                    "Lineage".into(),
+                ))),
+            )?;
+        declared.add_related_holons(R::Extends, vec![stage(root)?])?;
+        declared.add_related_holons(R::Constraints, vec![stage(constraint)?])?;
+        let declared = stage(declared)?;
+        let mut subject = new_holon_type_descriptor(&context, "subject", "Subject")?;
+        subject.with_property_value(CorePropertyTypeName::InstanceVersioningAllowed, true)?;
+        subject.add_related_holons(R::Extends, vec![parent])?;
+        subject.add_related_holons(R::InstanceRelationships, vec![declared.clone()])?;
+
+        let facts = |target: HolonReference| -> Result<_, HolonError> {
+            let prepared = PreparedSchema::compute(&ComputedEffectiveSchema::resolve(&target)?)?;
+            assert_eq!(prepared.relationships.len(), 1);
+            let relationship = &prepared.relationships[0];
+            Ok((
+                prepared.instance_versioning_allowed.clone(),
+                relationship.membership_fixed_at_first_commit()?,
+                relationship.target_binding()?,
+                relationship.is_definitional()?,
+            ))
+        };
+        let fresh = facts(subject.clone().into())?;
+        assert_eq!(fresh, (Some(Ok(false)), true, TargetBinding::Lineage, true));
+        let staged = context.mutation().stage_new_holon(subject.clone())?;
+        assert_eq!(facts(staged.into())?, fresh);
+        assert!(RelationshipDescriptor::from_holon(declared).membership_fixed_at_first_commit()?);
         Ok(())
     }
 

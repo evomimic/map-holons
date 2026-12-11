@@ -195,12 +195,16 @@ mod tests {
         ehd.add_related_holons("EffectiveInstanceRelationships", vec![declaration.clone()])?;
         let prepared = holons_core::descriptors::PreparedSchema {
             instance_deletion_allowed: Some(Ok(false)),
+            instance_versioning_allowed: Some(Ok(false)),
             relationships: vec![holons_core::descriptors::PreparedRelationship {
                 navigation: Some(holons_core::descriptors::RelationshipNavigation::Plural),
                 identity: declaration.full_reference_id_string(),
                 name: RelationshipName("Example".into()),
                 policy: holons_core::RelationshipCachePolicy::Reuse,
                 updateable: true,
+                membership_fixed_at_first_commit: Some(Ok(true)),
+                target_binding: Some(Ok(holons_core::descriptors::TargetBinding::Version)),
+                is_definitional: Some(Ok(false)),
             }],
             lineage: vec![target_id.clone()],
             origins: vec![
@@ -261,6 +265,14 @@ mod tests {
         for _ in 0..3 {
             let ehd = EffectiveHolonDescriptor::acquire(saved.clone())?;
             assert!(!ehd.instance_deletion_allowed()?);
+            assert!(!ehd.instance_versioning_allowed()?);
+            let prepared = ehd.prepared_schema()?;
+            assert!(prepared.relationships[0].membership_fixed_at_first_commit()?);
+            assert_eq!(
+                prepared.relationships[0].target_binding()?,
+                holons_core::descriptors::TargetBinding::Version
+            );
+            assert!(!prepared.relationships[0].is_definitional()?);
             assert_eq!(ehd.declared_relationships()?.len(), 1);
             assert_eq!(
                 ehd.get_declared_relationship_by_name("Example")?.holon().holon_id()?,
