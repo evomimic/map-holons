@@ -34,10 +34,12 @@ impl ConstraintFamily {
     }
 }
 
-/// Scalar families with a built-in executable implementation.
+/// Value families with a built-in executable implementation.
 /// Family recognition for declarations does not grant execution to extension-owned types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScalarConstraintFamily {
+pub enum ValueConstraintFamily {
+    ItemCount,
+    UniqueItems,
     StringLength,
     BytesLength,
     NumericRange,
@@ -45,13 +47,14 @@ pub enum ScalarConstraintFamily {
     PositionalStringTemplateSyntax,
 }
 
-impl ScalarConstraintFamily {
-    /// Native representation consumed by this scalar family.
+impl ValueConstraintFamily {
+    /// Native representation consumed by this value family.
     pub fn expected_kind(self) -> base_types::BaseValueKind {
         match self {
             Self::StringLength | Self::PositionalStringTemplateSyntax => {
                 base_types::BaseValueKind::String
             }
+            Self::ItemCount | Self::UniqueItems => base_types::BaseValueKind::Array,
             Self::BytesLength => base_types::BaseValueKind::Bytes,
             Self::NumericRange => base_types::BaseValueKind::Integer,
         }
@@ -60,6 +63,10 @@ impl ScalarConstraintFamily {
     /// Selects executable semantics only for an exact Core concrete type key.
     pub fn for_concrete_type(key: &str) -> Option<Self> {
         match key {
+            key if key == CoreDefinitionRole::ItemCountConstraint.key() => Some(Self::ItemCount),
+            key if key == CoreDefinitionRole::UniqueItemsConstraint.key() => {
+                Some(Self::UniqueItems)
+            }
             key if key == CoreDefinitionRole::StringLengthConstraint.key() => {
                 Some(Self::StringLength)
             }

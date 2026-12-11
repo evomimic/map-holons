@@ -12,6 +12,7 @@ pub mod diagnostics;
 pub mod editor_service;
 /// JSON-RPC/LSP transport for the source-only editor service.
 pub mod lsp;
+mod property_literals;
 /// Read-only authored relationship graph for source tooling.
 pub mod relationship_graph;
 /// Compiler-owned source locations joined to canonical loader facts.
@@ -693,7 +694,7 @@ fn render_loader_fact_schema_decl(out: &mut String, file: &LoaderFactFile) -> Re
         out.push_str(&format!("{}depends_on {}\n", INDENT, render_reference_token(&dependency)));
     }
     render_header_lines(out, 1, &header_lines);
-    render_properties_block(out, 1, &literal_properties);
+    render_properties_block(out, 1, &literal_properties)?;
     render_relationships_block(out, 1, &literal_relationships);
     out.push_str("}\n");
     Ok(())
@@ -798,7 +799,7 @@ fn render_loader_fact_holon(
             Some((name, targets))
         })
         .collect::<Vec<_>>();
-    render_properties_block(out, 1, &properties);
+    render_properties_block(out, 1, &properties)?;
     render_relationships_block(out, 1, &relationships);
     out.push_str("}\n");
     Ok(())
@@ -888,9 +889,13 @@ fn render_header_lines(out: &mut String, indent: usize, lines: &[(&'static str, 
     out.push_str(&format!("{}}}\n", INDENT.repeat(indent)));
 }
 
-fn render_properties_block(out: &mut String, indent: usize, properties: &[(String, Value)]) {
+fn render_properties_block(
+    out: &mut String,
+    indent: usize,
+    properties: &[(String, Value)],
+) -> Result<()> {
     if properties.is_empty() {
-        return;
+        return Ok(());
     }
     out.push_str(&format!("{}properties {{\n", INDENT.repeat(indent)));
     for (name, value) in properties {
@@ -898,10 +903,11 @@ fn render_properties_block(out: &mut String, indent: usize, properties: &[(Strin
             "{}{}: {}\n",
             INDENT.repeat(indent + 1),
             name,
-            canonical_value_string(value)
+            property_literals::render(value)?
         ));
     }
     out.push_str(&format!("{}}}\n", INDENT.repeat(indent)));
+    Ok(())
 }
 
 fn render_relationships_block(

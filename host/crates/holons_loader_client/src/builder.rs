@@ -120,7 +120,23 @@ pub fn create_loader_bundle_for_file(
 
     // Apply any metadata properties from the JSON meta block.
     if let Some(meta) = raw_meta {
-        apply_json_properties(&mut bundle, &meta.extra)?;
+        // Bundle metadata is opaque; authored domain properties use typed literals below.
+        let metadata = meta
+            .extra
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.clone(),
+                    match value {
+                        Value::Array(_) | Value::Object(_) | Value::Null => {
+                            Value::String(value.to_string())
+                        }
+                        other => other.clone(),
+                    },
+                )
+            })
+            .collect();
+        apply_json_properties(&mut bundle, &metadata)?;
     }
 
     // Always stamp the canonical Filename property with the provided file path.
@@ -368,12 +384,80 @@ fn json_value_to_base_value(property_name: &str, value: &Value) -> Result<BaseVa
                 )))
             }
         }
-        // For loader meta fields we occasionally receive arrays/objects; serialize them
-        // to a JSON string to preserve the content without rejecting the file.
-        Value::Array(_) | Value::Object(_) | Value::Null => {
-            Ok(BaseValue::StringValue(MapString(value.to_string())))
+        Value::Array(values) => source_array(property_name, values).map(BaseValue::ArrayValue),
+        Value::Object(object) if object.len() == 1 => {
+            if let Some(Value::String(token)) = object.get("EnumValue") {
+                return Ok(BaseValue::EnumValue(base_types::MapEnumValue(token.clone().into())));
+            }
+            if let Some(Value::Array(values)) = object.get("BytesValue") {
+                let bytes = values.iter().enumerate().map(|(index, value)| {
+                    value.as_u64().and_then(|n| u8::try_from(n).ok()).ok_or_else(||
+                        HolonError::InvalidParameter(format!("Property '{property_name}', byte {index} must be an integer in 0..255")))
+                }).collect::<Result<Vec<_>, _>>()?;
+                return Ok(BaseValue::BytesValue(base_types::MapBytes(bytes)));
+            }
+            Err(HolonError::InvalidParameter(format!(
+                "Property '{property_name}' requires an EnumValue string or BytesValue byte list"
+            )))
         }
+        Value::Object(_) | Value::Null => Err(HolonError::InvalidParameter(format!(
+            "Property '{property_name}' requires a scalar or a populated homogeneous array"
+        ))),
     }
+}
+
+/// Constructs one typed array from explicitly typed scalar literals, preserving order and duplicates.
+/// Every element must have the same native kind; descriptors never choose its representation.
+fn source_array(property: &str, values: &[Value]) -> Result<base_types::ValueArray, HolonError> {
+    use base_types::ValueArray;
+    let invalid =
+        |detail: String| HolonError::InvalidParameter(format!("Property '{property}': {detail}"));
+    if values.len() > base_types::MAX_VALUE_ARRAY_ITEMS {
+        return Err(invalid("array exceeds native collection limit".into()));
+    }
+    if values.is_empty() {
+        return Err(invalid(
+            "array assignments must be non-empty; omit the property when it has no values".into(),
+        ));
+    }
+    let scalars = values
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            let location = format!("{property}[{index}]");
+            if value.is_array() {
+                return Err(invalid(format!(
+                    "array element {index} is a nested list; use a BytesValue scalar for bytes"
+                )));
+            }
+            json_value_to_base_value(&location, value)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let kind = std::mem::discriminant(&scalars[0]);
+    if let Some(index) = scalars.iter().position(|v| std::mem::discriminant(v) != kind) {
+        return Err(invalid(format!("array element {index} has a different native scalar kind")));
+    }
+    macro_rules! array {
+        ($scalar:ident, $array:ident) => {
+            ValueArray::$array(
+                scalars
+                    .into_iter()
+                    .map(|value| match value {
+                        BaseValue::$scalar(value) => value,
+                        _ => unreachable!("all scalar kinds were checked above"),
+                    })
+                    .collect(),
+            )
+        };
+    }
+    Ok(match &scalars[0] {
+        BaseValue::StringValue(_) => array!(StringValue, String),
+        BaseValue::BooleanValue(_) => array!(BooleanValue, Boolean),
+        BaseValue::IntegerValue(_) => array!(IntegerValue, Integer),
+        BaseValue::EnumValue(_) => array!(EnumValue, Enum),
+        BaseValue::BytesValue(_) => array!(BytesValue, Bytes),
+        BaseValue::ArrayValue(_) => unreachable!("nested source lists were rejected above"),
+    })
 }
 
 /// Normalize a supported local reference string into a canonical holon key.
@@ -727,5 +811,97 @@ mod tests {
     fn deserialize_targets_rejects_id_ref_objects() {
         let error = parse_targets(json!({ "$ref": "id:abc" })).unwrap_err();
         assert!(error.to_string().contains("id:<HolonId> references are not supported yet"));
+    }
+}
+
+#[cfg(test)]
+mod array_literal_tests {
+    use super::*;
+    use base_types::{MapBytes, MapEnumValue, ValueArray};
+    use serde_json::json;
+
+    #[test]
+    fn source_arrays_keep_native_kinds_and_scalar_byte_boundaries() {
+        for (literal, expected) in [
+            (
+                json!(["Nursery", "LineageRegistry"]),
+                ValueArray::String(vec!["Nursery".into(), "LineageRegistry".into()]),
+            ),
+            (json!([true, false]), ValueArray::Boolean(vec![MapBoolean(true), MapBoolean(false)])),
+            (
+                json!([i64::MIN, i64::MAX]),
+                ValueArray::Integer(vec![MapInteger(i64::MIN), MapInteger(i64::MAX)]),
+            ),
+            (
+                json!([{"BytesValue": [0, 255]}, {"BytesValue": []}]),
+                ValueArray::Bytes(vec![MapBytes(vec![0, 255]), MapBytes(vec![])]),
+            ),
+            (json!([1, 2]), ValueArray::Integer(vec![MapInteger(1), MapInteger(2)])),
+            (
+                json!([{"EnumValue":"Version"}, {"EnumValue":" unknown "}]),
+                ValueArray::Enum(vec![
+                    MapEnumValue("Version".into()),
+                    MapEnumValue(" unknown ".into()),
+                ]),
+            ),
+        ] {
+            assert_eq!(
+                json_value_to_base_value("Foo", &literal).unwrap(),
+                BaseValue::ArrayValue(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn unrepresentable_source_literals_are_explicit_errors() {
+        for literal in [
+            json!([]),
+            json!([1, true]),
+            json!([null]),
+            json!([{}]),
+            json!([[256]]),
+            json!([[-1]]),
+            json!([[[1]]]),
+            json!([1.5]),
+            json!([u64::MAX]),
+            json!({"ArrayValue":{"Enum":["x"]}}),
+            json!({"EnumValue": "Version", "extra": true}),
+            json!({"EnumValue": 1}),
+            json!({"BytesValue": "0xff"}),
+            json!({"BytesValue": [256]}),
+            json!({"BytesValue": [1.0]}),
+            json!(["Version", {"EnumValue":"Version"}]),
+            json!([{"BytesValue": []}, [1]]),
+        ] {
+            let error = json_value_to_base_value("Foo", &literal).unwrap_err();
+            assert!(error.to_string().contains("Foo"), "{error}");
+        }
+        assert!(json_value_to_base_value("Foo", &json!([{"BytesValue":[256]}]))
+            .unwrap_err()
+            .to_string()
+            .contains("Foo[0]\', byte 0"));
+    }
+}
+
+#[cfg(test)]
+mod explicit_scalar_tests {
+    use super::*;
+    use base_types::{MapBytes, MapEnumValue};
+    use serde_json::json;
+
+    #[test]
+    fn explicit_scalar_kinds_need_no_descriptor_and_preserve_tokens() {
+        assert_eq!(
+            json_value_to_base_value("AnyName", &json!({"EnumValue":" unknown "})).unwrap(),
+            BaseValue::EnumValue(MapEnumValue(" unknown ".into()))
+        );
+        assert_eq!(
+            json_value_to_base_value("DefaultValue", &json!({"BytesValue":[]})).unwrap(),
+            BaseValue::BytesValue(MapBytes(vec![]))
+        );
+        assert_eq!(
+            json_value_to_base_value("TargetBinding", &json!("Version")).unwrap(),
+            BaseValue::StringValue("Version".into())
+        );
     }
 }

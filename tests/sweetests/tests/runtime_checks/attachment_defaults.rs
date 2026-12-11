@@ -24,7 +24,8 @@ async fn begin(runtime: &Runtime) -> Arc<TransactionContext> {
     runtime.session().get_transaction(&tx_id).unwrap()
 }
 
-pub async fn mixed_import_promotes_saved_descriptor_and_materializes_early_enum_defaults(
+/// Verifies that typed enum defaults survive saved-descriptor promotion, attachment, and replay.
+pub async fn mixed_import_promotes_saved_descriptor_and_preserves_typed_enum_defaults(
     runtime: &Runtime,
 ) {
     let context = begin(&runtime).await;
@@ -80,10 +81,10 @@ pub async fn mixed_import_promotes_saved_descriptor_and_materializes_early_enum_
         ("DisplayName", "Extra choice"),
         ("DisplayNamePlural", "Extra choices"),
         ("Description", "Enum added to the saved contract"),
-        ("DefaultValue", "Lineage"),
     ] {
         property.with_property_value(name, value).unwrap();
     }
+    property.with_property_value("DefaultValue", MapEnumValue("Lineage".into())).unwrap();
     property.with_property_value("IsValueRequired", true).unwrap();
     for (name, source, target) in [
         ("DescribedBy", "ExtraChoice.PropertyType", "MetaPropertyType.MetaTypeDescriptor"),

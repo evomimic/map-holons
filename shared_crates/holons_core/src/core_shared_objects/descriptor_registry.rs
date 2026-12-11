@@ -775,7 +775,11 @@ mod tests {
                     PropertyMap::from([
                         (
                             "Key".to_property_name(),
-                            BaseValue::StringValue(MapString(format!("derived-test-{index}"))),
+                            BaseValue::StringValue(MapString(if index == 1 {
+                                "StringValueType.ValueType".into()
+                            } else {
+                                format!("derived-test-{index}")
+                            })),
                         ),
                         (
                             "TypeName".to_property_name(),

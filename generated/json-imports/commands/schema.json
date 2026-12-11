@@ -1454,7 +1454,9 @@
         "DisplayNamePlural": "CommandAffordedBy Relationships",
         "Description": "Declares the Core holon type that affords a CommandType, making the command discoverable through descriptor-local command affordance lookup.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -1516,7 +1518,9 @@
         "DisplayName": "AffordsCommand Relationship",
         "DisplayNamePlural": "AffordsCommand Relationships",
         "Description": "Inverse of CommandAffordedBy, from a Core holon type to the command it affords.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1571,7 +1575,9 @@
         "DisplayNamePlural": "CommandPayloadType Relationships",
         "Description": "Links a CommandType to the holon type carried as its command payload.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1633,7 +1639,9 @@
         "DisplayName": "CommandPayloadTypeFor Relationship",
         "DisplayNamePlural": "CommandPayloadTypeFor Relationships",
         "Description": "Inverse of CommandPayloadType, from HolonType to CommandType.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

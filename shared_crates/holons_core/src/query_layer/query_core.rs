@@ -2448,9 +2448,34 @@ mod tests {
             let less_than =
                 core_operator(&context, CoreOperatorTypeName::LessThanOperator, None).unwrap();
             let value_type = |key: &str, kind: &str, operators: &[&HolonReference]| {
+                let anchor_key = match kind {
+                    "MapEnumValueType" => "MapEnumValueType.EnumValueType".to_owned(),
+                    _ => format!("{kind}.ValueType"),
+                };
+                let anchor = match context
+                    .lookup()
+                    .get_staged_holon_by_base_key(&MapString(anchor_key.clone()))
+                {
+                    Ok(anchor) => anchor,
+                    Err(HolonError::HolonNotFound(_)) => {
+                        let mut anchor =
+                            new_descriptor_holon(&context, &anchor_key, kind, "Value").unwrap();
+                        anchor
+                            .with_property_value(
+                                CorePropertyTypeName::DefinesInstanceTypeKind,
+                                true,
+                            )
+                            .unwrap();
+                        context.mutation().stage_new_holon(anchor).unwrap()
+                    }
+                    Err(error) => panic!("anchor lookup failed: {error}"),
+                };
                 let mut holon = new_descriptor_holon(&context, key, kind, "Value").unwrap();
                 holon
-                    .with_property_value(CorePropertyTypeName::DefinesInstanceTypeKind, true)
+                    .with_property_value(CorePropertyTypeName::DefinesInstanceTypeKind, false)
+                    .unwrap();
+                holon
+                    .add_related_holons(CoreRelationshipTypeName::Extends, vec![anchor.into()])
                     .unwrap();
                 if !operators.is_empty() {
                     holon

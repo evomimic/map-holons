@@ -32,7 +32,8 @@ impl IntegerValueDescriptor {
             BaseValueKind::String
             | BaseValueKind::Boolean
             | BaseValueKind::Enum
-            | BaseValueKind::Bytes => Err(value_kind_mismatch(&self.holon, "Integer", value)),
+            | BaseValueKind::Bytes
+            | BaseValueKind::Array => Err(value_kind_mismatch(&self.holon, "Integer", value)),
         }
     }
 

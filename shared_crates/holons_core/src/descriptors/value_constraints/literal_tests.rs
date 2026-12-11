@@ -3,7 +3,7 @@ use crate::descriptors::test_support::{
     new_schema_holon,
 };
 use crate::descriptors::{Descriptor, ValueDescriptor};
-use crate::{HolonReference, WritableHolon};
+use crate::{HolonReference, ReadableHolon, WritableHolon};
 use base_types::{BaseValue, MapBytes, MapInteger};
 use core_types::{HolonError, HolonId, LocalId, SchemaInvalidityKind};
 use std::collections::HashMap;
@@ -95,7 +95,7 @@ fn a_scalar_decline_under_any_base_value_is_a_kind_error() {
 }
 
 #[test]
-fn representation_validation_precedes_constraints_and_arrays_remain_explicitly_unsupported() {
+fn representation_validation_precedes_constraints() {
     let (string, _, _) = constrained("StringValueType", "Unknown");
     assert!(matches!(
         string.validate_literal(&BaseValue::IntegerValue(MapInteger(1))),
@@ -104,7 +104,7 @@ fn representation_validation_precedes_constraints_and_arrays_remain_explicitly_u
     let (array, _, _) = constrained("ValueArrayValueType", "ItemCountConstraint");
     assert!(matches!(
         array.validate_literal(&BaseValue::IntegerValue(MapInteger(1))),
-        Err(HolonError::NotImplemented(_))
+        Err(HolonError::ValueKindMismatch { .. })
     ));
 }
 
@@ -207,4 +207,59 @@ fn unrecognized_families_have_no_invented_core_configuration_requirements() {
         descriptor.validate_literal(&BaseValue::StringValue("a".into())),
         Err(HolonError::UnsupportedValueConstraint { .. })
     ));
+}
+
+#[test]
+fn array_literals_reuse_array_and_scalar_constraint_evaluators() {
+    use base_types::ValueArray;
+    for element_constrained in [false, true] {
+        let (constrained, _, _) = if element_constrained {
+            constrained("StringValueType", "StringLengthConstraint")
+        } else {
+            constrained("ValueArrayValueType", "ItemCountConstraint")
+        };
+        let context = constrained.holon().transaction_context().unwrap();
+        let root =
+            constrained.holon().related_holons(R::Extends).unwrap().read().unwrap().get_members()
+                [0]
+            .clone();
+        let (array, element) = if element_constrained {
+            (
+                ValueDescriptor::from_holon(
+                    new_kind_descriptor(&context, "ValueArrayValueType", Some(&root), true)
+                        .unwrap()
+                        .into(),
+                ),
+                constrained,
+            )
+        } else {
+            (
+                constrained,
+                ValueDescriptor::from_holon(
+                    new_kind_descriptor(&context, "StringValueType", Some(&root), true)
+                        .unwrap()
+                        .into(),
+                ),
+            )
+        };
+        array
+            .holon()
+            .clone()
+            .add_related_holons(R::ElementValueType, vec![element.holon().clone()])
+            .unwrap();
+        let accepted = BaseValue::ArrayValue(ValueArray::String(vec!["a".into(), "bb".into()]));
+        array.validate_literal(&accepted).unwrap();
+        let rejected = BaseValue::ArrayValue(ValueArray::String(if element_constrained {
+            vec!["a".into(), "bbb".into()]
+        } else {
+            vec!["a".into(); 3]
+        }));
+        assert!(
+            matches!(array.validate_literal(&rejected),Err(HolonError::ValueConstraintViolation { code, .. }) if code == if element_constrained { "StringLengthOutOfRange" } else { "ItemCountOutOfRange" })
+        );
+        assert!(matches!(
+            array.validate_literal(&BaseValue::ArrayValue(ValueArray::String(vec![]))),
+            Err(HolonError::PvlViolation(_))
+        ));
+    }
 }

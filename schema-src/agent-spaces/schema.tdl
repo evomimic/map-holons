@@ -101,8 +101,8 @@ def relationship (BioSocialAgent.Agent)-[HasInterior]->(HolonSpace.HolonType) {
   target HolonSpace.HolonType
   IsOrdered false
   AllowsDuplicates false
-  TargetBinding Version
-  deletion_semantic Block
+  TargetBinding enum("Version")
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> IsInteriorOf
@@ -123,9 +123,9 @@ inverse relationship (HolonSpace.HolonType)-[IsInteriorOf]->(BioSocialAgent.Agen
   IsDefinitional false
   IsOrdered false
   AllowsDuplicates false
-  TargetBinding Lineage
+  TargetBinding enum("Lineage")
   MembershipCacheMaxAgeMillis 86400000
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }

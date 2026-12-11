@@ -79,7 +79,6 @@ impl OperatorDescriptor {
             CorePropertyTypeName::CaseMatching,
         )? {
             None => Ok(None),
-            Some(BaseValue::StringValue(value)) => CaseMatching::parse(&value).map(Some),
             Some(BaseValue::EnumValue(value)) => CaseMatching::parse(&value.0).map(Some),
             Some(other) => {
                 Err(HolonError::UnexpectedValueType(format!("{other:?}"), "Enum".to_string()))
@@ -356,7 +355,7 @@ mod tests {
     }
 
     #[test]
-    fn operator_category_accepts_loaded_schema_string_value() -> Result<(), HolonError> {
+    fn operator_category_rejects_a_plain_string_value() -> Result<(), HolonError> {
         let context = build_context();
         let mut holon = new_descriptor_holon(
             &context,
@@ -367,7 +366,10 @@ mod tests {
         holon.with_property_value(CorePropertyTypeName::OperatorCategory, "Equality")?;
         let descriptor = OperatorDescriptor::from_holon(holon.into());
 
-        assert_eq!(descriptor.operator_category()?, OperatorCategory::Equality);
+        assert!(matches!(
+            descriptor.operator_category(),
+            Err(HolonError::UnexpectedValueType(_, _))
+        ));
 
         Ok(())
     }

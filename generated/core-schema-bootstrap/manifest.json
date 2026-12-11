@@ -63,35 +63,35 @@
     },
     {
       "path": "imports/core/concrete-value-types.json",
-      "sha256": "fd32c15ea545dc67be36f1631106821be88cf3ca23a88b097ab8bed93be4bf41"
+      "sha256": "b8bfdc8790b5d9ca98f0a653b5bea84f424cc0930951b28f7d7c1d61eaeeeebe"
     },
     {
       "path": "imports/core/keyrules.json",
-      "sha256": "2358452390a834448cd7d76478eaddb8fb70d8deff43d20653f76a2f2d0461bb"
+      "sha256": "eb052e0cb74a5868cd04c75005f54c72dd408bf34a77c9aedcd92c0f555909e0"
     },
     {
       "path": "imports/core/loader-types.json",
-      "sha256": "2ca5f3e44dad5fe049f1987df6e12855a030d3c5a57fea9a12c7ebbdba1d5333"
+      "sha256": "601cdced7104c407d64299df5268650fd2ba12153fd9d46901c4eafe0b619f1c"
     },
     {
       "path": "imports/core/operator-types.json",
-      "sha256": "b6ea48148c572e1a303afd25add64aee6d43356200315fcb7053647c3a34e1ab"
+      "sha256": "91cf009f2b29a6312ffc159bef9e187f97a2c1cc22a97d421278f948e8cbf445"
     },
     {
       "path": "imports/core/property-types.json",
-      "sha256": "577c2805e7c3cd8f1a138e21fa19696588b1a04162a3e6a19318bb32a4812774"
+      "sha256": "1bdc3d4ab76f77a0e996821f815ca6037a164a570b7e6c032c891395fec4a0cf"
     },
     {
       "path": "imports/core/relationship-types.json",
-      "sha256": "7d6dac437fb63c6ea68b55f53df14b3d1a322ca1f2c51373a7a254ab601333e3"
+      "sha256": "15f76c7f4273a3fe821d534eb667cfd536f27b289990d96c6568dba4d3820f90"
     },
     {
       "path": "imports/core/root.json",
-      "sha256": "2e4970a6286bac983e6f85c41546c4d90b0a63d3b65166c6284840b70b746cf9"
+      "sha256": "fd7767ee26c7066876113e012a24cd36818353033ce1b074055b9372fa09c601"
     },
     {
       "path": "imports/core/validation.json",
-      "sha256": "a814b72db3815f8403be82e4bc40be66762d7a3f6eaad4755ee3fa6401872b51"
+      "sha256": "578c8c0797a86cdaf532426dd5b503403313f0e0ffaf744fcef9800bc81f9a7e"
     },
     {
       "path": "imports/core/value-constraint-types.json",
@@ -99,39 +99,39 @@
     },
     {
       "path": "imports/validation/schema.json",
-      "sha256": "949c13c48246dd1c145106b60fc795911d49d93b0baaf4c4ba5b3131e26efb8f"
+      "sha256": "afe75d8786ef61980afa3cf323aaf4800b05bf5a0425f9fda3992d1e8cc99209"
     },
     {
       "path": "imports/dance/schema.json",
-      "sha256": "5c6c4076df08a56bddd4d90fcf799d34044d356520e56f12169d0cea4172ed46"
+      "sha256": "e9f693668130c23ce38bd48be0887c9a2491e0b7dd96bce07a2f493680df0f32"
     },
     {
       "path": "imports/dancer/schema.json",
-      "sha256": "8897a838e19a99929393db4d85d571e0977e11bc1e80fe2dc5f9790e94a6ba35"
+      "sha256": "ec89c459d41d99142349a2fe74f8275dfbc4c11b23f9f765dfa0ea446be43973"
     },
     {
       "path": "imports/commands/schema.json",
-      "sha256": "66386e1d7da1e9abb8fa43ef383b864a2f9f8969e96d8ae5fda11b6a8eec4ac0"
+      "sha256": "8f68c24cda9749c143532e45f792c381cecb5d60067b7f2ff53fc126f76b5a34"
     },
     {
       "path": "imports/descriptor-runtime/schema.json",
-      "sha256": "4f9b757a5ebbc0be1b7bd21e83c0b7ba7d983e99a7a6048f0397b3b25dcefe08"
+      "sha256": "86118dd1dddbcaf71ca9663199aeffb7043357c74546883201adc015eba24d6f"
     },
     {
       "path": "imports/query/schema.json",
-      "sha256": "164fef10b9e8e5f02a0b1f8452737225f587490af0d87051dae68ab684c79283"
+      "sha256": "ea75cba3b07b99f8981631a25c4edee18e18ca57d5a9a007c80d301e96720e77"
     },
     {
       "path": "imports/query-dance/schema.json",
-      "sha256": "20b04fc5d179d6f6bdbddca2ee2bd06274fe63d6ea700a47a57a15ae3a778f7a"
+      "sha256": "5c90ed530781bded33a34bacd45b4b78e4191152982c863c3f8b63f551e844b5"
     },
     {
       "path": "imports/design-tokens/schema.json",
-      "sha256": "bee4b84e5d101bf3587089e3b556a6e5d3de2fc19b889077260e87fa5f16cb55"
+      "sha256": "5159c185bec869b23f5acdc2ff75a5faef7821efe8108b013cda59775419dc64"
     },
     {
       "path": "imports/meta-design-system/schema.json",
-      "sha256": "d74bc61cfe9cf199b17381c4925b46926eede9696c28c7ff4406d3e7d8fcd19f"
+      "sha256": "e6fbc4771b2d660b90cde82be3fb651aa38fbe36a6b927fa7276f314f4a230ce"
     },
     {
       "path": "imports/theme/deep-ocean.json",
@@ -143,7 +143,7 @@
     },
     {
       "path": "imports/theme/schema.json",
-      "sha256": "283ad72f2800b26c3d5087c267c7812e3979977bf060584cfa326448ce31f0f5"
+      "sha256": "fb9ff831d51474f60ab8cc090960f0b6f3d36fd134475e151ee6c2c4de94c6b2"
     },
     {
       "path": "imports/theme/warm-parchment.json",
@@ -151,11 +151,11 @@
     },
     {
       "path": "imports/agent-spaces/schema.json",
-      "sha256": "30bb54bd44a7329fc5447737e61652becd4af26f336d9c476b37809874621c82"
+      "sha256": "d98b6279309ca10e7919c0a69c36faa9916a7dc53ee8a1ed787cbf7cf18fb8d2"
     },
     {
       "path": "imports/dahn/schema.json",
-      "sha256": "a3317cb74b0a08790052f7e6b752cb59f9c5f25b6db4671567625aefc0469dd4"
+      "sha256": "d4e8ffceb8b8d8a502112c3da8e3a105140eec12d2f7580e3836a65728c85eee"
     },
     {
       "path": "imports/core/core-schema-bootstrap.json",
@@ -3388,6 +3388,10 @@
       "type": "MetaHolonType.MetaTypeDescriptor"
     },
     {
+      "key": "ElementIndex.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
       "key": "EndsWithOperator.OperatorType",
       "type": "MetaOperatorType.MetaHolonType"
     },
@@ -4286,6 +4290,10 @@
     {
       "key": "MapString.PropertyType",
       "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
+      "key": "MapStringArrayValueType.MapValueArrayType",
+      "type": "MetaValueArrayValueType.MetaValueType"
     },
     {
       "key": "MapStringValueType.StringValueType",

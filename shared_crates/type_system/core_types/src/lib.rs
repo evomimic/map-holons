@@ -27,7 +27,7 @@ pub use ids::*;
 pub use loader_content::*;
 pub use smartlink::*;
 
-pub use base_types::{BaseValue, BaseValueKind};
+pub use base_types::{BaseValue, BaseValueKind, ValueArray, MAX_VALUE_ARRAY_ITEMS};
 
 //Re-export selected integrity_core_types at the root.
 // Prefer explicit lists over globs to keep the API curated and stable.

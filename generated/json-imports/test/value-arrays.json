@@ -1,0 +1,505 @@
+{
+  "meta": {
+    "export_mode": "test-fixture"
+  },
+  "holons": [
+    {
+      "key": "ValueArrayTestSchema",
+      "type": "Schema.HolonType",
+      "properties": {
+        "SchemaName": "ValueArrayTestSchema",
+        "Description": "Scalar-array loading, native completion, defaults and persistence fixtures."
+      },
+      "relationships": [
+        {
+          "name": "DependsOn",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayBooleans.MapValueArrayType",
+      "type": "MetaValueArrayValueType.MetaValueType",
+      "properties": {
+        "TypeName": "ArrayBooleans",
+        "TypeNamePlural": "ArrayBooleansArrays",
+        "DisplayName": "ArrayBooleans",
+        "DisplayNamePlural": "ArrayBooleans arrays",
+        "Description": "Test array contract for ArrayBooleans."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "MapValueArrayType.ValueArrayValueType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ElementValueType",
+          "target": [
+            {
+              "$ref": "MapBooleanValueType.BooleanValueType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayIntegers.MapValueArrayType",
+      "type": "MetaValueArrayValueType.MetaValueType",
+      "properties": {
+        "TypeName": "ArrayIntegers",
+        "TypeNamePlural": "ArrayIntegersArrays",
+        "DisplayName": "ArrayIntegers",
+        "DisplayNamePlural": "ArrayIntegers arrays",
+        "Description": "Test array contract for ArrayIntegers."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "MapValueArrayType.ValueArrayValueType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ElementValueType",
+          "target": [
+            {
+              "$ref": "MapIntegerValueType.IntegerValueType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayBytes.MapValueArrayType",
+      "type": "MetaValueArrayValueType.MetaValueType",
+      "properties": {
+        "TypeName": "ArrayBytes",
+        "TypeNamePlural": "ArrayBytesArrays",
+        "DisplayName": "ArrayBytes",
+        "DisplayNamePlural": "ArrayBytes arrays",
+        "Description": "Test array contract for ArrayBytes."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "MapValueArrayType.ValueArrayValueType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ElementValueType",
+          "target": [
+            {
+              "$ref": "MapBytesValueType.BytesValueType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayBindings.MapValueArrayType",
+      "type": "MetaValueArrayValueType.MetaValueType",
+      "properties": {
+        "TypeName": "ArrayBindings",
+        "TypeNamePlural": "ArrayBindingsArrays",
+        "DisplayName": "ArrayBindings",
+        "DisplayNamePlural": "ArrayBindings arrays",
+        "Description": "Test array contract for ArrayBindings."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "MapValueArrayType.ValueArrayValueType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ElementValueType",
+          "target": [
+            {
+              "$ref": "TargetBinding.MapEnumValueType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayStrings.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ArrayStrings",
+        "TypeNamePlural": "ArrayStringsProperties",
+        "DisplayName": "ArrayStrings",
+        "DisplayNamePlural": "ArrayStrings properties",
+        "Description": "Test property ArrayStrings."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapStringArrayValueType.MapValueArrayType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayBooleans.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ArrayBooleans",
+        "TypeNamePlural": "ArrayBooleansProperties",
+        "DisplayName": "ArrayBooleans",
+        "DisplayNamePlural": "ArrayBooleans properties",
+        "Description": "Test property ArrayBooleans."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "ArrayBooleans.MapValueArrayType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayIntegers.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ArrayIntegers",
+        "TypeNamePlural": "ArrayIntegersProperties",
+        "DisplayName": "ArrayIntegers",
+        "DisplayNamePlural": "ArrayIntegers properties",
+        "Description": "Test property ArrayIntegers."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "ArrayIntegers.MapValueArrayType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayBytes.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ArrayBytes",
+        "TypeNamePlural": "ArrayBytesProperties",
+        "DisplayName": "ArrayBytes",
+        "DisplayNamePlural": "ArrayBytes properties",
+        "Description": "Test property ArrayBytes."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "ArrayBytes.MapValueArrayType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayBindings.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ArrayBindings",
+        "TypeNamePlural": "ArrayBindingsProperties",
+        "DisplayName": "ArrayBindings",
+        "DisplayNamePlural": "ArrayBindings properties",
+        "Description": "Test property ArrayBindings.",
+        "IsValueRequired": true,
+        "DefaultValue": [
+          {
+            "EnumValue": "Version"
+          },
+          {
+            "EnumValue": "Lineage"
+          }
+        ]
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "ArrayBindings.MapValueArrayType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayDigest.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ArrayDigest",
+        "TypeNamePlural": "ArrayDigestProperties",
+        "DisplayName": "ArrayDigest",
+        "DisplayNamePlural": "ArrayDigest properties",
+        "Description": "Test property ArrayDigest."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapBytesValueType.BytesValueType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArrayRecord.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ArrayRecord",
+        "TypeNamePlural": "ArrayRecords",
+        "DisplayName": "ArrayRecord",
+        "DisplayNamePlural": "ArrayRecords",
+        "Description": "A test record containing every supported scalar-array representation."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "HolonType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "ValueArrayTestSchema"
+            }
+          ]
+        },
+        {
+          "name": "InstanceKeyRule",
+          "target": [
+            {
+              "$ref": "Canonical.TypeNameRule"
+            }
+          ]
+        },
+        {
+          "name": "InstanceProperties",
+          "target": [
+            {
+              "$ref": "TypeName.PropertyType"
+            },
+            {
+              "$ref": "ArrayStrings.PropertyType"
+            },
+            {
+              "$ref": "ArrayBooleans.PropertyType"
+            },
+            {
+              "$ref": "ArrayIntegers.PropertyType"
+            },
+            {
+              "$ref": "ArrayBytes.PropertyType"
+            },
+            {
+              "$ref": "ArrayBindings.PropertyType"
+            },
+            {
+              "$ref": "ArrayDigest.PropertyType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ArraySample",
+      "type": "ArrayRecord.HolonType",
+      "properties": {
+        "TypeName": "ArraySample",
+        "ArrayBooleans": [
+          true,
+          false
+        ],
+        "ArrayBytes": [
+          {
+            "BytesValue": [
+              0,
+              255
+            ]
+          },
+          {
+            "BytesValue": []
+          }
+        ],
+        "ArrayDigest": {
+          "BytesValue": [
+            1,
+            2,
+            255
+          ]
+        },
+        "ArrayIntegers": [
+          -9223372036854775808,
+          9223372036854775807
+        ],
+        "ArrayStrings": [
+          "first",
+          "",
+          "first"
+        ]
+      }
+    }
+  ]
+}

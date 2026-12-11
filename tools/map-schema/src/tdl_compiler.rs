@@ -498,7 +498,7 @@ fn lower_r6_descriptor_holon(descriptor: &TdlDescriptor, schema_name: &str) -> R
         holon.property("Maximum", json!(max))?;
     }
     if let Some(deletion_semantic) = &descriptor.deletion_semantic {
-        holon.property("DeletionSemantic", json!(deletion_semantic))?;
+        holon.property("DeletionSemantic", json!({"EnumValue": deletion_semantic}))?;
     }
     apply_r6_header(&mut holon, descriptor.header.as_ref())?;
     for (name, value) in descriptor.literal_properties.iter() {
@@ -622,7 +622,7 @@ fn materialize_dance_execution_context_default(
         && descriptor.descriptor_type.as_deref() == Some("MetaDanceType.MetaHolonType");
 
     if is_concrete_dance_type && !holon.properties.contains_key("RequiredExecutionContext") {
-        holon.property("RequiredExecutionContext", json!("SpaceAuthoritative"))?;
+        holon.property("RequiredExecutionContext", json!({"EnumValue": "SpaceAuthoritative"}))?;
     }
 
     Ok(())
@@ -1012,7 +1012,8 @@ impl<'a> Parser<'a> {
             let result = (|| -> Result<()> {
                 if line == "meta {" {
                     self.consume_trimmed();
-                    let (properties, references) = self.parse_properties_block()?;
+                    let (properties, references) =
+                        self.parse_properties_block(|raw| Ok(serde_json::from_str(raw)?))?;
                     if !meta.is_empty() || !references.is_empty() {
                         return Err(anyhow!("invalid meta declaration in {}", file_path.display()));
                     }
@@ -1093,7 +1094,8 @@ impl<'a> Parser<'a> {
                     self.consume_trimmed();
                 } else if current == "properties {" {
                     self.consume_trimmed();
-                    let (properties, _instance_properties) = self.parse_properties_block()?;
+                    let (properties, _instance_properties) =
+                        self.parse_properties_block(crate::property_literals::parse)?;
                     literal_properties
                         .extend(properties.iter().map(|(key, value)| (key.clone(), value.clone())));
                 } else if current == "relationships {" {
@@ -1265,14 +1267,24 @@ impl<'a> Parser<'a> {
                     s if s.starts_with("deletion_semantic ") => {
                         clauses.mark("deletion_semantic", &declaration_name)?;
                         self.record_property("DeletionSemantic");
-                        descriptor.deletion_semantic =
-                            Some(s["deletion_semantic ".len()..].trim().to_string());
+                        let literal = crate::property_literals::parse(
+                            s["deletion_semantic ".len()..].trim(),
+                        )?;
+                        descriptor.deletion_semantic = Some(
+                            literal
+                                .get("EnumValue")
+                                .and_then(Value::as_str)
+                                .ok_or_else(|| {
+                                    anyhow!("deletion_semantic requires enum(\"token\")")
+                                })?
+                                .to_owned(),
+                        );
                         self.consume_trimmed();
                     }
                     "properties {" => {
                         self.consume_trimmed();
                         let (literal_properties, instance_properties) =
-                            self.parse_properties_block()?;
+                            self.parse_properties_block(crate::property_literals::parse)?;
                         for (name, value) in literal_properties.iter() {
                             insert_literal_property(
                                 &mut descriptor.literal_properties,
@@ -1399,7 +1411,7 @@ impl<'a> Parser<'a> {
                 } else if current == "properties {" {
                     self.consume_trimmed();
                     let (literal_properties, instance_properties) =
-                        self.parse_properties_block()?;
+                        self.parse_properties_block(crate::property_literals::parse)?;
                     for (name, value) in literal_properties.iter() {
                         insert_literal_property(
                             &mut descriptor.literal_properties,
@@ -1552,7 +1564,12 @@ impl<'a> Parser<'a> {
         Ok(targets)
     }
 
-    fn parse_properties_block(&mut self) -> Result<(TdlLiteralObject, Vec<String>)> {
+    /// Reads named entries using the literal grammar appropriate to their source context.
+    /// Domain properties use typed literals; bundle metadata retains ordinary JSON values.
+    fn parse_properties_block(
+        &mut self,
+        parse_literal: fn(&str) -> Result<Value>,
+    ) -> Result<(TdlLiteralObject, Vec<String>)> {
         let mut properties = TdlLiteralObject::new();
         let mut refs = Vec::new();
         while self.block_line()? {
@@ -1562,7 +1579,7 @@ impl<'a> Parser<'a> {
                 self.consume_trimmed();
                 break;
             }
-            if let Some((name, value)) = parse_literal_property_line(&current)? {
+            if let Some((name, value)) = parse_literal_property_line(&current, parse_literal)? {
                 self.record_property(&name);
                 insert_literal_property(&mut properties, name, value)?;
             } else {
@@ -1879,19 +1896,25 @@ fn parse_fixed_property_clause(line: &str) -> Result<Option<(String, TdlLiteralV
     if name.is_empty() || raw_value.is_empty() || name == "variant" {
         return Ok(None);
     }
-    let value = if raw_value.starts_with('"') {
-        serde_json::from_str::<Value>(raw_value)?
-    } else if raw_value == "true" || raw_value == "false" {
-        json!(raw_value == "true")
-    } else if let Ok(integer) = raw_value.parse::<i64>() {
-        json!(integer)
+    let value = if raw_value
+        .starts_with(['"', '[', '{', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'])
+        || ["enum", "bytes"].iter().any(|keyword| {
+            raw_value.strip_prefix(keyword).is_some_and(|tail| tail.trim_start().starts_with('('))
+        })
+        || matches!(raw_value, "true" | "false" | "null")
+    {
+        crate::property_literals::parse(raw_value)?
     } else {
         json!(parse_reference_token(raw_value)?)
     };
     Ok(Some((name.to_string(), json_value_to_tdl_literal(&value))))
 }
 
-fn parse_literal_property_line(line: &str) -> Result<Option<(String, TdlLiteralValue)>> {
+/// Separates a named entry from its literal without imposing another context's grammar.
+fn parse_literal_property_line(
+    line: &str,
+    parse_literal: fn(&str) -> Result<Value>,
+) -> Result<Option<(String, TdlLiteralValue)>> {
     let Some((name, raw_value)) = line.split_once(':') else {
         return Ok(None);
     };
@@ -1902,7 +1925,7 @@ fn parse_literal_property_line(line: &str) -> Result<Option<(String, TdlLiteralV
         return Ok(None);
     }
 
-    Ok(Some((name.to_string(), json_value_to_tdl_literal(&serde_json::from_str(raw_value)?))))
+    Ok(Some((name.to_string(), json_value_to_tdl_literal(&parse_literal(raw_value)?))))
 }
 
 fn apply_literal_properties_to_tdl_descriptor(descriptor: &mut TdlDescriptor) -> Result<()> {
@@ -2433,7 +2456,7 @@ holon Example.HolonType {
     #[test]
     fn core_schema_check_accepts_tdl_v09_corpus() -> Result<()> {
         let fixture_root = fixture_dir();
-        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 29);
+        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 30);
 
         let diagnostics = check_inputs(&[fixture_root])?;
 
@@ -2455,8 +2478,8 @@ holon Example.HolonType {
         let parsed = parse_inputs(&[fixture_root.clone()])?;
         let compilation = build_r6_compilation(parsed)?;
 
-        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 29);
-        assert_eq!(compilation.files.len(), 29);
+        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 30);
+        assert_eq!(compilation.files.len(), 30);
         assert!(compilation
             .files
             .iter()
@@ -2471,8 +2494,8 @@ holon Example.HolonType {
         let out_dir = temp_out_dir();
         let compiled_files = compile_inputs(&[fixture_root.clone()], &out_dir)?;
 
-        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 29);
-        assert_eq!(compiled_files.len(), 29);
+        assert_eq!(discovered_tdl_file_count(&fixture_root)?, 30);
+        assert_eq!(compiled_files.len(), 30);
 
         let root_json = fs::read_to_string(out_dir.join("core/root.json"))?;
         assert!(root_json.contains(r#""TypeName""#));
@@ -2537,7 +2560,7 @@ holon Example.HolonType {
             );
             let pair = find(&key);
             assert_eq!(pair["properties"]["AllowsDuplicates"], true);
-            assert_eq!(pair["properties"]["TargetBinding"], "Version");
+            assert_eq!(pair["properties"]["TargetBinding"]["EnumValue"], "Version");
             assert_eq!(targets(pair, "HasInverse").len(), 1);
         }
         assert_eq!(
@@ -2694,7 +2717,7 @@ holon Example.HolonType {
             ["HolonInspector.VisualizerControlsSlot", "LoadHolonsResult.VisualizerControlsSlot"]
         {
             let slot = holons.iter().find(|holon| holon["key"] == key).context("controls Slot")?;
-            assert_eq!(slot["properties"]["CompositionSubject"], "OwnerSubject");
+            assert_eq!(slot["properties"]["CompositionSubject"]["EnumValue"], "OwnerSubject");
         }
         let actions = holons
             .iter()
@@ -3037,8 +3060,8 @@ holon Example.HolonType {
                 serde_json::json!([{ "$ref": "MAP Core Schema-v0.0.12" }])
             );
         }
-        assert_eq!(declared["properties"]["DeletionSemantic"], "Allow");
-        assert_eq!(inverse["properties"]["DeletionSemantic"], "Block");
+        assert_eq!(declared["properties"]["DeletionSemantic"]["EnumValue"], "Allow");
+        assert_eq!(inverse["properties"]["DeletionSemantic"]["EnumValue"], "Block");
         let space_contract =
             targets(&holon(&root, "HolonSpace.HolonType"), "InstanceRelationships");
         assert!(space_contract
@@ -3264,7 +3287,10 @@ holon InspectLocal.DanceType {
             .and_then(|holons| holons.iter().find(|holon| holon["key"] == "InspectLocal.DanceType"))
             .expect("concrete DanceType");
 
-        assert_eq!(dance["properties"]["RequiredExecutionContext"], "SpaceAuthoritative");
+        assert_eq!(
+            dance["properties"]["RequiredExecutionContext"]["EnumValue"],
+            "SpaceAuthoritative"
+        );
         Ok(())
     }
 
@@ -3284,7 +3310,10 @@ holon InspectLocal.DanceType {
                 .as_array()
                 .and_then(|holons| holons.iter().find(|holon| holon["key"] == dance_key))
                 .with_context(|| format!("{dance_key} descriptor"))?;
-            assert_eq!(dance["properties"]["RequiredExecutionContext"], expected_context);
+            assert_eq!(
+                dance["properties"]["RequiredExecutionContext"]["EnumValue"],
+                expected_context
+            );
         }
 
         Ok(())
@@ -3399,7 +3428,7 @@ def relationship (Book.HolonType)-[Authors]->(Person.HolonType) {
   source Book.HolonType
   target Person.HolonType
   cardinality 0..*
-  deletion_semantic Block
+  deletion_semantic enum("Block")
 }
 "#,
             "relationship-cardinality.tdl",

@@ -109,7 +109,9 @@
         "DisplayName": "ReferencesProperty",
         "DisplayNamePlural": "ReferencesProperty Relationships",
         "Description": "Non-definitional test relationship used to verify graph-only update anchoring and duplicate suppression.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -171,7 +173,9 @@
         "DisplayName": "ReferencedByBook",
         "DisplayNamePlural": "ReferencedByBook Relationships",
         "Description": "Inverse of ReferencesProperty for graph-only update tests.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -271,7 +275,9 @@
         "DisplayNamePlural": "AuthoredBy Relationships",
         "Description": "Defines the author of a book.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -333,7 +339,9 @@
         "DisplayName": "AuthorOf",
         "DisplayNamePlural": "AuthorOf Relationships",
         "Description": "Specifies a book that a Person has authored. Inverse of AuthoredBy.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -465,7 +473,9 @@
         "DisplayNamePlural": "LivesIn Relationships",
         "Description": "A city a person lives in.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -527,7 +537,9 @@
         "DisplayName": "HomeOf",
         "DisplayNamePlural": "HomeOf Relationships",
         "Description": "A person living in a city. Inverse of LivesIn.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

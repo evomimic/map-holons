@@ -79,3 +79,18 @@ it('rejects projected constraint violations with missing provenance', async () =
   properties.set(id(unattached) + 'ViolationKind', 'ConstraintViolation');
   await expect(readLoadValidationDiagnostics(createHolonReference(41, root))).rejects.toThrow();
 });
+
+it('preserves element indexes in structured findings and projected carriers', async () => {
+  findings = [{ ...finding, subject: { ArrayElement: { holon_identity: 'staged', property: 'Foo', index: 0 } } }];
+  for (const [key, value] of Object.entries({ SubjectKind: 'ArrayElement', HolonIdentity: 'saved', MemberName: 'Bar', ElementIndex: '2' })) properties.set(id(unattached) + key, value);
+  const result = await readLoadValidationDiagnostics(createHolonReference(41, root));
+  expect(result.findings[0].finding.subject).toEqual({ ArrayElement: { holon_identity: 'staged', property: 'Foo', index: 0 } });
+  expect(result.findings[1].finding.subject).toEqual({ ArrayElement: { holon_identity: 'saved', property: 'Bar', index: 2 } });
+});
+it('rejects malformed projected array indexes', async () => {
+  for (const [key, value] of Object.entries({ SubjectKind: 'ArrayElement', HolonIdentity: 'saved', MemberName: 'Bar' })) properties.set(id(unattached) + key, value);
+  for (const index of ['-1', '1.5', '02', '9007199254740992']) {
+    properties.set(id(unattached) + 'ElementIndex', index);
+    await expect(readLoadValidationDiagnostics(createHolonReference(41, root))).rejects.toThrow('Invalid array element index');
+  }
+});

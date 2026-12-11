@@ -115,7 +115,9 @@
         "DisplayNamePlural": "target_bindings",
         "Description": "Selects whether a relationship occurrence targets an exact version or its lineage root.",
         "IsValueRequired": true,
-        "DefaultValue": "Version"
+        "DefaultValue": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {

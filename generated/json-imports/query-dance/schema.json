@@ -127,7 +127,9 @@
         "DisplayNamePlural": "Query Dances",
         "Description": "Dance adapter for Query execution. It does not define the Query engine or bind a DanceImplementation.",
         "DanceDescription": "Adapts a Dance invocation onto direct execution of a Query.",
-        "RequiredExecutionContext": "ContainerLocal"
+        "RequiredExecutionContext": {
+          "EnumValue": "ContainerLocal"
+        }
       },
       "relationships": [
         {
@@ -182,7 +184,9 @@
         "DisplayNamePlural": "Requested Queries",
         "Description": "Selects the Query executed by a Dance-mediated request.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -244,7 +248,9 @@
         "DisplayName": "Query Requested By",
         "DisplayNamePlural": "Queries Requested By",
         "Description": "Inverse of RequestedQuery.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -299,7 +305,9 @@
         "DisplayNamePlural": "Initial Inputs",
         "Description": "Supplies the initial collection for a Dance-mediated Query invocation. Optional at this boundary: a source-root Query (SeedHolons) takes none; a transform-root Query (Expand) requires exactly one.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -361,7 +369,9 @@
         "DisplayName": "Initial Input For Query Dance Request",
         "DisplayNamePlural": "Initial Inputs For Query Dance Requests",
         "Description": "Inverse of InitialInput.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -416,7 +426,9 @@
         "DisplayNamePlural": "Request Parameters",
         "Description": "Supplies invocation-specific bindings to a Dance-mediated Query.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -478,7 +490,9 @@
         "DisplayName": "Parameters For Query Dance Request",
         "DisplayNamePlural": "Parameters For Query Dance Requests",
         "Description": "Inverse of RequestParameters.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

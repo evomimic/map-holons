@@ -49,7 +49,7 @@ holon Validate.OperatorType {
   type MetaOperatorType.MetaHolonType
   extends OperatorType.HolonType
   Arity 1
-  OperatorCategory Equality
+  OperatorCategory enum("Equality")
   header {
     description: "Local operator contract for evaluating a ValidationRule in a validation context. Initial execution is wrapper-based and does not require generic operator or Dance dispatch."
     display_name: "Validate"
@@ -67,7 +67,7 @@ def relationship (ValidationRule.HolonType)-[AffordsOperator]->(OperatorType.Hol
   extends DeclaredRelationshipType.RelationshipType
   source ValidationRule.HolonType
   target OperatorType.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a ValidationRule family descriptor to the local operator descriptors available for rules in that family."
     display_name: "AffordsOperator Relationship"
@@ -84,7 +84,7 @@ inverse relationship (OperatorType.HolonType)-[ValidationRuleAffordedBy]->(Valid
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of AffordsOperator for ValidationRule family descriptors."
     display_name: "ValidationRuleAffordedBy Relationship"

@@ -425,7 +425,9 @@
         "DisplayNamePlural": "Load Holons Dances",
         "Description": "Concrete standalone dance type for the holon data loader.",
         "DanceDescription": "Loads a transient HolonLoadSet, stages and commits valid imported holons, and returns a transient HolonLoadResponse.",
-        "RequiredExecutionContext": "SpaceAuthoritative"
+        "RequiredExecutionContext": {
+          "EnumValue": "SpaceAuthoritative"
+        }
       },
       "relationships": [
         {
@@ -720,7 +722,9 @@
         "DisplayName": "HasLoadError",
         "DisplayNamePlural": "HasLoadError Relationships",
         "Description": "Declared relationship from a HolonLoadResponse to one or more HolonError holons.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -790,7 +794,9 @@
         "DisplayName": "LoadErrorOf",
         "DisplayNamePlural": "LoadErrorOf Relationships",
         "Description": "Inverse of HasLoadError. Points from HolonError back to the response that reported it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -853,7 +859,9 @@
         "DisplayNamePlural": "Dance Afforded By Relationships",
         "Description": "Declares that a DanceType is afforded by a HolonType.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -923,7 +931,9 @@
         "DisplayName": "Affords Dance Relationship",
         "DisplayNamePlural": "Affords Dance Relationships",
         "Description": "Inverse of DanceAffordedBy, exposing Dances afforded by a HolonType.",
-        "DeletionSemantic": "Block",
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
         "MembershipCacheMaxAgeMillis": 30000
       },
       "relationships": [
@@ -987,7 +997,9 @@
         "DisplayNamePlural": "ImplementsDance Relationships",
         "Description": "Binds a TypeDescriptor to a specific DanceImplementation that can be dispatched.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1057,7 +1069,9 @@
         "DisplayName": "ImplementedFor Relationship",
         "DisplayNamePlural": "ImplementedFor Relationships",
         "Description": "Inverse of ImplementsDance, from DanceImplementation to TypeDescriptor.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1120,7 +1134,9 @@
         "DisplayNamePlural": "ForDance Relationships",
         "Description": "Pins a DanceImplementation to exactly one DanceType interface it satisfies.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1190,7 +1206,9 @@
         "DisplayName": "HasImplementation Relationship",
         "DisplayNamePlural": "HasImplementation Relationships",
         "Description": "Inverse of ForDance, from DanceType to DanceImplementation.",
-        "DeletionSemantic": "Block",
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
         "MembershipCacheMaxAgeMillis": 30000
       },
       "relationships": [
@@ -1254,7 +1272,9 @@
         "DisplayNamePlural": "Request Type Relationships",
         "Description": "Links a DanceType to the holon type used as its request contract.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1324,7 +1344,9 @@
         "DisplayName": "Request Type For Relationship",
         "DisplayNamePlural": "Request Type For Relationships",
         "Description": "Inverse of RequestType, from HolonType to DanceType.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1387,7 +1409,9 @@
         "DisplayNamePlural": "Response Relationships",
         "Description": "Links a DanceType to the DanceResponseType used to structure its response.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1457,7 +1481,9 @@
         "DisplayName": "ResponseFor Relationship",
         "DisplayNamePlural": "ResponseFor Relationships",
         "Description": "Inverse of Response, from DanceResponseType to DanceType.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1520,7 +1546,9 @@
         "DisplayNamePlural": "ResponseBody Relationships",
         "Description": "Links a DanceResponseType to the concrete holon type that will serve as the structured response body.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1590,7 +1618,9 @@
         "DisplayName": "ResponseBodyFor Relationship",
         "DisplayNamePlural": "ResponseBodyFor Relationships",
         "Description": "Inverse of ResponseBody, from HolonType to DanceResponseType.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1653,7 +1683,9 @@
         "DisplayNamePlural": "AffordingHolon Relationships",
         "Description": "Links a DanceInvocation to the holon whose effective affordances resolve the invocation's DanceName.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1723,7 +1755,9 @@
         "DisplayName": "AffordsDanceInvocation Relationship",
         "DisplayNamePlural": "AffordsDanceInvocation Relationships",
         "Description": "Inverse of AffordingHolon, from HolonType to DanceInvocation.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1786,7 +1820,9 @@
         "DisplayNamePlural": "Request Relationships",
         "Description": "Links a DanceInvocation holon to the concrete request holon supplied for that invocation.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1856,7 +1892,9 @@
         "DisplayName": "RequestFor Relationship",
         "DisplayNamePlural": "RequestFor Relationships",
         "Description": "Inverse of Request, from HolonType to DanceInvocation.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1919,7 +1957,9 @@
         "DisplayNamePlural": "Diagnostics Relationships",
         "Description": "Links a DanceResponseType to zero or more DanceDiagnostic holons that carry non-fatal notes.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1989,7 +2029,9 @@
         "DisplayName": "DiagnosticFor Relationship",
         "DisplayNamePlural": "DiagnosticFor Relationships",
         "Description": "Inverse of Diagnostics, from DanceDiagnostic to DanceResponseType.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2143,7 +2185,9 @@
         "DisplayNamePlural": "required_execution_contexts",
         "Description": "Declarative execution context required by a DanceType, independent of ingress, routing, and implementation placement. Concrete DanceTypes default to SpaceAuthoritative at authoring time; ContainerLocal and HostAuthoritative must be explicit.",
         "IsValueRequired": true,
-        "DefaultValue": "SpaceAuthoritative"
+        "DefaultValue": {
+          "EnumValue": "SpaceAuthoritative"
+        }
       },
       "relationships": [
         {
@@ -4068,6 +4112,9 @@
               "$ref": "MemberName.PropertyType"
             },
             {
+              "$ref": "ElementIndex.PropertyType"
+            },
+            {
               "$ref": "TargetIdentity.PropertyType"
             },
             {
@@ -4457,6 +4504,51 @@
         "DisplayName": "MemberName",
         "DisplayNamePlural": "MemberName",
         "Description": "Projected MemberName field of a Commit validation finding."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Dance Schema-v0.1.4"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapStringValueType.StringValueType"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ElementIndex.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ElementIndex",
+        "TypeNamePlural": "ElementIndex",
+        "DisplayName": "ElementIndex",
+        "DisplayNamePlural": "ElementIndex",
+        "Description": "Zero-based array element index in a projected validation finding, encoded as decimal text like the other projected identity/path fields."
       },
       "relationships": [
         {
@@ -4939,7 +5031,9 @@
         "DisplayName": "HasValidationFinding",
         "DisplayNamePlural": "HasValidationFindings",
         "Description": "Findings without a staged candidate carrier returned by Commit.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5009,7 +5103,9 @@
         "DisplayName": "ValidationFindingOf",
         "DisplayNamePlural": "ValidationFindingOf",
         "Description": "Inverse link from a finding to its Commit response.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -5071,7 +5167,9 @@
         "DisplayName": "SavedHolons Relationship",
         "DisplayNamePlural": "SavedHolons Relationships",
         "Description": "Declared relationship from a CommitResponse to each holon successfully saved by this commit.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5141,7 +5239,9 @@
         "DisplayName": "SavedByCommit Relationship",
         "DisplayNamePlural": "SavedByCommit Relationships",
         "Description": "Inverse of SavedHolons. Links a holon to a CommitResponse that successfully saved it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -5203,7 +5303,9 @@
         "DisplayName": "RejectedHolons Relationship",
         "DisplayNamePlural": "RejectedHolons Relationships",
         "Description": "Declared relationship from a rejected CommitResponse to each assessed staged candidate with semantic validation findings.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5273,7 +5375,9 @@
         "DisplayName": "RejectedByCommit Relationship",
         "DisplayNamePlural": "RejectedByCommit Relationships",
         "Description": "Inverse of RejectedHolons. Links a finding-bearing staged candidate to the CommitResponse that rejected persistence.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -5335,7 +5439,9 @@
         "DisplayName": "LoadCommitResponse",
         "DisplayNamePlural": "LoadCommitResponse Relationships",
         "Description": "Retains the original Commit response for a completed loader invocation.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5405,7 +5511,9 @@
         "DisplayName": "CommitResponseForLoad",
         "DisplayNamePlural": "CommitResponseForLoad Relationships",
         "Description": "Identifies the load outcome retaining this Commit response.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5528,6 +5636,9 @@
               "$ref": "MemberName.PropertyType"
             },
             {
+              "$ref": "ElementIndex.PropertyType"
+            },
+            {
               "$ref": "TargetIdentity.PropertyType"
             },
             {
@@ -5645,7 +5756,9 @@
         "DisplayName": "HasValidationSource",
         "DisplayNamePlural": "HasValidationSource Relationships",
         "Description": "Retains input provenance for staged validation subjects in one load.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5715,7 +5828,9 @@
         "DisplayName": "ValidationSourceForLoad",
         "DisplayNamePlural": "ValidationSourceForLoad Relationships",
         "Description": "Identifies the load retaining this source provenance.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5777,7 +5892,9 @@
         "DisplayName": "ValidationSourceSubject",
         "DisplayNamePlural": "ValidationSourceSubject Relationships",
         "Description": "Identifies the exact staged subject produced from this input source.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5847,7 +5964,9 @@
         "DisplayName": "HasLoadValidationSource",
         "DisplayNamePlural": "HasLoadValidationSource Relationships",
         "Description": "Exposes retained input provenance for a staged validation subject.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6089,7 +6208,9 @@
         "DisplayName": "DiagnosticSubject",
         "DisplayNamePlural": "DiagnosticSubject Relationships",
         "Description": "Links a diagnostic to the actual holon affected by the reported condition, using the supplied bound reference in the loader context. Absent when no affected subject is available; never inferred from a source key, filename, or error-carrier identity.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6159,7 +6280,9 @@
         "DisplayName": "DiagnosticSubjectOf",
         "DisplayNamePlural": "DiagnosticSubjectOf Relationships",
         "Description": "Inverse of DiagnosticSubject: diagnostics that explicitly identify this holon as affected by a reported condition. Does not include diagnostics merely using this holon as their evidence carrier.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6221,7 +6344,9 @@
         "DisplayName": "DiagnosticEvidence",
         "DisplayNamePlural": "DiagnosticEvidence Relationships",
         "Description": "Links a diagnostic to its original operational-error carrier, unattached finding carrier, or staged holon retaining validation findings. Preserves access to authoritative evidence; the evidence carrier need not be the affected subject. Absent when no original holon carrier exists.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6291,7 +6416,9 @@
         "DisplayName": "DiagnosticEvidenceOf",
         "DisplayNamePlural": "DiagnosticEvidenceOf Relationships",
         "Description": "Inverse of DiagnosticEvidence: diagnostic inspection views supported by evidence retained on this holon. This relationship records evidentiary provenance and does not assert that the carrier is itself affected.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6353,7 +6480,9 @@
         "DisplayName": "HasDiagnostic",
         "DisplayNamePlural": "HasDiagnostic Relationships",
         "Description": "Diagnostic inspection holons associated with an actual load response, covering operational errors, staged validation findings, and unattached validation findings. Complements the original error and validation relationships without replacing their authoritative evidence.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6423,7 +6552,9 @@
         "DisplayName": "HasDiagnosticOf",
         "DisplayNamePlural": "HasDiagnosticOf Relationships",
         "Description": "Inverse of HasDiagnostic: actual load responses that include this diagnostic inspection holon. Distinguishes response-associated diagnostics from parser diagnostics belonging to a preparation-failure report.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6634,7 +6765,9 @@
         "DisplayName": "SourceError",
         "DisplayNamePlural": "SourceError Relationships",
         "Description": "Structured underlying error supplied by the parser, distinct from its contextual diagnostic Message. Preserves the original error variant and every nested field as navigable evidence values; absent when no underlying error was supplied.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6704,7 +6837,9 @@
         "DisplayName": "SourceErrorOf",
         "DisplayNamePlural": "SourceErrorOf Relationships",
         "Description": "Diagnostics whose underlying source error is represented by this evidence tree root.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6766,7 +6901,9 @@
         "DisplayName": "EvidenceMembers",
         "DisplayNamePlural": "EvidenceMembers Relationships",
         "Description": "Immediate members of an object or array in structured diagnostic evidence. Each child preserves its original object field name or zero-based array index in MemberName; array order is reconstructed from those indices, independent of relationship enumeration order.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -6836,7 +6973,9 @@
         "DisplayName": "EvidenceMemberOf",
         "DisplayNamePlural": "EvidenceMemberOf Relationships",
         "Description": "Container evidence values that directly contain this value as an object field or array element.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7146,7 +7285,9 @@
         "DisplayName": "SubmittedSources",
         "DisplayNamePlural": "SubmittedSources Relationships",
         "Description": "Retained exact source snapshots for this submission attempt.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7216,7 +7357,9 @@
         "DisplayName": "SubmittedFor",
         "DisplayNamePlural": "SubmittedFor Relationships",
         "Description": "Inverse of SubmittedSources; retained transient presentation links are authored on their declared source.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7278,7 +7421,9 @@
         "DisplayName": "Sources",
         "DisplayNamePlural": "Sources Relationships",
         "Description": "Sources supplied by the user for this submission attempt.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7348,7 +7493,9 @@
         "DisplayName": "SourceIn",
         "DisplayNamePlural": "SourceIn Relationships",
         "Description": "Inverse of Sources; retained transient presentation links are authored on their declared source.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7410,7 +7557,9 @@
         "DisplayName": "PreparedLoadSet",
         "DisplayNamePlural": "PreparedLoadSet Relationships",
         "Description": "Actual prepared execution payload, present only after preparation succeeds.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7480,7 +7629,9 @@
         "DisplayName": "PreparedFor",
         "DisplayNamePlural": "PreparedFor Relationships",
         "Description": "Inverse of PreparedLoadSet; retained transient presentation links are authored on their declared source.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7542,7 +7693,9 @@
         "DisplayName": "LoadResponse",
         "DisplayNamePlural": "LoadResponse Relationships",
         "Description": "Actual returned load response; absent when invocation returned no usable response.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7612,7 +7765,9 @@
         "DisplayName": "ResponseFor",
         "DisplayNamePlural": "ResponseFor Relationships",
         "Description": "Inverse of LoadResponse; retained transient presentation links are authored on their declared source.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7674,7 +7829,9 @@
         "DisplayName": "LoadRequest",
         "DisplayNamePlural": "LoadRequest Relationships",
         "Description": "Retained submission attempt that produced this response.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7744,7 +7901,9 @@
         "DisplayName": "RequestForResponse",
         "DisplayNamePlural": "RequestForResponse Relationships",
         "Description": "Inverse of LoadRequest; retained transient presentation links are authored on their declared source.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7806,7 +7965,9 @@
         "DisplayName": "Diagnostics",
         "DisplayNamePlural": "Diagnostics Relationships",
         "Description": "Typed preparation or invocation failure evidence retained in the loader context.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7876,7 +8037,9 @@
         "DisplayName": "DiagnosticsForRequest",
         "DisplayNamePlural": "DiagnosticsForRequest Relationships",
         "Description": "Inverse of Diagnostics; retained transient presentation links are authored on their declared source.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -7938,7 +8101,9 @@
         "DisplayName": "LoadRequest",
         "DisplayNamePlural": "LoadRequest Relationships",
         "Description": "Retained submission attempt completed within the admitted runtime invocation.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -8008,7 +8173,9 @@
         "DisplayName": "RequestForInvocation",
         "DisplayNamePlural": "RequestForInvocation Relationships",
         "Description": "Inverse of LoadRequest; retained transient presentation links are authored on their declared source.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {

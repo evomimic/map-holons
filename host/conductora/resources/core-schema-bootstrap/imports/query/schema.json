@@ -1284,7 +1284,9 @@
         "DisplayNamePlural": "Root Expressions",
         "Description": "Identifies the root expression of a Query definition.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1354,7 +1356,9 @@
         "DisplayName": "Root Expression For",
         "DisplayNamePlural": "Root Expression Fors",
         "Description": "Inverse of RootExpression.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1418,7 +1422,9 @@
         "Description": "Lists reusable parameter declarations required by a QueryExpression.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1488,7 +1494,9 @@
         "DisplayName": "Parameters For Query Expression",
         "DisplayNamePlural": "Parameters For Query Expressions",
         "Description": "Inverse of ExpressionParameters.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1551,7 +1559,9 @@
         "DisplayNamePlural": "Next",
         "Description": "The sole sequential continuation relationship for QueryExpression execution.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1621,7 +1631,9 @@
         "DisplayName": "Previous",
         "DisplayNamePlural": "Previous",
         "Description": "Inverse of Next.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1684,7 +1696,9 @@
         "DisplayNamePlural": "Parameter Binding Types",
         "Description": "Identifies the concrete QueryParameterBinding descriptor accepted by a declaration.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1754,7 +1768,9 @@
         "DisplayName": "Parameter Declared By",
         "DisplayNamePlural": "Parameter Declared Bys",
         "Description": "Inverse of ParameterBindingType.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1817,7 +1833,9 @@
         "DisplayNamePlural": "Binds Parameters",
         "Description": "Identifies the declaration satisfied by a runtime query parameter binding.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1887,7 +1905,9 @@
         "DisplayName": "Parameter Bound By",
         "DisplayNamePlural": "Parameter Bound Bys",
         "Description": "Inverse of BindsParameter.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -1951,7 +1971,9 @@
         "Description": "Contains the ordered implementation subtree of a composite QueryExpression.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2021,7 +2043,9 @@
         "DisplayName": "Parent",
         "DisplayNamePlural": "Parents",
         "Description": "Inverse of Subtree.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2084,7 +2108,9 @@
         "DisplayNamePlural": "Executes Queries",
         "Description": "Identifies the Query executed by this runtime instance.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2154,7 +2180,9 @@
         "DisplayName": "Executed By",
         "DisplayNamePlural": "Executed Bys",
         "Description": "Inverse of ExecutesQuery.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2217,7 +2245,9 @@
         "DisplayNamePlural": "Focal Spaces",
         "Description": "Identifies the focal HolonSpace supplied as invocation context for this transient execution. Never recorded on the reusable Query definition.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2287,7 +2317,9 @@
         "DisplayName": "Focal Space For",
         "DisplayNamePlural": "Focal Space Fors",
         "Description": "Inverse of FocalSpace.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2351,7 +2383,9 @@
         "Description": "Owns the ordered runtime executions of a Query's expressions.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2421,7 +2455,9 @@
         "DisplayName": "Execution For",
         "DisplayNamePlural": "Execution Fors",
         "Description": "Inverse of ExpressionExecutions.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2484,7 +2520,9 @@
         "DisplayNamePlural": "Execution Results",
         "Description": "Records the final HolonCollection of a completed Query execution.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2554,7 +2592,9 @@
         "DisplayName": "Result Of Execution",
         "DisplayNamePlural": "Results Of Execution",
         "Description": "Inverse of ExecutionResult.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2617,7 +2657,9 @@
         "DisplayNamePlural": "Executes Expressions",
         "Description": "Identifies the reusable QueryExpression invoked by runtime execution state.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2687,7 +2729,9 @@
         "DisplayName": "Expression Executed By",
         "DisplayNamePlural": "Expressions Executed By",
         "Description": "Inverse of ExecutesExpression.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2750,7 +2794,9 @@
         "DisplayNamePlural": "Inputs",
         "Description": "Records the runtime input collection for one expression invocation. Optional at this base boundary; the concrete root expression decides whether a collection operand is required, forbidden, or supplied by a predecessor.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2820,7 +2866,9 @@
         "DisplayName": "Input For",
         "DisplayNamePlural": "Input Fors",
         "Description": "Inverse of Input.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2883,7 +2931,9 @@
         "DisplayNamePlural": "Results",
         "Description": "Records the runtime result collection for one expression invocation.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -2953,7 +3003,9 @@
         "DisplayName": "Result Of",
         "DisplayNamePlural": "Results Of",
         "Description": "Inverse of Result.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3016,7 +3068,9 @@
         "DisplayNamePlural": "Seed Predicates",
         "Description": "Optional predicate attached to a SeedHolons expression. The owned holons are filtered by it with the same evaluator as Filter.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3086,7 +3140,9 @@
         "DisplayName": "Seed Predicate For",
         "DisplayNamePlural": "Seed Predicate Fors",
         "Description": "Inverse of SeedPredicate.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3149,7 +3205,9 @@
         "DisplayNamePlural": "Expansion Predicates",
         "Description": "Optional predicate attached to an Expand expression. The navigated targets are filtered by it with the same evaluator as Filter.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3219,7 +3277,9 @@
         "DisplayName": "Expansion Predicate For",
         "DisplayNamePlural": "Expansion Predicate Fors",
         "Description": "Inverse of ExpansionPredicate.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3282,7 +3342,9 @@
         "DisplayNamePlural": "Predicates",
         "Description": "The predicate a Filter applies to each input occurrence.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3352,7 +3414,9 @@
         "DisplayName": "Predicate For Filters",
         "DisplayNamePlural": "Predicate For Filters",
         "Description": "Inverse of Predicate, from a predicate to the Filters that apply it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3416,7 +3480,9 @@
         "Description": "Ordered child predicates of an AnyOf.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3486,7 +3552,9 @@
         "DisplayName": "Predicates For Any Of",
         "DisplayNamePlural": "Predicates For Any Of",
         "Description": "Inverse of Predicates, from a predicate to the AnyOf groups containing it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3549,7 +3617,9 @@
         "DisplayNamePlural": "Predicates",
         "Description": "The single child predicate a Not negates.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3619,7 +3689,9 @@
         "DisplayName": "Predicate For Not",
         "DisplayNamePlural": "Predicate For Not",
         "Description": "Inverse of Predicate, from a predicate to the Not predicates negating it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3683,7 +3755,9 @@
         "Description": "Ordered child predicates of an AllOf.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3753,7 +3827,9 @@
         "DisplayName": "Predicates For All Of",
         "DisplayNamePlural": "Predicates For All Of",
         "Description": "Inverse of Predicates, from a predicate to the AllOf groups containing it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3816,7 +3892,9 @@
         "DisplayNamePlural": "Operators",
         "Description": "The operator a ComparisonPredicate applies. It must be effectively afforded by the selected property's ValueType.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3886,7 +3964,9 @@
         "DisplayName": "Operator For Predicates",
         "DisplayNamePlural": "Operator For Predicates",
         "Description": "Inverse of Operator, from an operator to the comparison predicates that apply it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -3950,7 +4030,9 @@
         "Description": "Ordered authored operands of a ComparisonPredicate; relationship position is operand position after the subject. The operator's specifications fix the valid count.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4020,7 +4102,9 @@
         "DisplayName": "Operands For Predicates",
         "DisplayNamePlural": "Operands For Predicates",
         "Description": "Inverse of Operands, from a literal operand to the comparison predicates using it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4083,7 +4167,9 @@
         "DisplayNamePlural": "Value Types",
         "Description": "Declared ValueType of a LiteralOperand's value.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4153,7 +4239,9 @@
         "DisplayName": "Value Type For Literal Operands",
         "DisplayNamePlural": "Value Type For Literal Operands",
         "Description": "Inverse of a LiteralOperand's ValueType, from a ValueType to the literal operands declared as it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4216,7 +4304,9 @@
         "DisplayNamePlural": "Runtime Parameters",
         "Description": "Records resolved runtime bindings for one expression invocation.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4286,7 +4376,9 @@
         "DisplayName": "Runtime Parameters For",
         "DisplayNamePlural": "Runtime Parameters For",
         "Description": "Inverse of RuntimeParameters.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -4664,7 +4756,9 @@
         "DisplayNamePlural": "Sort Directions",
         "Description": "Direction in which an OrderBySpec orders present values. Evaluation resolves an absent value to the descriptor default without writing it.",
         "IsValueRequired": true,
-        "DefaultValue": "Ascending"
+        "DefaultValue": {
+          "EnumValue": "Ascending"
+        }
       },
       "relationships": [
         {
@@ -4711,7 +4805,9 @@
         "DisplayNamePlural": "Null Placements",
         "Description": "Placement of members missing the sorted value, independent of SortDirection. Evaluation resolves an absent value to the descriptor default without writing it.",
         "IsValueRequired": true,
-        "DefaultValue": "Missing-Last"
+        "DefaultValue": {
+          "EnumValue": "Missing-Last"
+        }
       },
       "relationships": [
         {
@@ -5114,7 +5210,9 @@
         "Description": "Ordered sort keys of an OrderBy; target order is sort precedence.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -5184,7 +5282,9 @@
         "DisplayName": "Order By Spec For Expressions",
         "DisplayNamePlural": "Order By Spec For Expressions",
         "Description": "Inverse of OrderBySpecs.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -5732,7 +5832,9 @@
         "Description": "Ordered entries of a BindingRecord. Entry order is the binding schema's variable order. Runtime-only.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -5802,7 +5904,9 @@
         "DisplayName": "Binding Entry Of",
         "DisplayNamePlural": "Binding Entry Of",
         "Description": "Inverse of Bindings, from an entry to the one record it belongs to.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -5865,7 +5969,9 @@
         "DisplayNamePlural": "Bound Holons",
         "Description": "The original holon a BindingEntry binds: any holon of any type and phase, referenced, never cloned. Runtime-only.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5935,7 +6041,9 @@
         "DisplayName": "Bound In Entry",
         "DisplayNamePlural": "Bound In Entries",
         "Description": "Inverse of BoundHolon, from a holon to the binding entries that bind it. Binding entries are never staged or committed, so occurrences are never materialized on bound holons.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -5999,7 +6107,9 @@
         "Description": "Ordered variables in scope for a binding collection. Runtime-only.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -6069,7 +6179,9 @@
         "DisplayName": "Binding Variable Of",
         "DisplayNamePlural": "Binding Variable Of",
         "Description": "Inverse of BindingVariables, from a variable to the one schema it belongs to.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -6132,7 +6244,9 @@
         "DisplayNamePlural": "Variable Types",
         "Description": "The declared holon type of a binding variable. Runtime-only.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -6202,7 +6316,9 @@
         "DisplayName": "Variable Type For",
         "DisplayNamePlural": "Variable Type For",
         "Description": "Inverse of VariableType, from a holon-type descriptor to the binding variables declared at it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -6265,7 +6381,9 @@
         "DisplayNamePlural": "Result Binding Schemas",
         "Description": "Runtime-only. The binding schema of a step's binding-collection Result, published together with Result when the step completes. Bind and ExtendBindings record a new schema; Filter, OrderBy, Skip, Limit, and Distinct record their input schema by identity; every other expression records none, ending binding scope.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -6335,7 +6453,9 @@
         "DisplayName": "Result Binding Schema Of",
         "DisplayNamePlural": "Result Binding Schema Of",
         "Description": "Inverse of ResultBindingSchema, from a binding schema to the executions whose results it describes.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -6398,7 +6518,9 @@
         "DisplayNamePlural": "Expansion Predicates",
         "Description": "Optional target-local predicate attached to an ExtendBindings expression, with the same contract as Expand's ExpansionPredicate: validated against the target variable's declared type and evaluated against each candidate target.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -6468,7 +6590,9 @@
         "DisplayName": "Expansion Predicate For Extend Bindings",
         "DisplayNamePlural": "Expansion Predicate For Extend Bindings",
         "Description": "Inverse of ExtendBindings' ExpansionPredicate.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

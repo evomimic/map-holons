@@ -96,7 +96,9 @@
         "DisplayNamePlural": "Afforded By Holon Space Relationships",
         "Description": "Associates a Dancer with the HolonSpace that affords it.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -166,7 +168,9 @@
         "DisplayName": "Affords Dancer",
         "DisplayNamePlural": "Affords Dancer Relationships",
         "Description": "Exposes the Dancers afforded by a HolonSpace.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -228,7 +232,9 @@
         "DisplayName": "Has Experience Visualizer Slot",
         "DisplayNamePlural": "Has Experience Visualizer Slots",
         "Description": "Declares a semantic VisualizerSlot that a Dancer composes as part of its experience without making the Dancer itself a Visualizer.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -298,7 +304,9 @@
         "DisplayName": "Experience Slot For Dancer",
         "DisplayNamePlural": "Experience Slots For Dancers",
         "Description": "Inverse of HasExperienceVisualizerSlot, identifying the Dancer that owns an experience composition slot.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -443,7 +451,9 @@
         "DisplayNamePlural": "Activate Dancer Dances",
         "Description": "Generic Dancer lifecycle Dance. Activation is semantic availability, not a commitment to a particular schema-loading or executable-loading mechanism.",
         "DanceDescription": "Makes a Dancer's declared capabilities available in the current MAP environment.",
-        "RequiredExecutionContext": "HostAuthoritative"
+        "RequiredExecutionContext": {
+          "EnumValue": "HostAuthoritative"
+        }
       },
       "relationships": [
         {
@@ -600,7 +610,9 @@
         "DisplayNamePlural": "Offers Dance Relationships",
         "Description": "Declares one Dance in a Dancer's derived Repertory.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -670,7 +682,9 @@
         "DisplayName": "Offered By Dancer",
         "DisplayNamePlural": "Offered By Dancer Relationships",
         "Description": "Inverse of OffersDance, identifying Dancers that offer a Dance.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -733,7 +747,9 @@
         "DisplayNamePlural": "Requires Relationships",
         "Description": "Declares a semantically identifiable resource required by a Dancer.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -803,7 +819,9 @@
         "DisplayName": "Required By Dancer",
         "DisplayNamePlural": "Required By Dancer Relationships",
         "Description": "Inverse of Requires, identifying Dancers that declare a semantic resource as required.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

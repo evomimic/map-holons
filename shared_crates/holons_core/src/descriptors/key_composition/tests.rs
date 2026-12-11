@@ -70,6 +70,7 @@ fn corpus() -> Arc<TransactionContext> {
                     Value::Number(number) => {
                         BaseValue::IntegerValue(MapInteger(number.as_i64().unwrap()))
                     }
+                    Value::Object(_) => serde_json::from_value(value.clone()).unwrap(),
                     _ => continue,
                 };
                 props.insert(PropertyName(name.as_str().into()), value);
@@ -80,9 +81,9 @@ fn corpus() -> Arc<TransactionContext> {
             props
                 .entry(P::IsDefinitional.as_property_name())
                 .or_insert_with(|| BaseValue::BooleanValue(MapBoolean(false)));
-            props
-                .entry(P::TargetBinding.as_property_name())
-                .or_insert_with(|| BaseValue::StringValue("Version".into()));
+            props.entry(P::TargetBinding.as_property_name()).or_insert_with(|| {
+                BaseValue::EnumValue(base_types::MapEnumValue("Version".into()))
+            });
         }
         for field in [P::IsAbstractType, P::DefinesInstanceTypeKind] {
             props
@@ -514,7 +515,8 @@ fn relationship(
         vec![saved(context, "ExactlyOne.CardinalityConstraint")?],
     )?;
     relationship.with_property_value(P::IsDefinitional, true)?;
-    relationship.with_property_value(P::TargetBinding, "Version")?;
+    relationship
+        .with_property_value(P::TargetBinding, base_types::MapEnumValue("Version".into()))?;
     Ok(relationship)
 }
 
@@ -593,7 +595,7 @@ fn pair_configuration_reports_theme_selectors_and_rejects_ineligible_relationshi
     );
 
     let mut first = relationship(&context, "first", "First", H::DeclaredRelationshipType)?;
-    first.with_property_value(P::TargetBinding, "Lineage")?;
+    first.with_property_value(P::TargetBinding, base_types::MapEnumValue("Lineage".into()))?;
     let mut second = relationship(&context, "second", "Second", H::DeclaredRelationshipType)?;
     second.with_property_value(P::IsDefinitional, false)?;
     let mut rule = typed(&context, "pair", "RelationshipPairRule.KeyRuleType")?;
@@ -636,7 +638,7 @@ fn inverse_selector_is_bound_through_its_exact_declared_partner() -> Result<(), 
     let mut inverse =
         relationship(&context, "inverse", "OwnerOfAssignment", H::InverseRelationshipType)?;
     inverse.add_related_holons(R::TargetType, vec![(&owner_type).into()])?;
-    inverse.with_property_value(P::TargetBinding, "Lineage")?;
+    inverse.with_property_value(P::TargetBinding, base_types::MapEnumValue("Lineage".into()))?;
     let mut forward =
         relationship(&context, "forward", "Assignments", H::DeclaredRelationshipType)?;
     forward.remove_related_holons(

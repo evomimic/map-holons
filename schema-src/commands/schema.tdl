@@ -592,7 +592,7 @@ def relationship (CommandType.HolonType)-[CommandAffordedBy]->(HolonType.TypeDes
   extends DeclaredRelationshipType.RelationshipType
   source CommandType.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares the Core holon type that affords a CommandType, making the command discoverable through descriptor-local command affordance lookup."
     display_name: "CommandAffordedBy Relationship"
@@ -610,7 +610,7 @@ inverse relationship (HolonType.TypeDescriptor)-[AffordsCommand]->(CommandType.H
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of CommandAffordedBy, from a Core holon type to the command it affords."
     display_name: "AffordsCommand Relationship"
@@ -629,7 +629,7 @@ def relationship (CommandType.HolonType)-[CommandPayloadType]->(HolonType.TypeDe
   extends DeclaredRelationshipType.RelationshipType
   source CommandType.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a CommandType to the holon type carried as its command payload."
     display_name: "CommandPayloadType Relationship"
@@ -647,7 +647,7 @@ inverse relationship (HolonType.TypeDescriptor)-[CommandPayloadTypeFor]->(Comman
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of CommandPayloadType, from HolonType to CommandType."
     display_name: "CommandPayloadTypeFor Relationship"

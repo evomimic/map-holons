@@ -562,7 +562,8 @@ pub(crate) fn assess_value(
     let eligible = match &expected {
         ValueDescriptorKind::BaseValue(kind) => *kind == value.kind(),
         ValueDescriptorKind::AnyBaseValue => true,
-        ValueDescriptorKind::ValueArray | ValueDescriptorKind::Unsupported(_) => false,
+        ValueDescriptorKind::ValueArray => matches!(value, BaseValue::ArrayValue(_)),
+        ValueDescriptorKind::Unsupported(_) => false,
     };
     if eligible {
         evaluate_value_constraints(
@@ -573,16 +574,14 @@ pub(crate) fn assess_value(
             collector,
             attributing_rule,
         )?;
-    } else if expected == ValueDescriptorKind::ValueArray {
+    } else if expected == ValueDescriptorKind::ValueArray && !native_kind_finding {
         finding(
             collector,
-            CommitValidationViolationKind::RuleViolation {
-                code: "UnsupportedValueRepresentation".into(),
-            },
-            None,
+            CommitValidationViolationKind::RuleViolation { code: "BaseValueKindMismatch".into() },
+            Some(attributing_rule.as_str().into()),
             path,
             Some(descriptor.holon().reference_id_string()),
-            "Populated array values are not supported.".into(),
+            format!("Expected Array, found {}.", value.kind()),
         );
     } else if matches!(expected, ValueDescriptorKind::Unsupported(_))
         || (!native_kind_finding && !evaluators.is_empty())
@@ -598,6 +597,70 @@ pub(crate) fn assess_value(
                 value.kind()
             ),
         );
+    }
+    if let BaseValue::ArrayValue(array) = value {
+        if array.is_empty() {
+            finding(
+                collector,
+                CommitValidationViolationKind::RuleViolation { code: "EmptyArrayValue".into() },
+                Some(attributing_rule.as_str().into()),
+                path,
+                Some(descriptor.holon().reference_id_string()),
+                "Array assignments must be non-empty; omit an unpopulated property.".into(),
+            );
+        }
+        if expected == ValueDescriptorKind::ValueArray {
+            let element = match packages.array_element(descriptor.holon()) {
+                Ok(element) => element,
+                Err(error) => {
+                    finding(
+                        collector,
+                        CommitValidationViolationKind::UnresolvedLocalDependency,
+                        None,
+                        path,
+                        Some(descriptor.holon().reference_id_string()),
+                        format!("Array requires one usable ElementValueType: {error}"),
+                    );
+                    return Ok(());
+                }
+            };
+            let element_kind = packages.value_kind(&element)?;
+            if !matches!(element_kind, ValueDescriptorKind::BaseValue(kind) if kind != base_types::BaseValueKind::Array)
+            {
+                finding(
+                    collector,
+                    CommitValidationViolationKind::UnresolvedLocalDependency,
+                    None,
+                    path,
+                    Some(element.reference_id_string()),
+                    "ElementValueType must select a concrete scalar representation.".into(),
+                );
+                return Ok(());
+            }
+            let ValidationSubjectPath::Value { holon_identity, property } = path else {
+                return Err(HolonError::InvalidState(
+                    "An array value requires a property location".into(),
+                ));
+            };
+            let element_descriptor = ValueDescriptor::from_holon(element);
+            for index in 0..array.len() {
+                let element_path = ValidationSubjectPath::ArrayElement {
+                    holon_identity: holon_identity.clone(),
+                    property: property.clone(),
+                    index,
+                };
+                assess_value(
+                    &array.element(index).expect("index is within array"),
+                    &element_descriptor,
+                    &element_path,
+                    values,
+                    roles,
+                    collector,
+                    packages,
+                    attributing_rule,
+                )?;
+            }
+        }
     }
     Ok(())
 }

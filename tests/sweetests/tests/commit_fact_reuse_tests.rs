@@ -129,7 +129,7 @@ fn lineage_schema() -> ContentSet {
     let holons = document["holons"].as_array_mut().unwrap();
     for key in [BOOK_TO_PERSON_RELATIONSHIP_KEY, PERSON_TO_BOOK_RELATIONSHIP_INVERSE_KEY] {
         let descriptor = holons.iter_mut().find(|holon| holon["key"] == key).unwrap();
-        descriptor["properties"]["TargetBinding"] = "Lineage".into();
+        descriptor["properties"]["TargetBinding"] = serde_json::json!({ "EnumValue": "Lineage" });
         if key == BOOK_TO_PERSON_RELATIONSHIP_KEY {
             descriptor["properties"]["IsDefinitional"] = false.into();
         }

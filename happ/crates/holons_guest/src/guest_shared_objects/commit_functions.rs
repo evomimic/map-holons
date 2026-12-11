@@ -1840,6 +1840,7 @@ fn emit_assessment_observations(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base_types::MapEnumValue;
 
     #[test]
     fn sources_sharing_a_descriptor_resolve_relationship_facts_once() -> Result<(), HolonError> {
@@ -1865,13 +1866,19 @@ mod tests {
             node("InverseRelationshipType.RelationshipType", "InverseRelationshipType")?;
         let descriptor = |key: &str, inverse_name: &str| -> Result<HolonReference, HolonError> {
             let mut inverse = node(inverse_name, inverse_name)?;
-            inverse.with_property_value(CorePropertyTypeName::TargetBinding, "Lineage")?;
+            inverse.with_property_value(
+                CorePropertyTypeName::TargetBinding,
+                MapEnumValue("Lineage".into()),
+            )?;
             inverse.add_related_holons(
                 CoreRelationshipTypeName::Extends,
                 vec![inverse_type.clone()],
             )?;
             let mut forward = node(&format!("Forward.{key}"), "Forward")?;
-            forward.with_property_value(CorePropertyTypeName::TargetBinding, "Version")?;
+            forward.with_property_value(
+                CorePropertyTypeName::TargetBinding,
+                MapEnumValue("Version".into()),
+            )?;
             forward.add_related_holons(
                 CoreRelationshipTypeName::Extends,
                 vec![declared_type.clone()],

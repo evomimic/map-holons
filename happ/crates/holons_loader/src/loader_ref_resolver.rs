@@ -771,7 +771,7 @@ impl LoaderRefResolver {
                 1 => {
                     // Attachment may populate defaults from the contract already present,
                     // including cloned saved edges on staged replacements. The final pass
-                    // in `complete_loaded_values` remains authoritative after assembly.
+                    // after relationship resolution retries any defaults not yet available.
                     let descriptor = write_targets.remove(0);
                     let existing = HolonReference::from(staged_source.clone()).get_descriptor()?;
                     staged_source.with_descriptor(descriptor)?;

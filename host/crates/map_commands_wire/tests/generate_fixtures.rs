@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use base_types::{BaseValue, MapBoolean, MapBytes, MapEnumValue, MapInteger, MapString};
+use base_types::{
+    BaseValue, MapBoolean, MapBytes, MapEnumValue, MapInteger, MapString, ValueArray,
+};
 use core_types::{
     ContentSet, ExternalId, FileData, HolonError, HolonId, LocalId, OutboundProxyId, PropertyMap,
     PropertyName, RelationshipName, TemporaryId, ValidationError,
@@ -671,6 +673,31 @@ fn generate_fixtures() {
         "response-ok-collection.json",
         &response(107, Ok(MapResultWire::Collection(sample_collection()))),
     );
+    for (index, (name, array)) in [
+        (
+            "string",
+            ValueArray::String(vec![map_string("first"), map_string(""), map_string("first")]),
+        ),
+        ("boolean", ValueArray::Boolean(vec![MapBoolean(true), MapBoolean(false)])),
+        ("integer", ValueArray::Integer(vec![MapInteger(-1), MapInteger(42)])),
+        (
+            "enum",
+            ValueArray::Enum(vec![
+                MapEnumValue(map_string("Nursery")),
+                MapEnumValue(map_string("LineageRegistry")),
+            ]),
+        ),
+        ("bytes", ValueArray::Bytes(vec![MapBytes(vec![0, 255]), MapBytes(vec![])])),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        write_fixture(
+            &fixtures_dir,
+            &format!("response-ok-array-{name}.json"),
+            &response(200 + index as i64, Ok(MapResultWire::Value(BaseValue::ArrayValue(array)))),
+        );
+    }
     write_fixture(
         &fixtures_dir,
         "response-ok-value-string.json",

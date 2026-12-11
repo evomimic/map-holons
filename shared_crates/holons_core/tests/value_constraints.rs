@@ -5,7 +5,7 @@ use base_types::{
 use holons_core::descriptors::value_constraints::{
     Bound, ConstraintBounds, ConstraintEvaluationOutcome as Outcome, ConstraintMeasure,
     ConstraintParameters, ConstraintViolationDetail, ConstraintViolationEvidence, IntegerInterval,
-    MeasureBounds, ScalarConstraintFamily, ScalarConstraintParameters, BYTES_LENGTH_OUT_OF_RANGE,
+    MeasureBounds, ValueConstraintFamily, ValueConstraintParameters, BYTES_LENGTH_OUT_OF_RANGE,
     NUMERIC_VALUE_OUT_OF_RANGE, POSITIONAL_STRING_TEMPLATE_SYNTAX_INVALID,
     STRING_LENGTH_OUT_OF_RANGE,
 };
@@ -45,7 +45,7 @@ fn numeric_bounds_matrix_and_extrema() {
     for minimum in [None, bound(-5, false), bound(-5, true)] {
         for maximum in [None, bound(5, false), bound(5, true)] {
             let parameters =
-                ScalarConstraintParameters::NumericRange(IntegerInterval { minimum, maximum });
+                ValueConstraintParameters::NumericRange(IntegerInterval { minimum, maximum });
             for value in [i64::MIN, -6, -5, -4, 0, 4, 5, 6, i64::MAX] {
                 let expected = match minimum {
                     None => true,
@@ -75,7 +75,7 @@ fn numeric_bounds_matrix_and_extrema() {
     ] {
         for value in [i64::MIN, i64::MIN + 1, -6, -5, -4, -1, 0, 1, 2, i64::MAX - 1, i64::MAX] {
             assert_result(
-                ScalarConstraintParameters::NumericRange(IntegerInterval { minimum, maximum })
+                ValueConstraintParameters::NumericRange(IntegerInterval { minimum, maximum })
                     .evaluate(&integer(value)),
                 accepted == Some(value),
                 NUMERIC_VALUE_OUT_OF_RANGE,
@@ -86,14 +86,14 @@ fn numeric_bounds_matrix_and_extrema() {
     let empty = IntegerInterval { minimum: bound(0, false), maximum: bound(1, false) };
     for value in -100..=100 {
         assert!(matches!(
-            ScalarConstraintParameters::NumericRange(empty).evaluate(&integer(value)),
+            ValueConstraintParameters::NumericRange(empty).evaluate(&integer(value)),
             Outcome::Violated(_)
         ));
     }
     let all = IntegerInterval { minimum: bound(i64::MIN, true), maximum: bound(i64::MAX, true) };
     for value in [i64::MIN, 0, i64::MAX] {
         assert_eq!(
-            ScalarConstraintParameters::NumericRange(all).evaluate(&integer(value)),
+            ValueConstraintParameters::NumericRange(all).evaluate(&integer(value)),
             Outcome::Satisfied
         );
     }
@@ -111,12 +111,12 @@ fn length_bounds_matrix_for_both_representations() {
                         .is_none_or(|b| length < b.value || (b.inclusive && length == b.value));
                 for (parameters, value, code) in [
                     (
-                        ScalarConstraintParameters::StringLength(bounds),
+                        ValueConstraintParameters::StringLength(bounds),
                         string(&"a".repeat(length as usize)),
                         STRING_LENGTH_OUT_OF_RANGE,
                     ),
                     (
-                        ScalarConstraintParameters::BytesLength(bounds),
+                        ValueConstraintParameters::BytesLength(bounds),
                         BaseValue::BytesValue(MapBytes(vec![0; length as usize])),
                         BYTES_LENGTH_OUT_OF_RANGE,
                     ),
@@ -142,14 +142,14 @@ fn length_bounds_matrix_for_both_representations() {
         for length in 0..=6 {
             let expected = all || accepted == Some(length);
             assert_result(
-                ScalarConstraintParameters::StringLength(bounds)
+                ValueConstraintParameters::StringLength(bounds)
                     .evaluate(&string(&"a".repeat(length))),
                 expected,
                 STRING_LENGTH_OUT_OF_RANGE,
                 ConstraintMeasure::Length(length as u64),
             );
             assert_result(
-                ScalarConstraintParameters::BytesLength(bounds)
+                ValueConstraintParameters::BytesLength(bounds)
                     .evaluate(&BaseValue::BytesValue(MapBytes(vec![0; length]))),
                 expected,
                 BYTES_LENGTH_OUT_OF_RANGE,
@@ -172,10 +172,10 @@ fn every_incompatible_native_variant_declines() {
     let numeric = IntegerInterval { minimum: None, maximum: bound(10, true) };
     for (index, value) in values.iter().enumerate() {
         for (own_index, outcome) in [
-            (0, ScalarConstraintParameters::StringLength(bounds).evaluate(value)),
-            (1, ScalarConstraintParameters::NumericRange(numeric).evaluate(value)),
-            (2, ScalarConstraintParameters::BytesLength(bounds).evaluate(value)),
-            (0, ScalarConstraintParameters::PositionalStringTemplateSyntax.evaluate(value)),
+            (0, ValueConstraintParameters::StringLength(bounds).evaluate(value)),
+            (1, ValueConstraintParameters::NumericRange(numeric).evaluate(value)),
+            (2, ValueConstraintParameters::BytesLength(bounds).evaluate(value)),
+            (0, ValueConstraintParameters::PositionalStringTemplateSyntax.evaluate(value)),
         ] {
             assert_eq!(
                 outcome,
@@ -191,7 +191,7 @@ fn every_incompatible_native_variant_declines() {
 
 #[test]
 fn template_syntax_evaluator_agrees_with_template_construction() {
-    let evaluator = ScalarConstraintParameters::PositionalStringTemplateSyntax;
+    let evaluator = ValueConstraintParameters::PositionalStringTemplateSyntax;
     for source in [
         "",
         "literal",
@@ -238,7 +238,7 @@ fn focused_graphemes_and_bytes_diverge() {
         let exact =
             MeasureBounds { minimum: bound(clusters, true), maximum: bound(clusters, true) };
         assert_eq!(
-            ScalarConstraintParameters::StringLength(exact).evaluate(&string(text)),
+            ValueConstraintParameters::StringLength(exact).evaluate(&string(text)),
             Outcome::Satisfied
         );
         let byte_exact = MeasureBounds {
@@ -246,13 +246,13 @@ fn focused_graphemes_and_bytes_diverge() {
             maximum: bound(text.len() as u64, true),
         };
         assert_eq!(
-            ScalarConstraintParameters::BytesLength(byte_exact)
+            ValueConstraintParameters::BytesLength(byte_exact)
                 .evaluate(&BaseValue::BytesValue(MapBytes(text.as_bytes().to_vec()))),
             Outcome::Satisfied
         );
         if text.len() as u64 != clusters {
             assert!(matches!(
-                ScalarConstraintParameters::BytesLength(exact)
+                ValueConstraintParameters::BytesLength(exact)
                     .evaluate(&BaseValue::BytesValue(MapBytes(text.as_bytes().to_vec()))),
                 Outcome::Violated(_)
             ));
@@ -281,7 +281,7 @@ fn violation_details_display_signed_measures_and_open_bounds() {
         ),
     ] {
         let Outcome::Violated(detail) =
-            ScalarConstraintParameters::NumericRange(bounds).evaluate(&integer(value))
+            ValueConstraintParameters::NumericRange(bounds).evaluate(&integer(value))
         else {
             panic!("expected violation")
         };
@@ -296,7 +296,7 @@ fn violation_details_display_signed_measures_and_open_bounds() {
     }
     let bounds = MeasureBounds { minimum: bound(1, true), maximum: bound(2, false) };
     let Outcome::Violated(detail) =
-        ScalarConstraintParameters::StringLength(bounds).evaluate(&string("abc"))
+        ValueConstraintParameters::StringLength(bounds).evaluate(&string("abc"))
     else {
         panic!("expected violation")
     };
@@ -304,31 +304,29 @@ fn violation_details_display_signed_measures_and_open_bounds() {
 }
 
 #[test]
-fn only_scalar_configuration_produces_executable_parameters() {
+fn value_configuration_produces_executable_parameters() {
     let bounds = MeasureBounds { minimum: None, maximum: bound(2, true) };
     for (parameters, family) in [
-        (ConstraintParameters::StringLength(bounds), ScalarConstraintFamily::StringLength),
-        (ConstraintParameters::BytesLength(bounds), ScalarConstraintFamily::BytesLength),
+        (ConstraintParameters::ItemCount(bounds), ValueConstraintFamily::ItemCount),
+        (ConstraintParameters::UniqueItems, ValueConstraintFamily::UniqueItems),
+        (ConstraintParameters::StringLength(bounds), ValueConstraintFamily::StringLength),
+        (ConstraintParameters::BytesLength(bounds), ValueConstraintFamily::BytesLength),
         (
             ConstraintParameters::NumericRange(IntegerInterval {
                 minimum: None,
                 maximum: bound(2, true),
             }),
-            ScalarConstraintFamily::NumericRange,
+            ValueConstraintFamily::NumericRange,
         ),
         (
             ConstraintParameters::PositionalStringTemplateSyntax,
-            ScalarConstraintFamily::PositionalStringTemplateSyntax,
+            ValueConstraintFamily::PositionalStringTemplateSyntax,
         ),
     ] {
-        assert_eq!(parameters.scalar_parameters().unwrap().family(), family);
+        assert_eq!(parameters.value_parameters().unwrap().family(), family);
     }
-    for parameters in [
-        ConstraintParameters::ItemCount(bounds),
-        ConstraintParameters::Cardinality { minimum: 0, maximum: None },
-        ConstraintParameters::UniqueItems,
-    ] {
-        assert_eq!(parameters.scalar_parameters(), None);
+    for parameters in [ConstraintParameters::Cardinality { minimum: 0, maximum: None }] {
+        assert_eq!(parameters.value_parameters(), None);
     }
 }
 
@@ -337,13 +335,13 @@ fn length_diagnostics_include_units_and_the_natural_floor() {
     let bounds = MeasureBounds { minimum: None, maximum: bound(2, true) };
     for (parameters, value, expected_bounds, expected) in [
         (
-            ScalarConstraintParameters::StringLength(bounds),
+            ValueConstraintParameters::StringLength(bounds),
             string("abc"),
             ConstraintBounds::StringLength(bounds),
             "measured 3 graphemes; required [0, 2]",
         ),
         (
-            ScalarConstraintParameters::BytesLength(bounds),
+            ValueConstraintParameters::BytesLength(bounds),
             BaseValue::BytesValue(MapBytes(vec![0; 3])),
             ConstraintBounds::BytesLength(bounds),
             "measured 3 bytes; required [0, 2]",

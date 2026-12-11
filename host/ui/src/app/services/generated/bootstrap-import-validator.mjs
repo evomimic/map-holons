@@ -3,7 +3,6 @@
 // <stdin>
 var validate = validate10;
 var stdin_default = validate10;
-var schema12 = { "type": "object", "required": ["type", "properties"], "properties": { "type": { "type": "string", "description": "Type of holon: e.g., Schema, TypeDescriptor, FormatKeyRule" }, "key": { "type": "string", "description": "Unique key for this holon. May be omitted for keyless holons." }, "properties": { "type": "object", "description": "Holon property map. Values may be scalars or arrays.", "additionalProperties": { "oneOf": [{ "type": "string" }, { "type": "number" }, { "type": "boolean" }, { "type": "array", "items": { "type": ["string", "number", "boolean"] } }] } }, "relationships": { "type": "array", "description": "List of outbound relationships for this holon.", "items": { "$ref": "#/definitions/relationship" } } }, "additionalProperties": false };
 var pattern0 = new RegExp("^(#?(?!(id:|ext:))[^#@:].*|id:.+|@.+|ext:.+)$", "u");
 function validate14(data, { instancePath = "", parentData, parentDataProperty, rootData = data } = {}) {
   let vErrors = null;
@@ -401,7 +400,7 @@ function validate11(data, { instancePath = "", parentData, parentDataProperty, r
           let passing0 = null;
           const _errs11 = errors;
           if (typeof data3 !== "string") {
-            const err5 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/0/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+            const err5 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/StringLiteral/type", keyword: "type", params: { type: "string" }, message: "must be string" };
             if (vErrors === null) {
               vErrors = [err5];
             } else {
@@ -414,9 +413,9 @@ function validate11(data, { instancePath = "", parentData, parentDataProperty, r
             valid2 = true;
             passing0 = 0;
           }
-          const _errs13 = errors;
-          if (!(typeof data3 == "number")) {
-            const err6 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/1/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+          const _errs14 = errors;
+          if (typeof data3 !== "boolean") {
+            const err6 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/BooleanLiteral/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" };
             if (vErrors === null) {
               vErrors = [err6];
             } else {
@@ -424,7 +423,7 @@ function validate11(data, { instancePath = "", parentData, parentDataProperty, r
             }
             errors++;
           }
-          var _valid0 = _errs13 === errors;
+          var _valid0 = _errs14 === errors;
           if (_valid0 && valid2) {
             valid2 = false;
             passing0 = [passing0, 1];
@@ -433,9 +432,9 @@ function validate11(data, { instancePath = "", parentData, parentDataProperty, r
               valid2 = true;
               passing0 = 1;
             }
-            const _errs15 = errors;
-            if (typeof data3 !== "boolean") {
-              const err7 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/2/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" };
+            const _errs17 = errors;
+            if (!(typeof data3 == "number" && (!(data3 % 1) && !isNaN(data3)))) {
+              const err7 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/IntegerLiteral/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
               if (vErrors === null) {
                 vErrors = [err7];
               } else {
@@ -443,7 +442,27 @@ function validate11(data, { instancePath = "", parentData, parentDataProperty, r
               }
               errors++;
             }
-            var _valid0 = _errs15 === errors;
+            if (typeof data3 == "number") {
+              if (data3 > 9223372036854776e3 || isNaN(data3)) {
+                const err8 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/IntegerLiteral/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9223372036854776e3 }, message: "must be <= 9223372036854776000" };
+                if (vErrors === null) {
+                  vErrors = [err8];
+                } else {
+                  vErrors.push(err8);
+                }
+                errors++;
+              }
+              if (data3 < -9223372036854776e3 || isNaN(data3)) {
+                const err9 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/IntegerLiteral/minimum", keyword: "minimum", params: { comparison: ">=", limit: -9223372036854776e3 }, message: "must be >= -9223372036854776000" };
+                if (vErrors === null) {
+                  vErrors = [err9];
+                } else {
+                  vErrors.push(err9);
+                }
+                errors++;
+              }
+            }
+            var _valid0 = _errs17 === errors;
             if (_valid0 && valid2) {
               valid2 = false;
               passing0 = [passing0, 2];
@@ -452,31 +471,49 @@ function validate11(data, { instancePath = "", parentData, parentDataProperty, r
                 valid2 = true;
                 passing0 = 2;
               }
-              const _errs17 = errors;
-              if (Array.isArray(data3)) {
-                const len0 = data3.length;
-                for (let i0 = 0; i0 < len0; i0++) {
-                  let data4 = data3[i0];
-                  if (typeof data4 !== "string" && !(typeof data4 == "number") && typeof data4 !== "boolean") {
-                    const err8 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i0, schemaPath: "#/properties/properties/additionalProperties/oneOf/3/items/type", keyword: "type", params: { type: schema12.properties.properties.additionalProperties.oneOf[3].items.type }, message: "must be string,number,boolean" };
+              const _errs20 = errors;
+              if (data3 && typeof data3 == "object" && !Array.isArray(data3)) {
+                if (data3.EnumValue === void 0) {
+                  const err10 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/EnumLiteral/required", keyword: "required", params: { missingProperty: "EnumValue" }, message: "must have required property 'EnumValue'" };
+                  if (vErrors === null) {
+                    vErrors = [err10];
+                  } else {
+                    vErrors.push(err10);
+                  }
+                  errors++;
+                }
+                for (const key2 in data3) {
+                  if (!(key2 === "EnumValue")) {
+                    const err11 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/EnumLiteral/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
                     if (vErrors === null) {
-                      vErrors = [err8];
+                      vErrors = [err11];
                     } else {
-                      vErrors.push(err8);
+                      vErrors.push(err11);
+                    }
+                    errors++;
+                  }
+                }
+                if (data3.EnumValue !== void 0) {
+                  if (typeof data3.EnumValue !== "string") {
+                    const err12 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/EnumValue", schemaPath: "#/definitions/EnumLiteral/properties/EnumValue/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err12];
+                    } else {
+                      vErrors.push(err12);
                     }
                     errors++;
                   }
                 }
               } else {
-                const err9 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/3/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                const err13 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/EnumLiteral/type", keyword: "type", params: { type: "object" }, message: "must be object" };
                 if (vErrors === null) {
-                  vErrors = [err9];
+                  vErrors = [err13];
                 } else {
-                  vErrors.push(err9);
+                  vErrors.push(err13);
                 }
                 errors++;
               }
-              var _valid0 = _errs17 === errors;
+              var _valid0 = _errs20 === errors;
               if (_valid0 && valid2) {
                 valid2 = false;
                 passing0 = [passing0, 3];
@@ -485,15 +522,434 @@ function validate11(data, { instancePath = "", parentData, parentDataProperty, r
                   valid2 = true;
                   passing0 = 3;
                 }
+                const _errs26 = errors;
+                if (data3 && typeof data3 == "object" && !Array.isArray(data3)) {
+                  if (data3.BytesValue === void 0) {
+                    const err14 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/BytesLiteral/required", keyword: "required", params: { missingProperty: "BytesValue" }, message: "must have required property 'BytesValue'" };
+                    if (vErrors === null) {
+                      vErrors = [err14];
+                    } else {
+                      vErrors.push(err14);
+                    }
+                    errors++;
+                  }
+                  for (const key3 in data3) {
+                    if (!(key3 === "BytesValue")) {
+                      const err15 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/BytesLiteral/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key3 }, message: "must NOT have additional properties" };
+                      if (vErrors === null) {
+                        vErrors = [err15];
+                      } else {
+                        vErrors.push(err15);
+                      }
+                      errors++;
+                    }
+                  }
+                  if (data3.BytesValue !== void 0) {
+                    let data5 = data3.BytesValue;
+                    if (Array.isArray(data5)) {
+                      const len0 = data5.length;
+                      for (let i0 = 0; i0 < len0; i0++) {
+                        let data6 = data5[i0];
+                        if (!(typeof data6 == "number" && (!(data6 % 1) && !isNaN(data6)))) {
+                          const err16 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/BytesValue/" + i0, schemaPath: "#/definitions/BytesLiteral/properties/BytesValue/items/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                          if (vErrors === null) {
+                            vErrors = [err16];
+                          } else {
+                            vErrors.push(err16);
+                          }
+                          errors++;
+                        }
+                        if (typeof data6 == "number") {
+                          if (data6 > 255 || isNaN(data6)) {
+                            const err17 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/BytesValue/" + i0, schemaPath: "#/definitions/BytesLiteral/properties/BytesValue/items/maximum", keyword: "maximum", params: { comparison: "<=", limit: 255 }, message: "must be <= 255" };
+                            if (vErrors === null) {
+                              vErrors = [err17];
+                            } else {
+                              vErrors.push(err17);
+                            }
+                            errors++;
+                          }
+                          if (data6 < 0 || isNaN(data6)) {
+                            const err18 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/BytesValue/" + i0, schemaPath: "#/definitions/BytesLiteral/properties/BytesValue/items/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+                            if (vErrors === null) {
+                              vErrors = [err18];
+                            } else {
+                              vErrors.push(err18);
+                            }
+                            errors++;
+                          }
+                        }
+                      }
+                    } else {
+                      const err19 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/BytesValue", schemaPath: "#/definitions/BytesLiteral/properties/BytesValue/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                      if (vErrors === null) {
+                        vErrors = [err19];
+                      } else {
+                        vErrors.push(err19);
+                      }
+                      errors++;
+                    }
+                  }
+                } else {
+                  const err20 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/definitions/BytesLiteral/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                  if (vErrors === null) {
+                    vErrors = [err20];
+                  } else {
+                    vErrors.push(err20);
+                  }
+                  errors++;
+                }
+                var _valid0 = _errs26 === errors;
+                if (_valid0 && valid2) {
+                  valid2 = false;
+                  passing0 = [passing0, 4];
+                } else {
+                  if (_valid0) {
+                    valid2 = true;
+                    passing0 = 4;
+                  }
+                  const _errs34 = errors;
+                  if (Array.isArray(data3)) {
+                    if (data3.length < 1) {
+                      const err21 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/5/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                      if (vErrors === null) {
+                        vErrors = [err21];
+                      } else {
+                        vErrors.push(err21);
+                      }
+                      errors++;
+                    }
+                    const len1 = data3.length;
+                    for (let i1 = 0; i1 < len1; i1++) {
+                      if (typeof data3[i1] !== "string") {
+                        const err22 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i1, schemaPath: "#/definitions/StringLiteral/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        if (vErrors === null) {
+                          vErrors = [err22];
+                        } else {
+                          vErrors.push(err22);
+                        }
+                        errors++;
+                      }
+                    }
+                  } else {
+                    const err23 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/5/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                    if (vErrors === null) {
+                      vErrors = [err23];
+                    } else {
+                      vErrors.push(err23);
+                    }
+                    errors++;
+                  }
+                  var _valid0 = _errs34 === errors;
+                  if (_valid0 && valid2) {
+                    valid2 = false;
+                    passing0 = [passing0, 5];
+                  } else {
+                    if (_valid0) {
+                      valid2 = true;
+                      passing0 = 5;
+                    }
+                    const _errs39 = errors;
+                    if (Array.isArray(data3)) {
+                      if (data3.length < 1) {
+                        const err24 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/6/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                        if (vErrors === null) {
+                          vErrors = [err24];
+                        } else {
+                          vErrors.push(err24);
+                        }
+                        errors++;
+                      }
+                      const len2 = data3.length;
+                      for (let i2 = 0; i2 < len2; i2++) {
+                        if (typeof data3[i2] !== "boolean") {
+                          const err25 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i2, schemaPath: "#/definitions/BooleanLiteral/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" };
+                          if (vErrors === null) {
+                            vErrors = [err25];
+                          } else {
+                            vErrors.push(err25);
+                          }
+                          errors++;
+                        }
+                      }
+                    } else {
+                      const err26 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/6/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                      if (vErrors === null) {
+                        vErrors = [err26];
+                      } else {
+                        vErrors.push(err26);
+                      }
+                      errors++;
+                    }
+                    var _valid0 = _errs39 === errors;
+                    if (_valid0 && valid2) {
+                      valid2 = false;
+                      passing0 = [passing0, 6];
+                    } else {
+                      if (_valid0) {
+                        valid2 = true;
+                        passing0 = 6;
+                      }
+                      const _errs44 = errors;
+                      if (Array.isArray(data3)) {
+                        if (data3.length < 1) {
+                          const err27 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/7/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                          if (vErrors === null) {
+                            vErrors = [err27];
+                          } else {
+                            vErrors.push(err27);
+                          }
+                          errors++;
+                        }
+                        const len3 = data3.length;
+                        for (let i3 = 0; i3 < len3; i3++) {
+                          let data9 = data3[i3];
+                          if (!(typeof data9 == "number" && (!(data9 % 1) && !isNaN(data9)))) {
+                            const err28 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i3, schemaPath: "#/definitions/IntegerLiteral/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                            if (vErrors === null) {
+                              vErrors = [err28];
+                            } else {
+                              vErrors.push(err28);
+                            }
+                            errors++;
+                          }
+                          if (typeof data9 == "number") {
+                            if (data9 > 9223372036854776e3 || isNaN(data9)) {
+                              const err29 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i3, schemaPath: "#/definitions/IntegerLiteral/maximum", keyword: "maximum", params: { comparison: "<=", limit: 9223372036854776e3 }, message: "must be <= 9223372036854776000" };
+                              if (vErrors === null) {
+                                vErrors = [err29];
+                              } else {
+                                vErrors.push(err29);
+                              }
+                              errors++;
+                            }
+                            if (data9 < -9223372036854776e3 || isNaN(data9)) {
+                              const err30 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i3, schemaPath: "#/definitions/IntegerLiteral/minimum", keyword: "minimum", params: { comparison: ">=", limit: -9223372036854776e3 }, message: "must be >= -9223372036854776000" };
+                              if (vErrors === null) {
+                                vErrors = [err30];
+                              } else {
+                                vErrors.push(err30);
+                              }
+                              errors++;
+                            }
+                          }
+                        }
+                      } else {
+                        const err31 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/7/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                        if (vErrors === null) {
+                          vErrors = [err31];
+                        } else {
+                          vErrors.push(err31);
+                        }
+                        errors++;
+                      }
+                      var _valid0 = _errs44 === errors;
+                      if (_valid0 && valid2) {
+                        valid2 = false;
+                        passing0 = [passing0, 7];
+                      } else {
+                        if (_valid0) {
+                          valid2 = true;
+                          passing0 = 7;
+                        }
+                        const _errs49 = errors;
+                        if (Array.isArray(data3)) {
+                          if (data3.length < 1) {
+                            const err32 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/8/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                            if (vErrors === null) {
+                              vErrors = [err32];
+                            } else {
+                              vErrors.push(err32);
+                            }
+                            errors++;
+                          }
+                          const len4 = data3.length;
+                          for (let i4 = 0; i4 < len4; i4++) {
+                            let data10 = data3[i4];
+                            if (data10 && typeof data10 == "object" && !Array.isArray(data10)) {
+                              if (data10.EnumValue === void 0) {
+                                const err33 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i4, schemaPath: "#/definitions/EnumLiteral/required", keyword: "required", params: { missingProperty: "EnumValue" }, message: "must have required property 'EnumValue'" };
+                                if (vErrors === null) {
+                                  vErrors = [err33];
+                                } else {
+                                  vErrors.push(err33);
+                                }
+                                errors++;
+                              }
+                              for (const key4 in data10) {
+                                if (!(key4 === "EnumValue")) {
+                                  const err34 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i4, schemaPath: "#/definitions/EnumLiteral/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key4 }, message: "must NOT have additional properties" };
+                                  if (vErrors === null) {
+                                    vErrors = [err34];
+                                  } else {
+                                    vErrors.push(err34);
+                                  }
+                                  errors++;
+                                }
+                              }
+                              if (data10.EnumValue !== void 0) {
+                                if (typeof data10.EnumValue !== "string") {
+                                  const err35 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i4 + "/EnumValue", schemaPath: "#/definitions/EnumLiteral/properties/EnumValue/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                                  if (vErrors === null) {
+                                    vErrors = [err35];
+                                  } else {
+                                    vErrors.push(err35);
+                                  }
+                                  errors++;
+                                }
+                              }
+                            } else {
+                              const err36 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i4, schemaPath: "#/definitions/EnumLiteral/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                              if (vErrors === null) {
+                                vErrors = [err36];
+                              } else {
+                                vErrors.push(err36);
+                              }
+                              errors++;
+                            }
+                          }
+                        } else {
+                          const err37 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/8/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                          if (vErrors === null) {
+                            vErrors = [err37];
+                          } else {
+                            vErrors.push(err37);
+                          }
+                          errors++;
+                        }
+                        var _valid0 = _errs49 === errors;
+                        if (_valid0 && valid2) {
+                          valid2 = false;
+                          passing0 = [passing0, 8];
+                        } else {
+                          if (_valid0) {
+                            valid2 = true;
+                            passing0 = 8;
+                          }
+                          const _errs57 = errors;
+                          if (Array.isArray(data3)) {
+                            if (data3.length < 1) {
+                              const err38 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/9/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                              if (vErrors === null) {
+                                vErrors = [err38];
+                              } else {
+                                vErrors.push(err38);
+                              }
+                              errors++;
+                            }
+                            const len5 = data3.length;
+                            for (let i5 = 0; i5 < len5; i5++) {
+                              let data12 = data3[i5];
+                              if (data12 && typeof data12 == "object" && !Array.isArray(data12)) {
+                                if (data12.BytesValue === void 0) {
+                                  const err39 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i5, schemaPath: "#/definitions/BytesLiteral/required", keyword: "required", params: { missingProperty: "BytesValue" }, message: "must have required property 'BytesValue'" };
+                                  if (vErrors === null) {
+                                    vErrors = [err39];
+                                  } else {
+                                    vErrors.push(err39);
+                                  }
+                                  errors++;
+                                }
+                                for (const key5 in data12) {
+                                  if (!(key5 === "BytesValue")) {
+                                    const err40 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i5, schemaPath: "#/definitions/BytesLiteral/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key5 }, message: "must NOT have additional properties" };
+                                    if (vErrors === null) {
+                                      vErrors = [err40];
+                                    } else {
+                                      vErrors.push(err40);
+                                    }
+                                    errors++;
+                                  }
+                                }
+                                if (data12.BytesValue !== void 0) {
+                                  let data13 = data12.BytesValue;
+                                  if (Array.isArray(data13)) {
+                                    const len6 = data13.length;
+                                    for (let i6 = 0; i6 < len6; i6++) {
+                                      let data14 = data13[i6];
+                                      if (!(typeof data14 == "number" && (!(data14 % 1) && !isNaN(data14)))) {
+                                        const err41 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i5 + "/BytesValue/" + i6, schemaPath: "#/definitions/BytesLiteral/properties/BytesValue/items/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                                        if (vErrors === null) {
+                                          vErrors = [err41];
+                                        } else {
+                                          vErrors.push(err41);
+                                        }
+                                        errors++;
+                                      }
+                                      if (typeof data14 == "number") {
+                                        if (data14 > 255 || isNaN(data14)) {
+                                          const err42 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i5 + "/BytesValue/" + i6, schemaPath: "#/definitions/BytesLiteral/properties/BytesValue/items/maximum", keyword: "maximum", params: { comparison: "<=", limit: 255 }, message: "must be <= 255" };
+                                          if (vErrors === null) {
+                                            vErrors = [err42];
+                                          } else {
+                                            vErrors.push(err42);
+                                          }
+                                          errors++;
+                                        }
+                                        if (data14 < 0 || isNaN(data14)) {
+                                          const err43 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i5 + "/BytesValue/" + i6, schemaPath: "#/definitions/BytesLiteral/properties/BytesValue/items/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+                                          if (vErrors === null) {
+                                            vErrors = [err43];
+                                          } else {
+                                            vErrors.push(err43);
+                                          }
+                                          errors++;
+                                        }
+                                      }
+                                    }
+                                  } else {
+                                    const err44 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i5 + "/BytesValue", schemaPath: "#/definitions/BytesLiteral/properties/BytesValue/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                                    if (vErrors === null) {
+                                      vErrors = [err44];
+                                    } else {
+                                      vErrors.push(err44);
+                                    }
+                                    errors++;
+                                  }
+                                }
+                              } else {
+                                const err45 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i5, schemaPath: "#/definitions/BytesLiteral/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                                if (vErrors === null) {
+                                  vErrors = [err45];
+                                } else {
+                                  vErrors.push(err45);
+                                }
+                                errors++;
+                              }
+                            }
+                          } else {
+                            const err46 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf/9/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                            if (vErrors === null) {
+                              vErrors = [err46];
+                            } else {
+                              vErrors.push(err46);
+                            }
+                            errors++;
+                          }
+                          var _valid0 = _errs57 === errors;
+                          if (_valid0 && valid2) {
+                            valid2 = false;
+                            passing0 = [passing0, 9];
+                          } else {
+                            if (_valid0) {
+                              valid2 = true;
+                              passing0 = 9;
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
           if (!valid2) {
-            const err10 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf", keyword: "oneOf", params: { passingSchemas: passing0 }, message: "must match exactly one schema in oneOf" };
+            const err47 = { instancePath: instancePath + "/properties/" + key1.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/properties/additionalProperties/oneOf", keyword: "oneOf", params: { passingSchemas: passing0 }, message: "must match exactly one schema in oneOf" };
             if (vErrors === null) {
-              vErrors = [err10];
+              vErrors = [err47];
             } else {
-              vErrors.push(err10);
+              vErrors.push(err47);
             }
             errors++;
           } else {
@@ -508,41 +964,41 @@ function validate11(data, { instancePath = "", parentData, parentDataProperty, r
           }
         }
       } else {
-        const err11 = { instancePath: instancePath + "/properties", schemaPath: "#/properties/properties/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        const err48 = { instancePath: instancePath + "/properties", schemaPath: "#/properties/properties/type", keyword: "type", params: { type: "object" }, message: "must be object" };
         if (vErrors === null) {
-          vErrors = [err11];
+          vErrors = [err48];
         } else {
-          vErrors.push(err11);
+          vErrors.push(err48);
         }
         errors++;
       }
     }
     if (data.relationships !== void 0) {
-      let data5 = data.relationships;
-      if (Array.isArray(data5)) {
-        const len1 = data5.length;
-        for (let i1 = 0; i1 < len1; i1++) {
-          if (!validate12(data5[i1], { instancePath: instancePath + "/relationships/" + i1, parentData: data5, parentDataProperty: i1, rootData })) {
+      let data15 = data.relationships;
+      if (Array.isArray(data15)) {
+        const len7 = data15.length;
+        for (let i7 = 0; i7 < len7; i7++) {
+          if (!validate12(data15[i7], { instancePath: instancePath + "/relationships/" + i7, parentData: data15, parentDataProperty: i7, rootData })) {
             vErrors = vErrors === null ? validate12.errors : vErrors.concat(validate12.errors);
             errors = vErrors.length;
           }
         }
       } else {
-        const err12 = { instancePath: instancePath + "/relationships", schemaPath: "#/properties/relationships/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        const err49 = { instancePath: instancePath + "/relationships", schemaPath: "#/properties/relationships/type", keyword: "type", params: { type: "array" }, message: "must be array" };
         if (vErrors === null) {
-          vErrors = [err12];
+          vErrors = [err49];
         } else {
-          vErrors.push(err12);
+          vErrors.push(err49);
         }
         errors++;
       }
     }
   } else {
-    const err13 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err50 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err13];
+      vErrors = [err50];
     } else {
-      vErrors.push(err13);
+      vErrors.push(err50);
     }
     errors++;
   }
@@ -677,7 +1133,7 @@ function validate10(data, { instancePath = "", parentData, parentDataProperty, r
   validate10.errors = vErrors;
   return errors === 0;
 }
-var schemaJson = `{"$schema":"http://json-schema.org/draft-07/schema#","$id":"https://map.foundation/schemas/bootstrap-import.schema.json","title":"MAP Bootstrap Import Schema","description":"Validates MAP holon JSON imports with unified relationships, 'type' discrimination, and embedded holons.","type":"object","properties":{"meta":{"type":"object","description":"Optional metadata describing the import file.","properties":{"map_schema_version":{"type":"string"},"description":{"type":"string"},"generator":{"type":"string"},"load_with":{"type":"array","items":{"type":"string","description":"Relative or symbolic path to another import file this one depends on."}}},"additionalProperties":true},"holons":{"type":"array","items":{"$ref":"#/definitions/holon"}}},"required":["holons"],"additionalProperties":false,"definitions":{"holon":{"type":"object","required":["type","properties"],"properties":{"type":{"type":"string","description":"Type of holon: e.g., Schema, TypeDescriptor, FormatKeyRule"},"key":{"type":"string","description":"Unique key for this holon. May be omitted for keyless holons."},"properties":{"type":"object","description":"Holon property map. Values may be scalars or arrays.","additionalProperties":{"oneOf":[{"type":"string"},{"type":"number"},{"type":"boolean"},{"type":"array","items":{"type":["string","number","boolean"]}}]}},"relationships":{"type":"array","description":"List of outbound relationships for this holon.","items":{"$ref":"#/definitions/relationship"}}},"additionalProperties":false},"relationship":{"type":"object","required":["name","target"],"properties":{"name":{"type":"string"},"target":{"description":"One or more targets: reference, embedded, or both.","oneOf":[{"$ref":"#/definitions/target"},{"type":"array","items":{"$ref":"#/definitions/target"}}]}},"additionalProperties":false},"target":{"description":"A relationship target (reference or embedded holon).","oneOf":[{"$ref":"#/definitions/local_ref_string"},{"$ref":"#/definitions/local_ref"},{"$ref":"#/definitions/holon_id"},{"$ref":"#/definitions/holon"}]},"local_ref":{"type":"object","required":["$ref"],"properties":{"$ref":{"type":"string","pattern":"^(#?(?!(id:|ext:))[^#@:].*|id:.+|@.+|ext:.+)$"}},"additionalProperties":false},"local_ref_string":{"type":"string","pattern":"^(#?(?!(id:|ext:))[^#@:].*|id:.+|@.+|ext:.+)$"},"holon_id":{"type":"object","required":["space","id"],"properties":{"space":{"type":"string"},"id":{"type":"string"}},"additionalProperties":false}}}`;
+var schemaJson = `{"$schema":"http://json-schema.org/draft-07/schema#","$id":"https://map.foundation/schemas/bootstrap-import.schema.json","title":"MAP Bootstrap Import Schema","description":"Validates MAP holon JSON imports with unified relationships, 'type' discrimination, and embedded holons.","type":"object","properties":{"meta":{"type":"object","description":"Optional metadata describing the import file.","properties":{"map_schema_version":{"type":"string"},"description":{"type":"string"},"generator":{"type":"string"},"load_with":{"type":"array","items":{"type":"string","description":"Relative or symbolic path to another import file this one depends on."}}},"additionalProperties":true},"holons":{"type":"array","items":{"$ref":"#/definitions/holon"}}},"required":["holons"],"additionalProperties":false,"definitions":{"holon":{"type":"object","required":["type","properties"],"properties":{"type":{"type":"string","description":"Type of holon: e.g., Schema, TypeDescriptor, FormatKeyRule"},"key":{"type":"string","description":"Unique key for this holon. May be omitted for keyless holons."},"properties":{"type":"object","description":"Holon property map. Values may be scalars or arrays.","additionalProperties":{"oneOf":[{"$ref":"#/definitions/StringLiteral"},{"$ref":"#/definitions/BooleanLiteral"},{"$ref":"#/definitions/IntegerLiteral"},{"$ref":"#/definitions/EnumLiteral"},{"$ref":"#/definitions/BytesLiteral"},{"type":"array","minItems":1,"items":{"$ref":"#/definitions/StringLiteral"}},{"type":"array","minItems":1,"items":{"$ref":"#/definitions/BooleanLiteral"}},{"type":"array","minItems":1,"items":{"$ref":"#/definitions/IntegerLiteral"}},{"type":"array","minItems":1,"items":{"$ref":"#/definitions/EnumLiteral"}},{"type":"array","minItems":1,"items":{"$ref":"#/definitions/BytesLiteral"}}]}},"relationships":{"type":"array","description":"List of outbound relationships for this holon.","items":{"$ref":"#/definitions/relationship"}}},"additionalProperties":false},"relationship":{"type":"object","required":["name","target"],"properties":{"name":{"type":"string"},"target":{"description":"One or more targets: reference, embedded, or both.","oneOf":[{"$ref":"#/definitions/target"},{"type":"array","items":{"$ref":"#/definitions/target"}}]}},"additionalProperties":false},"target":{"description":"A relationship target (reference or embedded holon).","oneOf":[{"$ref":"#/definitions/local_ref_string"},{"$ref":"#/definitions/local_ref"},{"$ref":"#/definitions/holon_id"},{"$ref":"#/definitions/holon"}]},"local_ref":{"type":"object","required":["$ref"],"properties":{"$ref":{"type":"string","pattern":"^(#?(?!(id:|ext:))[^#@:].*|id:.+|@.+|ext:.+)$"}},"additionalProperties":false},"local_ref_string":{"type":"string","pattern":"^(#?(?!(id:|ext:))[^#@:].*|id:.+|@.+|ext:.+)$"},"holon_id":{"type":"object","required":["space","id"],"properties":{"space":{"type":"string"},"id":{"type":"string"}},"additionalProperties":false},"StringLiteral":{"type":"string"},"BooleanLiteral":{"type":"boolean"},"IntegerLiteral":{"type":"integer","minimum":-9223372036854776000,"maximum":9223372036854776000},"EnumLiteral":{"type":"object","required":["EnumValue"],"properties":{"EnumValue":{"type":"string"}},"additionalProperties":false},"BytesLiteral":{"type":"object","required":["BytesValue"],"properties":{"BytesValue":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255}}},"additionalProperties":false}}}`;
 export {
   stdin_default as default,
   schemaJson,

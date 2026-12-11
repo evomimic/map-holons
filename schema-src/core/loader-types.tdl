@@ -124,7 +124,7 @@ relationship (LoaderHolon.HolonType)-[HasRelationshipReference]->(LoaderRelation
   source LoaderHolon.HolonType
   target LoaderRelationshipReference.HolonType
   ordered
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declared relationship from a LoaderHolon to each unresolved relationship reference it contains."
     display_name: "HasRelationshipReference"
@@ -142,7 +142,7 @@ inverse relationship (LoaderRelationshipReference.HolonType)-[RelationshipRefere
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of HasRelationshipReference. Points from LoaderRelationshipReference back to the originating LoaderHolon."
     display_name: "RelationshipReferenceOf"
@@ -161,7 +161,7 @@ def relationship (LoaderRelationshipReference.HolonType)-[ReferenceSource]->(Loa
   extends DeclaredRelationshipType.RelationshipType
   source LoaderRelationshipReference.HolonType
   target LoaderHolonReference.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declared relationship from a LoaderRelationshipReference to the holon that acts as the relationship source."
     display_name: "ReferenceSource"
@@ -179,7 +179,7 @@ inverse relationship (LoaderHolonReference.HolonType)-[ReferenceSourceOf]->(Load
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ReferenceSource. Points from LoaderHolonReference to the LoaderRelationshipReference where it acts as the source."
     display_name: "ReferenceSourceOf"
@@ -199,7 +199,7 @@ def relationship (LoaderRelationshipReference.HolonType)-[ReferenceTarget]->(Loa
   source LoaderRelationshipReference.HolonType
   target LoaderHolonReference.HolonType
   ordered
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declared relationship from a LoaderRelationshipReference to the holons that act as relationship targets."
     display_name: "ReferenceTarget"
@@ -217,7 +217,7 @@ inverse relationship (LoaderHolonReference.HolonType)-[ReferenceTargetOf]->(Load
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ReferenceTarget. Points from LoaderHolonReference to the LoaderRelationshipReference where it acts as a target."
     display_name: "ReferenceTargetOf"
@@ -236,7 +236,7 @@ relationship (HolonLoaderBundle.HolonType)-[BundleMembers]->(LoaderHolon.HolonTy
   extends DeclaredRelationshipType.RelationshipType
   source HolonLoaderBundle.HolonType
   target LoaderHolon.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declared relationship from a HolonLoaderBundle to each LoaderHolon it contains."
     display_name: "BundleMembers"
@@ -254,7 +254,7 @@ inverse relationship (LoaderHolon.HolonType)-[BundleMemberOf]->(HolonLoaderBundl
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of BundleMembers. Points from LoaderHolon back to the containing HolonLoaderBundle."
     display_name: "BundleMemberOf"
@@ -273,7 +273,7 @@ relationship (HolonLoadSet.HolonType)-[Contains]->(HolonLoaderBundle.HolonType) 
   extends DeclaredRelationshipType.RelationshipType
   source HolonLoadSet.HolonType
   target HolonLoaderBundle.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declared relationship from a HolonLoadSet to each HolonLoaderBundle it contains."
     display_name: "Contains"
@@ -291,7 +291,7 @@ inverse relationship (HolonLoaderBundle.HolonType)-[ContainedIn]->(HolonLoadSet.
   relationships {
     Constraints -> ZeroOrOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of Contains. Points from a HolonLoaderBundle back to its containing HolonLoadSet."
     display_name: "ContainedIn"

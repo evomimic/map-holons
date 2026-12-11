@@ -1,4 +1,4 @@
-use super::ScalarConstraintFamily;
+use super::ValueConstraintFamily;
 
 /// One authored endpoint; comparison uses its inclusivity without adjusting the value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,9 +37,11 @@ pub enum ConstraintParameters {
     PositionalStringTemplateSyntax,
 }
 
-/// Owned parameters for the supported scalar families only.
+/// Owned parameters for the supported value families.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ScalarConstraintParameters {
+pub enum ValueConstraintParameters {
+    ItemCount(MeasureBounds),
+    UniqueItems,
     StringLength(MeasureBounds),
     BytesLength(MeasureBounds),
     NumericRange(IntegerInterval),
@@ -48,29 +50,33 @@ pub enum ScalarConstraintParameters {
 }
 
 impl ConstraintParameters {
-    /// Returns executable scalar parameters; deferred families return `None`.
-    pub fn scalar_parameters(&self) -> Option<ScalarConstraintParameters> {
+    /// Returns executable value parameters; other families return `None`.
+    pub fn value_parameters(&self) -> Option<ValueConstraintParameters> {
         match self {
-            Self::StringLength(bounds) => Some(ScalarConstraintParameters::StringLength(*bounds)),
-            Self::BytesLength(bounds) => Some(ScalarConstraintParameters::BytesLength(*bounds)),
-            Self::NumericRange(bounds) => Some(ScalarConstraintParameters::NumericRange(*bounds)),
+            Self::StringLength(bounds) => Some(ValueConstraintParameters::StringLength(*bounds)),
+            Self::BytesLength(bounds) => Some(ValueConstraintParameters::BytesLength(*bounds)),
+            Self::NumericRange(bounds) => Some(ValueConstraintParameters::NumericRange(*bounds)),
             Self::PositionalStringTemplateSyntax => {
-                Some(ScalarConstraintParameters::PositionalStringTemplateSyntax)
+                Some(ValueConstraintParameters::PositionalStringTemplateSyntax)
             }
-            Self::ItemCount(_) | Self::Cardinality { .. } | Self::UniqueItems => None,
+            Self::ItemCount(bounds) => Some(ValueConstraintParameters::ItemCount(*bounds)),
+            Self::UniqueItems => Some(ValueConstraintParameters::UniqueItems),
+            Self::Cardinality { .. } => None,
         }
     }
 }
 
-impl ScalarConstraintParameters {
+impl ValueConstraintParameters {
     /// Identifies the executable family for agreement with concrete-type support lookup.
-    pub fn family(&self) -> ScalarConstraintFamily {
+    pub fn family(&self) -> ValueConstraintFamily {
         match self {
-            Self::StringLength(_) => ScalarConstraintFamily::StringLength,
-            Self::BytesLength(_) => ScalarConstraintFamily::BytesLength,
-            Self::NumericRange(_) => ScalarConstraintFamily::NumericRange,
+            Self::ItemCount(_) => ValueConstraintFamily::ItemCount,
+            Self::UniqueItems => ValueConstraintFamily::UniqueItems,
+            Self::StringLength(_) => ValueConstraintFamily::StringLength,
+            Self::BytesLength(_) => ValueConstraintFamily::BytesLength,
+            Self::NumericRange(_) => ValueConstraintFamily::NumericRange,
             Self::PositionalStringTemplateSyntax => {
-                ScalarConstraintFamily::PositionalStringTemplateSyntax
+                ValueConstraintFamily::PositionalStringTemplateSyntax
             }
         }
     }

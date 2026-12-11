@@ -501,7 +501,7 @@ mod tests {
 
     #[test]
     fn normalized_relationship_and_nested_variant_keys_join_to_source_references() {
-        let source = "schema S\ndef relationship Likes {\n type Declared\n source Person\n target Book\n inverse LikedBy\n deletion_semantic Allow\n}\nenum Colors {\n type EnumType\n variants {\n  variant Red {\n   type VariantType\n  }\n }\n}\n";
+        let source = "schema S\ndef relationship Likes {\n type Declared\n source Person\n target Book\n inverse LikedBy\n deletion_semantic enum(\"Allow\")\n}\nenum Colors {\n type EnumType\n variants {\n  variant Red {\n   type VariantType\n  }\n }\n}\n";
         let analysis = analyze(source);
         assert!(analysis.diagnostics.is_empty(), "{:?}", analysis.diagnostics);
         let inverse =

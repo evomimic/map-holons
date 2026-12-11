@@ -38,7 +38,7 @@ def relationship (Dancer.HolonType)-[AffordedByHolonSpace]->(HolonSpace.HolonTyp
   extends DeclaredRelationshipType.RelationshipType
   source Dancer.HolonType
   target HolonSpace.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Associates a Dancer with the HolonSpace that affords it."
     display_name: "Afforded By Holon Space"
@@ -55,7 +55,7 @@ inverse relationship (HolonSpace.HolonType)-[AffordsDancer]->(Dancer.HolonType) 
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Exposes the Dancers afforded by a HolonSpace."
     display_name: "Affords Dancer"
@@ -73,7 +73,7 @@ relationship (Dancer.HolonType)-[HasExperienceVisualizerSlot]->(VisualizerSlot.H
   extends DeclaredRelationshipType.RelationshipType
   source Dancer.HolonType
   target VisualizerSlot.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares a semantic VisualizerSlot that a Dancer composes as part of its experience without making the Dancer itself a Visualizer."
     display_name: "Has Experience Visualizer Slot"
@@ -90,7 +90,7 @@ inverse relationship (VisualizerSlot.HolonType)-[ExperienceSlotForDancer]->(Danc
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of HasExperienceVisualizerSlot, identifying the Dancer that owns an experience composition slot."
     display_name: "Experience Slot For Dancer"
@@ -128,7 +128,7 @@ holon ActivateDancer.DanceType {
   type MetaDanceType.MetaHolonType
   extends DanceType.HolonType
   DanceDescription "Makes a Dancer's declared capabilities available in the current MAP environment."
-  RequiredExecutionContext HostAuthoritative
+  RequiredExecutionContext enum("HostAuthoritative")
   header {
     description: "Generic Dancer lifecycle Dance. Activation is semantic availability, not a commitment to a particular schema-loading or executable-loading mechanism."
     display_name: "Activate Dancer"
@@ -182,7 +182,7 @@ def relationship (Dancer.HolonType)-[OffersDance]->(DanceType.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source Dancer.HolonType
   target DanceType.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares one Dance in a Dancer's derived Repertory."
     display_name: "Offers Dance"
@@ -199,7 +199,7 @@ inverse relationship (DanceType.HolonType)-[OfferedByDancer]->(Dancer.HolonType)
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of OffersDance, identifying Dancers that offer a Dance."
     display_name: "Offered By Dancer"
@@ -217,7 +217,7 @@ def relationship (Dancer.HolonType)-[Requires]->(HolonType.TypeDescriptor) {
   extends DeclaredRelationshipType.RelationshipType
   source Dancer.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares a semantically identifiable resource required by a Dancer."
     display_name: "Requires"
@@ -234,7 +234,7 @@ inverse relationship (HolonType.TypeDescriptor)-[RequiredByDancer]->(Dancer.Holo
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of Requires, identifying Dancers that declare a semantic resource as required."
     display_name: "Required By Dancer"

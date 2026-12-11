@@ -352,6 +352,7 @@ export function isTransactionActionWire(
 ): value is TransactionActionWire {
   return (
     (typeof value === 'string' && TRANSACTION_UNIT_ACTIONS.has(value)) ||
+    (hasSingleKey(value, 'FetchArtifact') && isStringFieldObject(value.FetchArtifact, 'handle')) ||
     (hasSingleKey(value, 'CheckLoadTarget') && isRecord(value.CheckLoadTarget) && isHolonReferenceWire(value.CheckLoadTarget['space'])) ||
     // Struct variants.
     (hasSingleKey(value, 'PrepareHolons') &&
@@ -421,6 +422,8 @@ export function isTransactionActionWire(
     (hasSingleKey(value, 'DeleteHolon') &&
       isRecord(value.DeleteHolon) &&
       isLocalId(value.DeleteHolon['local_id'])) ||
+    (hasSingleKey(value, 'GetSavedHolonByBaseKey') &&
+      isStringFieldObject(value.GetSavedHolonByBaseKey, 'key')) ||
     (hasSingleKey(value, 'UndoToMarker') &&
       isStringFieldObject(value.UndoToMarker, 'marker_id')) ||
     (hasSingleKey(value, 'RedoToMarker') &&

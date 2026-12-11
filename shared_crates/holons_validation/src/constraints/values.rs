@@ -1,4 +1,4 @@
-//! Mandatory attachment discovery and scalar execution over prepared facts.
+//! Mandatory attachment discovery and value execution over prepared facts.
 use crate::assessment::descriptor_package::{
     AttachmentApplicability, DescriptorPackages, PreparedConstraint, PreparedConstraintParameters,
 };
@@ -10,7 +10,7 @@ use crate::{
 };
 use core_types::{BaseValue, CommitValidationViolationKind, HolonError, ValidationSubjectPath};
 use holons_core::descriptors::value_constraints::{
-    ConstraintEvaluationOutcome, ScalarConstraintFamily, ScalarConstraintParameters,
+    ConstraintEvaluationOutcome, ValueConstraintFamily, ValueConstraintParameters,
 };
 use holons_core::{EffectiveRelationshipMember, HolonReference, ReadableHolon};
 use type_names::CoreValidationRuleName;
@@ -19,7 +19,7 @@ use type_names::CoreValidationRuleName;
 pub(crate) struct PreparedValueConstraint<'p> {
     contribution: EffectiveRelationshipMember,
     constraint_type: &'p HolonReference,
-    parameters: ScalarConstraintParameters,
+    parameters: ValueConstraintParameters,
     evaluator: StaticConstraintEvaluator,
 }
 
@@ -76,17 +76,17 @@ pub(crate) fn assess_subject_constraints<'p>(
         if let Some(evaluator) = StaticConstraintRegistry::lookup(&key, level) {
             let PreparedConstraintParameters::Valid(parameters) = parameters else {
                 return Err(HolonError::InvalidState(
-                    "Registered scalar constraint lacks prepared parameters".into(),
+                    "Registered value constraint lacks prepared parameters".into(),
                 ));
             };
-            let scalar = parameters.scalar_parameters().ok_or_else(|| {
+            let scalar = parameters.value_parameters().ok_or_else(|| {
                 HolonError::InvalidState(
-                    "Registered scalar constraint has non-scalar parameters".into(),
+                    "Registered value constraint has non-value parameters".into(),
                 )
             })?;
-            if Some(scalar.family()) != ScalarConstraintFamily::for_concrete_type(&key.0) {
+            if Some(scalar.family()) != ValueConstraintFamily::for_concrete_type(&key.0) {
                 return Err(HolonError::InvalidState(
-                    "Prepared scalar family disagrees with concrete constraint type".into(),
+                    "Prepared value family disagrees with concrete constraint type".into(),
                 ));
             }
             evaluators.push(PreparedValueConstraint {
@@ -134,11 +134,12 @@ pub(crate) fn evaluate_value_constraints(
                 },
                 Some(attributing_rule.as_str().into()),
                 format!(
-                    "Value type {}: {detail}.",
+                    "Value type {} ({}): {detail}.",
                     descriptor
                         .key()?
                         .map(|key| key.to_string())
-                        .unwrap_or_else(|| descriptor.reference_id_string())
+                        .unwrap_or_else(|| descriptor.reference_id_string()),
+                    descriptor.reference_id_string()
                 ),
             ),
             ConstraintEvaluationOutcome::IncompatibleValueKind => (

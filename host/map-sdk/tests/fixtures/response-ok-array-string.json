@@ -1,0 +1,16 @@
+{
+  "request_id": 200,
+  "result": {
+    "Ok": {
+      "Value": {
+        "ArrayValue": {
+          "String": [
+            "first",
+            "",
+            "first"
+          ]
+        }
+      }
+    }
+  }
+}

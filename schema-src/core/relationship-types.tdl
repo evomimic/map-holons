@@ -17,7 +17,7 @@ def relationship (TypeDescriptor)-[ComponentOf]->(Schema.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source TypeDescriptor
   target Schema.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a type descriptor to the schema that contains it."
     display_name: "ComponentOf"
@@ -31,11 +31,11 @@ inverse relationship (Schema.HolonType)-[Components]->(TypeDescriptor) {
   extends InverseRelationshipType.RelationshipType
   source Schema.HolonType
   target TypeDescriptor
-  TargetBinding Lineage
+  TargetBinding enum("Lineage")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ComponentOf, from a schema to its type descriptors."
     display_name: "Components"
@@ -53,7 +53,7 @@ def relationship (HolonType.TypeDescriptor)-[InstanceProperties]->(PropertyType.
   extends DeclaredRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target PropertyType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Connects a type descriptor to the property descriptors in its instance contract."
     display_name: "InstanceProperties"
@@ -70,7 +70,7 @@ inverse relationship (PropertyType.TypeDescriptor)-[InstancePropertyFor]->(Holon
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of InstanceProperties, from a property descriptor to the type descriptors whose instance contracts include it."
     display_name: "InstancePropertyFor"
@@ -88,7 +88,7 @@ def relationship (HolonType.TypeDescriptor)-[InstanceRelationships]->(DeclaredRe
   extends DeclaredRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target DeclaredRelationshipType.RelationshipType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Connects a type descriptor to the declared relationship descriptors in its instance contract."
     display_name: "Instance Relationships"
@@ -105,7 +105,7 @@ inverse relationship (DeclaredRelationshipType.RelationshipType)-[InstanceRelati
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of InstanceRelationships, from a declared relationship descriptor to the type descriptors whose instance contracts include it."
     display_name: "InstanceRelationshipFor"
@@ -123,7 +123,7 @@ def relationship (HolonType.TypeDescriptor)-[DescribedBy]->(TypeDescriptor) {
   extends DeclaredRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links every holon, including a descriptor holon, to the concrete type descriptor that describes it."
     display_name: "DescribedBy"
@@ -140,7 +140,7 @@ inverse relationship (TypeDescriptor)-[Instances]->(HolonType.TypeDescriptor) {
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of DescribedBy, from a type descriptor to the holons it directly describes."
     display_name: "Instances"
@@ -158,8 +158,8 @@ relationship (HolonType.TypeDescriptor)-[OwnedBy]->(HolonSpace.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target HolonSpace.HolonType
-  TargetBinding Lineage
-  deletion_semantic Block
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Block")
   header {
     description: "Identifies the stewarding HolonSpace lineage that owns a holon across Space versions; infrastructure supplies this relationship."
     display_name: "OwnedBy"
@@ -173,11 +173,11 @@ inverse relationship (HolonSpace.HolonType)-[Owns]->(HolonType.TypeDescriptor) {
   extends InverseRelationshipType.RelationshipType
   source HolonSpace.HolonType
   target HolonType.TypeDescriptor
-  TargetBinding Lineage
+  TargetBinding enum("Lineage")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of OwnedBy, from a holon space to the holons it owns."
     display_name: "Owns"
@@ -195,7 +195,7 @@ def relationship (PropertyType.TypeDescriptor)-[ValueType]->(ValueType.TypeDescr
   extends DeclaredRelationshipType.RelationshipType
   source PropertyType.TypeDescriptor
   target ValueType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Specifies the single value-type descriptor governing values of a property descriptor."
     display_name: "ValueType"
@@ -212,7 +212,7 @@ inverse relationship (ValueType.TypeDescriptor)-[ValueTypeFor]->(PropertyType.Ty
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ValueType, from a value-type descriptor to the property descriptors it governs."
     display_name: "ValueTypeFor"
@@ -230,7 +230,7 @@ def relationship (RelationshipType.TypeDescriptor)-[SourceType]->(HolonType.Type
   extends DeclaredRelationshipType.RelationshipType
   source RelationshipType.TypeDescriptor
   target HolonType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Specifies the holon-type constraint for sources of a relationship descriptor."
     display_name: "SourceType"
@@ -247,7 +247,7 @@ inverse relationship (HolonType.TypeDescriptor)-[SourceOf]->(RelationshipType.Ty
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of SourceType, from a holon-type descriptor to relationship descriptors that use it as their source constraint."
     display_name: "SourceOf"
@@ -265,7 +265,7 @@ def relationship (RelationshipType.TypeDescriptor)-[TargetType]->(HolonType.Type
   extends DeclaredRelationshipType.RelationshipType
   source RelationshipType.TypeDescriptor
   target HolonType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Specifies the holon-type constraint for targets of a relationship descriptor."
     display_name: "TargetType"
@@ -282,7 +282,7 @@ inverse relationship (HolonType.TypeDescriptor)-[TargetOf]->(RelationshipType.Ty
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of TargetType, from a holon-type descriptor to relationship descriptors that use it as their target constraint."
     display_name: "TargetOf"
@@ -300,7 +300,7 @@ def relationship (DeclaredRelationshipType.RelationshipType)-[HasInverse]->(Inve
   extends DeclaredRelationshipType.RelationshipType
   source DeclaredRelationshipType.RelationshipType
   target InverseRelationshipType.RelationshipType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Pairs each declared relationship descriptor with its authoritative inverse relationship descriptor."
     display_name: "HasInverse"
@@ -317,7 +317,7 @@ inverse relationship (InverseRelationshipType.RelationshipType)-[InverseOf]->(De
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links an inverse relationship descriptor to its authoritative declared relationship descriptor."
     display_name: "InverseOf"
@@ -335,7 +335,7 @@ def relationship (EnumValueType.ValueType)-[Variants]->(EnumVariantValueType.Val
   extends DeclaredRelationshipType.RelationshipType
   source EnumValueType.ValueType
   target EnumVariantValueType.ValueType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Declares the allowed symbolic variant descriptors of an enum value type."
     display_name: "Variants"
@@ -349,11 +349,11 @@ inverse relationship (EnumVariantValueType.ValueType)-[VariantOf]->(EnumValueTyp
   extends InverseRelationshipType.RelationshipType
   source EnumVariantValueType.ValueType
   target EnumValueType.ValueType
-  TargetBinding Lineage
+  TargetBinding enum("Lineage")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of Variants, from an enum variant descriptor to its owning enum value-type descriptor."
     display_name: "VariantOf"
@@ -371,7 +371,7 @@ relationship (HolonSpace.HolonType)-[AvailableSchemas]->(Schema.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source HolonSpace.HolonType
   target Schema.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Identifies schemas whose semantic vocabulary is available for use within this Holon Space, independently of which Space stewards them. Availability may be established locally, through adoption, or through schema dependencies."
     display_name: "Available Schemas"
@@ -388,7 +388,7 @@ inverse relationship (Schema.HolonType)-[AvailableInSpace]->(HolonSpace.HolonTyp
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of AvailableSchemas, identifying Spaces where this schema's semantic vocabulary is available without implying that those Spaces steward the schema."
     display_name: "Available In Space"
@@ -406,7 +406,7 @@ def relationship (Schema.HolonType)-[DependsOn]->(Schema.HolonType) {
   extends DeclaredRelationshipType.RelationshipType
   source Schema.HolonType
   target Schema.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Indicates that one schema holon depends on another."
     display_name: "DependsOn"
@@ -423,7 +423,7 @@ inverse relationship (Schema.HolonType)-[Dependents]->(Schema.HolonType) {
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of DependsOn, indicating which schemas depend on this schema."
     display_name: "Dependents"
@@ -441,7 +441,7 @@ def relationship (ValueArrayValueType.ValueType)-[ElementValueType]->(ValueType.
   extends DeclaredRelationshipType.RelationshipType
   source ValueArrayValueType.ValueType
   target ValueType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Specifies the value-type descriptor governing elements of a value-array type."
     display_name: "ElementValueType"
@@ -458,7 +458,7 @@ inverse relationship (ValueType.TypeDescriptor)-[ElementValueTypeFor]->(ValueArr
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ElementValueType, from a value-type descriptor to value-array descriptors that use it as their element type."
     display_name: "ElementValueTypeFor"
@@ -476,7 +476,7 @@ def relationship (TypeDescriptor)-[Extends]->(TypeDescriptor) {
   extends DeclaredRelationshipType.RelationshipType
   source TypeDescriptor
   target TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Establishes optional single-parent descriptor specialization."
     display_name: "Extends"
@@ -493,7 +493,7 @@ inverse relationship (TypeDescriptor)-[ExtendedBy]->(TypeDescriptor) {
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of Extends, from a parent descriptor to its direct subtype descriptors."
     display_name: "ExtendedBy"
@@ -512,7 +512,7 @@ def relationship (FormatRule.KeyRuleType)-[TemplateParameters]->(PropertyType.Ty
   source FormatRule.KeyRuleType
   target PropertyType.TypeDescriptor
   ordered
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Supplies the ordered property descriptors used as positional parameters in a format key rule template."
     display_name: "TemplateParameters Relationship"
@@ -529,7 +529,7 @@ inverse relationship (PropertyType.TypeDescriptor)-[TemplateParameterFor]->(Form
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of TemplateParameters, from a property descriptor to format key rules that use it as a positional parameter."
     display_name: "TemplateParameterFor Relationship"
@@ -547,7 +547,7 @@ def relationship (HolonSpace.HolonType)-[AffordsTransactionModel]->(Transaction.
   extends DeclaredRelationshipType.RelationshipType
   source HolonSpace.HolonType
   target Transaction.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares the transaction model afforded by a holon space."
     display_name: "AffordsTransactionModel Relationship"
@@ -564,7 +564,7 @@ inverse relationship (Transaction.HolonType)-[TransactionModelAffordedBy]->(Holo
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of AffordsTransactionModel, from a transaction model to the holon space that affords it."
     display_name: "TransactionModelAffordedBy Relationship"
@@ -584,7 +584,7 @@ relationship (HolonCollection.HolonType)-[CollectionMembers]->(HolonType.TypeDes
   target HolonType.TypeDescriptor
   ordered
   duplicates
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Contains the holons carried by a persisted collection holon."
     display_name: "CollectionMembers"
@@ -601,7 +601,7 @@ inverse relationship (HolonType.TypeDescriptor)-[MemberOfCollection]->(HolonColl
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Inverse of CollectionMembers, from a member holon to persisted collections containing it."
     display_name: "MemberOfCollection"
@@ -619,7 +619,7 @@ def relationship (HolonCollection.HolonType)-[ElementType]->(HolonType.TypeDescr
   extends DeclaredRelationshipType.RelationshipType
   source HolonCollection.HolonType
   target HolonType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Declares the holon-type descriptor accepted as the element type of a persisted collection."
     display_name: "Element Type"
@@ -636,7 +636,7 @@ inverse relationship (HolonType.TypeDescriptor)-[ElementTypeFor]->(HolonCollecti
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ElementType, from a holon-type descriptor to persisted collection types that use it as their element constraint."
     display_name: "ElementTypeFor"
@@ -654,7 +654,7 @@ def relationship (HolonType.TypeDescriptor)-[Predecessor]->(HolonType.TypeDescri
   extends DeclaredRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target HolonType.TypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Links a holon version to the immediately preceding version in its lineage; infrastructure supplies this relationship."
     display_name: "Predecessor"
@@ -671,7 +671,7 @@ inverse relationship (HolonType.TypeDescriptor)-[Successor]->(HolonType.TypeDesc
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of Predecessor, from a holon version to later versions derived directly from it."
     display_name: "Successor"

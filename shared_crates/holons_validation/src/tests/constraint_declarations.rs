@@ -394,7 +394,17 @@ fn declaration_acceptance_does_not_enable_an_unsupported_subject_evaluator(
             assess_commit_candidates(&fixture.context, std::slice::from_ref(&subject))?;
         assert_eq!(assessment.observations.effective_constraint_count, 1);
         assert_eq!(assessment.observations.constraint_declaration_count, 0);
-        assert_eq!(assessment.observations.evaluated_value_constraint_count, 0);
+        assert_eq!(
+            assessment.observations.evaluated_value_constraint_count,
+            usize::from(concrete_type == UNIQUE)
+        );
+        if concrete_type == UNIQUE {
+            assert!(assessment.report.violations.iter().any(|finding| matches!(
+                finding.kind,
+                CommitValidationViolationKind::UnresolvedLocalDependency
+            )));
+            continue;
+        }
         assert!(assessment.report.violations.iter().any(|finding| matches!(
             &finding.kind,
             CommitValidationViolationKind::UnsupportedConstraintType {
@@ -864,7 +874,7 @@ fn shared_interpretation_recognizes_extension_families_without_granting_executio
 ) -> Result<(), HolonError> {
     use holons_core::descriptors::value_constraints::{
         interpret_constraint, Bound, ConstraintConfiguration, ConstraintInterpretation,
-        ConstraintParameters, IntegerInterval, ScalarConstraintFamily,
+        ConstraintParameters, IntegerInterval, ValueConstraintFamily,
     };
 
     let mut fixture = fixture()?;
@@ -896,7 +906,7 @@ fn shared_interpretation_recognizes_extension_families_without_granting_executio
                 .map(ConstraintInterpretation::Parameters)
                 .unwrap_or(ConstraintInterpretation::UnrecognizedFamily)
         );
-        assert_eq!(ScalarConstraintFamily::for_concrete_type(&key), None);
+        assert_eq!(ValueConstraintFamily::for_concrete_type(&key), None);
         if parent == NUMERIC_RANGE {
             let mut collector = ValidationCollector::default();
             assert!(fixture

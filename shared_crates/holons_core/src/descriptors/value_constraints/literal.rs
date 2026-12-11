@@ -4,7 +4,7 @@ use std::sync::Arc;
 use super::{
     classify_constraint_type, interpret_constraint, ClassifiedConstraintType,
     ConstraintConfiguration, ConstraintEvaluationOutcome, ConstraintFamily,
-    ConstraintInterpretation, ConstraintTypeDefect, ScalarConstraintFamily,
+    ConstraintInterpretation, ConstraintTypeDefect, ValueConstraintFamily,
 };
 use crate::descriptors::{
     constraint_applies_to_lineage, Descriptor, ExtendsLineageDiagnosis, ValueDescriptor,
@@ -14,15 +14,57 @@ use base_types::BaseValue;
 use core_types::{HolonError, SchemaInvalidityKind};
 use type_names::CorePropertyTypeName;
 
-/// Acquires schema facts through bound references; scalar evaluators see only owned parameters.
+/// Acquires schema facts before evaluating scalar or array values with owned parameters.
 pub(in crate::descriptors) fn validate_literal(
     descriptor: &ValueDescriptor,
     value: &BaseValue,
 ) -> Result<(), HolonError> {
-    descriptor.is_valid(value)?;
+    if matches!(value, BaseValue::ArrayValue(_)) {
+        pvl_validation::validate_property_value(
+            &core_types::PropertyName(base_types::MapString("literal".into())),
+            value,
+        )
+        .map_err(HolonError::PvlViolation)?;
+    }
+    let element = if matches!(value, BaseValue::ArrayValue(_)) && descriptor.is_array()? {
+        Some(
+            crate::descriptors::ValueArrayDescriptor::from_holon(descriptor.holon().clone())
+                .validated_element_type(value)?,
+        )
+    } else {
+        descriptor.is_valid(value)?;
+        None
+    };
+    let prepared = prepare_constraints(descriptor)?;
+    evaluate_constraints(descriptor, value, &prepared)?;
+    if let (BaseValue::ArrayValue(array), Some(element)) = (value, element) {
+        let constraints = prepare_constraints(&element)?;
+        for index in 0..array.len() {
+            evaluate_constraints(
+                &element,
+                &array.element(index).expect("index is within array"),
+                &constraints,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Acquires each mandatory attachment once before evaluating any scalar or array items.
+fn prepare_constraints(
+    descriptor: &ValueDescriptor,
+) -> Result<
+    Vec<(
+        crate::EffectiveRelationshipMember,
+        HolonReference,
+        super::ValueConstraintParameters,
+        super::ValueConstraintFamily,
+    )>,
+    HolonError,
+> {
     let contributions = descriptor.effective_constraints()?;
     if contributions.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let descriptor_diagnosis = ExtendsLineageDiagnosis::assess(descriptor.holon())?;
     let descriptor_lineage = descriptor_diagnosis.valid_lineage().ok_or_else(|| {
@@ -108,9 +150,8 @@ pub(in crate::descriptors) fn validate_literal(
                 ))
             }
         };
-        let family = constraint_type
-            .key()?
-            .and_then(|key| ScalarConstraintFamily::for_concrete_type(&key.0));
+        let family =
+            constraint_type.key()?.and_then(|key| ValueConstraintFamily::for_concrete_type(&key.0));
         let Some(family) = family else {
             return Err(HolonError::UnsupportedValueConstraint {
                 constraint_type: label(&constraint_type)?,
@@ -119,18 +160,32 @@ pub(in crate::descriptors) fn validate_literal(
             });
         };
         let scalar =
-            parameters.and_then(|parameters| parameters.scalar_parameters()).ok_or_else(|| {
+            parameters.and_then(|parameters| parameters.value_parameters()).ok_or_else(|| {
                 HolonError::InvalidState(
-                    "Supported scalar constraint lacks prepared scalar parameters".into(),
+                    "Supported value constraint lacks prepared value parameters".into(),
                 )
             })?;
         if family != scalar.family() {
             return Err(HolonError::InvalidState(
-                "Concrete constraint type disagrees with scalar parameters".into(),
+                "Concrete constraint type disagrees with value parameters".into(),
             ));
         }
         prepared.push((contribution, constraint_type, scalar, family));
     }
+    Ok(prepared)
+}
+
+/// Evaluates owned parameters without resolving references or deriving descriptors.
+fn evaluate_constraints(
+    descriptor: &ValueDescriptor,
+    value: &BaseValue,
+    prepared: &[(
+        crate::EffectiveRelationshipMember,
+        HolonReference,
+        super::ValueConstraintParameters,
+        super::ValueConstraintFamily,
+    )],
+) -> Result<(), HolonError> {
     for (contribution, constraint_type, scalar, family) in prepared {
         let constraint = &contribution.member;
         match scalar.evaluate(value) {

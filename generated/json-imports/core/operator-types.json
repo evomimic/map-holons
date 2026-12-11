@@ -106,7 +106,9 @@
         "DisplayNamePlural": "AffordsOperator Relationships",
         "Description": "Links a ValueType descriptor to the concrete operator descriptors available for that value type, supporting validation and query construction. Core operator targets may be populated on an abstract value-family anchor so that every specialization inherits them through Additive relationship semantics. A specialization retains those inherited affordances and may add distinct operators, but cannot replace or remove the core targets.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -168,7 +170,9 @@
         "DisplayName": "ValueTypeAffordedBy Relationship",
         "DisplayNamePlural": "ValueTypeAffordedBy Relationships",
         "Description": "Inverse of AffordsOperator, from a concrete operator descriptor to the value type descriptors that afford it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -703,7 +707,9 @@
         "Description": "Ordered specifications of an operator's authored operands; relationship position defines each operand's position after the subject. The count must equal Arity minus one.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -765,7 +771,9 @@
         "DisplayName": "OperandSpecificationsForOperators Relationship",
         "DisplayNamePlural": "OperandSpecificationsForOperators Relationships",
         "Description": "Inverse of OperandSpecifications, from an operand specification to the operators that declare it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -820,7 +828,9 @@
         "DisplayNamePlural": "OperandValueType Relationships",
         "Description": "Required operand ValueType of a FixedValueType operand specification. Exactly one is required for FixedValueType and none is permitted for SameAsSubject.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -882,7 +892,9 @@
         "DisplayName": "OperandValueTypeForSpecifications Relationship",
         "DisplayNamePlural": "OperandValueTypeForSpecifications Relationships",
         "Description": "Inverse of OperandValueType, from a ValueType to the operand specifications that require it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -934,7 +946,9 @@
         "DisplayName": "Comparison Value",
         "Description": "Value compared with the subject for equality.",
         "OperandRole": "ComparisonValue",
-        "OperandValueTypeRule": "SameAsSubject"
+        "OperandValueTypeRule": {
+          "EnumValue": "SameAsSubject"
+        }
       }
     },
     {
@@ -944,7 +958,9 @@
         "DisplayName": "Comparison Value",
         "Description": "Value the subject must be ordered strictly before.",
         "OperandRole": "ComparisonValue",
-        "OperandValueTypeRule": "SameAsSubject"
+        "OperandValueTypeRule": {
+          "EnumValue": "SameAsSubject"
+        }
       }
     },
     {
@@ -954,7 +970,9 @@
         "DisplayName": "Comparison Value",
         "Description": "Value the subject must be ordered strictly after.",
         "OperandRole": "ComparisonValue",
-        "OperandValueTypeRule": "SameAsSubject"
+        "OperandValueTypeRule": {
+          "EnumValue": "SameAsSubject"
+        }
       }
     },
     {
@@ -964,7 +982,9 @@
         "DisplayName": "Comparison Value",
         "Description": "Value the subject must be ordered before or equal to.",
         "OperandRole": "ComparisonValue",
-        "OperandValueTypeRule": "SameAsSubject"
+        "OperandValueTypeRule": {
+          "EnumValue": "SameAsSubject"
+        }
       }
     },
     {
@@ -974,7 +994,9 @@
         "DisplayName": "Comparison Value",
         "Description": "Value the subject must be ordered after or equal to.",
         "OperandRole": "ComparisonValue",
-        "OperandValueTypeRule": "SameAsSubject"
+        "OperandValueTypeRule": {
+          "EnumValue": "SameAsSubject"
+        }
       }
     },
     {
@@ -984,7 +1006,9 @@
         "DisplayName": "Substring",
         "Description": "Literal text the subject must contain. It need not satisfy the subject's specialized constraints.",
         "OperandRole": "Substring",
-        "OperandValueTypeRule": "FixedValueType"
+        "OperandValueTypeRule": {
+          "EnumValue": "FixedValueType"
+        }
       },
       "relationships": [
         {
@@ -1004,7 +1028,9 @@
         "DisplayName": "Prefix",
         "Description": "Literal text the subject must begin with. It need not satisfy the subject's specialized constraints.",
         "OperandRole": "Prefix",
-        "OperandValueTypeRule": "FixedValueType"
+        "OperandValueTypeRule": {
+          "EnumValue": "FixedValueType"
+        }
       },
       "relationships": [
         {
@@ -1024,7 +1050,9 @@
         "DisplayName": "Suffix",
         "Description": "Literal text the subject must end with. It need not satisfy the subject's specialized constraints.",
         "OperandRole": "Suffix",
-        "OperandValueTypeRule": "FixedValueType"
+        "OperandValueTypeRule": {
+          "EnumValue": "FixedValueType"
+        }
       },
       "relationships": [
         {
@@ -1123,7 +1151,9 @@
         "DisplayNamePlural": "Equals Operators",
         "Description": "Returns true iff lhs and rhs are equal under the value type's equality semantics.",
         "Arity": 2,
-        "OperatorCategory": "Equality"
+        "OperatorCategory": {
+          "EnumValue": "Equality"
+        }
       },
       "relationships": [
         {
@@ -1162,7 +1192,9 @@
         "DisplayNamePlural": "Less Than Operators",
         "Description": "Returns true iff the subject is ordered strictly before the comparison value under the value type's ordering semantics: numeric for integers, case-sensitive ordinal (Unicode code point) for strings, with no folding, normalization, locale collation, or coercion.",
         "Arity": 2,
-        "OperatorCategory": "Ordering"
+        "OperatorCategory": {
+          "EnumValue": "Ordering"
+        }
       },
       "relationships": [
         {
@@ -1201,7 +1233,9 @@
         "DisplayNamePlural": "Greater Than Operators",
         "Description": "Returns true iff the subject is ordered strictly after the comparison value under the value type's ordering semantics: numeric for integers, case-sensitive ordinal (Unicode code point) for strings, with no folding, normalization, locale collation, or coercion.",
         "Arity": 2,
-        "OperatorCategory": "Ordering"
+        "OperatorCategory": {
+          "EnumValue": "Ordering"
+        }
       },
       "relationships": [
         {
@@ -1240,7 +1274,9 @@
         "DisplayNamePlural": "Less Than Or Equal Operators",
         "Description": "Returns true iff the subject is ordered before or equal to the comparison value under the value type's ordering semantics: numeric for integers, case-sensitive ordinal (Unicode code point) for strings, with no folding, normalization, locale collation, or coercion.",
         "Arity": 2,
-        "OperatorCategory": "Ordering"
+        "OperatorCategory": {
+          "EnumValue": "Ordering"
+        }
       },
       "relationships": [
         {
@@ -1279,7 +1315,9 @@
         "DisplayNamePlural": "Greater Than Or Equal Operators",
         "Description": "Returns true iff the subject is ordered after or equal to the comparison value under the value type's ordering semantics: numeric for integers, case-sensitive ordinal (Unicode code point) for strings, with no folding, normalization, locale collation, or coercion.",
         "Arity": 2,
-        "OperatorCategory": "Ordering"
+        "OperatorCategory": {
+          "EnumValue": "Ordering"
+        }
       },
       "relationships": [
         {
@@ -1318,8 +1356,12 @@
         "DisplayNamePlural": "Contains Operators",
         "Description": "Returns true iff the subject string contains the authored substring under the operator's case-matching policy. The substring is literal text, never a pattern; an empty substring matches every present string.",
         "Arity": 2,
-        "CaseMatching": "UnicodeDefaultCaseFold",
-        "OperatorCategory": "Matching"
+        "CaseMatching": {
+          "EnumValue": "UnicodeDefaultCaseFold"
+        },
+        "OperatorCategory": {
+          "EnumValue": "Matching"
+        }
       },
       "relationships": [
         {
@@ -1358,8 +1400,12 @@
         "DisplayNamePlural": "Starts With Operators",
         "Description": "Returns true iff the subject string begins with the authored prefix under the operator's case-matching policy. The prefix is literal text, never a pattern; an empty prefix matches every present string.",
         "Arity": 2,
-        "CaseMatching": "UnicodeDefaultCaseFold",
-        "OperatorCategory": "Matching"
+        "CaseMatching": {
+          "EnumValue": "UnicodeDefaultCaseFold"
+        },
+        "OperatorCategory": {
+          "EnumValue": "Matching"
+        }
       },
       "relationships": [
         {
@@ -1398,8 +1444,12 @@
         "DisplayNamePlural": "Ends With Operators",
         "Description": "Returns true iff the subject string ends with the authored suffix under the operator's case-matching policy. The suffix is literal text, never a pattern; an empty suffix matches every present string.",
         "Arity": 2,
-        "CaseMatching": "UnicodeDefaultCaseFold",
-        "OperatorCategory": "Matching"
+        "CaseMatching": {
+          "EnumValue": "UnicodeDefaultCaseFold"
+        },
+        "OperatorCategory": {
+          "EnumValue": "Matching"
+        }
       },
       "relationships": [
         {

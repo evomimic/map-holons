@@ -371,11 +371,17 @@ impl HolonLoaderController {
         }
 
         // ─────────────────────────────────────────────────────────────────────
-        // Final default-population and enum-materialization pass over the exact
-        // nursery-staged set after Pass-2 relationship resolution.
+        // Retry ordinary default population after Pass-2 relationship resolution.
+        // All literals are already native values; completion never changes their kind.
         // ─────────────────────────────────────────────────────────────────────
         let default_population_started_at = performance_timestamp_micros();
-        let population_errors = crate::enum_materialization::complete_loaded_values(context)?;
+        let mut population_errors = Vec::new();
+        for mut staged in context.staged_references()? {
+            if let Err(error) = staged.populate_defaults() {
+                population_errors
+                    .push(ErrorWithContext { error, source_loader_key: staged.key()? });
+            }
+        }
 
         if !population_errors.is_empty() {
             let population_error_count = population_errors.len() as i64;
@@ -397,7 +403,7 @@ impl HolonLoaderController {
                 total_loader_holons,
                 LoadCommitStatus::Skipped,
                 format!(
-                    "Default population and enum materialization reported {} error(s). Commit was skipped. {} holons staged; 0 committed; {} links attempted.",
+                    "Default population reported {} error(s). Commit was skipped. {} holons staged; 0 committed; {} links attempted.",
                     population_error_count, total_holons_staged, links_created
                 ),
                 error_holons,
