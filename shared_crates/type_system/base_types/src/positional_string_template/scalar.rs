@@ -8,7 +8,7 @@ pub(super) fn supports_kind(kind: BaseValueKind) -> bool {
         | BaseValueKind::Boolean
         | BaseValueKind::Integer
         | BaseValueKind::Enum => true,
-        BaseValueKind::Bytes => false,
+        BaseValueKind::Bytes | BaseValueKind::Array => false,
     }
 }
 
@@ -19,7 +19,7 @@ pub(super) fn canonical_text(value: &BaseValue) -> Option<Cow<'_, str>> {
         | BaseValue::EnumValue(MapEnumValue(MapString(text))) => Cow::Borrowed(text),
         BaseValue::BooleanValue(value) => Cow::Borrowed(if value.0 { "true" } else { "false" }),
         BaseValue::IntegerValue(value) => Cow::Owned(integer_text(value.0)),
-        BaseValue::BytesValue(_) => return None,
+        BaseValue::BytesValue(_) | BaseValue::ArrayValue(_) => return None,
     })
 }
 

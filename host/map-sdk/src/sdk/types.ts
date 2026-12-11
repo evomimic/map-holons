@@ -24,6 +24,7 @@ import type {
 
 export type {
   BaseValue,
+  ValueArray,
   HolonId,
   LocalId,
   MapBytes,

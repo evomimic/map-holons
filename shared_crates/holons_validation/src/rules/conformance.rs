@@ -103,7 +103,8 @@ pub(crate) fn base_value_kind_matches(
     let compatible = match &expected {
         ValueDescriptorKind::BaseValue(kind) => *kind == actual,
         ValueDescriptorKind::AnyBaseValue => true,
-        ValueDescriptorKind::ValueArray | ValueDescriptorKind::Unsupported(_) => false,
+        ValueDescriptorKind::ValueArray => actual == base_types::BaseValueKind::Array,
+        ValueDescriptorKind::Unsupported(_) => false,
     };
     if !compatible {
         rule_violation(
@@ -146,7 +147,7 @@ pub(crate) fn assess_enum_token_membership(
         code,
         binding,
         path,
-        subject: crate::PreparedRuleSubject::Value { enum_membership, .. },
+        subject: crate::PreparedRuleSubject::Value { enum_membership, descriptor_identity, .. },
     } = invocation
     else {
         return Err(wrong_invocation("value"));
@@ -160,7 +161,7 @@ pub(crate) fn assess_enum_token_membership(
                 path,
                 code,
                 format!(
-                    "Enum token {token:?} has no concrete member in the selected enum definition."
+                    "Enum token {token:?} has no concrete member in the selected enum definition {descriptor_identity}."
                 ),
             )?,
             Ok(EnumMembership::Ambiguous(identities)) => rule_violation(
@@ -169,7 +170,7 @@ pub(crate) fn assess_enum_token_membership(
                 path,
                 code,
                 format!(
-                    "Enum token {token:?} is ambiguous between variants {}.",
+                    "Enum token {token:?} in selected enum definition {descriptor_identity} is ambiguous between variants {}.",
                     identities.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
                 ),
             )?,

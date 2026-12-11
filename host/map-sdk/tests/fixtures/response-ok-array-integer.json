@@ -1,0 +1,15 @@
+{
+  "request_id": 202,
+  "result": {
+    "Ok": {
+      "Value": {
+        "ArrayValue": {
+          "Integer": [
+            -1,
+            42
+          ]
+        }
+      }
+    }
+  }
+}

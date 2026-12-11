@@ -81,9 +81,9 @@ fn sovereign_relationships_have_asymmetric_contracts_and_only_declared_licensing
         (inverse, "Lineage", false, "Allow", "ZeroOrOne.CardinalityConstraint"),
     ] {
         let properties = &relationship["properties"];
-        assert_eq!(properties["TargetBinding"], binding);
+        assert_eq!(properties["TargetBinding"]["EnumValue"], binding);
         assert_eq!(properties["IsDefinitional"], definitional);
-        assert_eq!(properties["DeletionSemantic"], deletion);
+        assert_eq!(properties["DeletionSemantic"]["EnumValue"], deletion);
         assert_eq!(properties["IsOrdered"], false);
         assert_eq!(properties["AllowsDuplicates"], false);
         assert_eq!(targets(relationship, "Constraints"), [constraint]);

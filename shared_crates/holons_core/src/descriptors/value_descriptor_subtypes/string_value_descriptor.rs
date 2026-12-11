@@ -31,7 +31,8 @@ impl StringValueDescriptor {
             BaseValueKind::Boolean
             | BaseValueKind::Integer
             | BaseValueKind::Enum
-            | BaseValueKind::Bytes => Err(value_kind_mismatch(&self.holon, "String", value)),
+            | BaseValueKind::Bytes
+            | BaseValueKind::Array => Err(value_kind_mismatch(&self.holon, "String", value)),
         }
     }
 

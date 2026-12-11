@@ -3,8 +3,8 @@
 use integrity_core_types::{PropertyMap, PropertyName, PropertyValue, PvlViolation};
 
 use crate::pvl_limits_v1::{
-    raw_byte_len, saturating_u32, utf8_byte_len, MAX_BYTES_VALUE_BYTES, MAX_ENUM_VALUE_BYTES,
-    MAX_PROPERTY_NAME_BYTES, MAX_STRING_VALUE_BYTES,
+    raw_byte_len, saturating_u32, utf8_byte_len, MAX_BYTES_VALUE_BYTES, MAX_COLLECTION_ITEMS,
+    MAX_ENUM_VALUE_BYTES, MAX_PROPERTY_NAME_BYTES, MAX_STRING_VALUE_BYTES, MAX_VALUE_NESTING_DEPTH,
 };
 
 /// Validates the representation of a property name.
@@ -50,6 +50,39 @@ pub fn validate_property_value(
                     actual_bytes: saturating_u32(actual_bytes),
                     max_bytes: saturating_u32(MAX_STRING_VALUE_BYTES),
                 });
+            }
+        }
+        PropertyValue::ArrayValue(array) => {
+            // Typed arrays contain scalars only; byte vectors belong to their bytes scalar.
+            let depth = 2;
+            if depth > MAX_VALUE_NESTING_DEPTH {
+                return Err(PvlViolation::ValueNestingTooDeep {
+                    property_name: property_name.clone(),
+                    actual_depth: depth as u8,
+                    max_depth: MAX_VALUE_NESTING_DEPTH as u8,
+                });
+            }
+            if array.is_empty() {
+                return Err(PvlViolation::EmptyCollection { property_name: property_name.clone() });
+            }
+            if array.len() > MAX_COLLECTION_ITEMS {
+                return Err(PvlViolation::CollectionTooLarge {
+                    property_name: property_name.clone(),
+                    actual_items: saturating_u32(array.len()),
+                    max_items: saturating_u32(MAX_COLLECTION_ITEMS),
+                });
+            }
+            for index in 0..array.len() {
+                if let Err(error) = validate_property_value(
+                    property_name,
+                    &array.element(index).expect("index is within array"),
+                ) {
+                    return Err(PvlViolation::InvalidCollectionElement {
+                        property_name: property_name.clone(),
+                        item_index: saturating_u32(index),
+                        violation: Box::new(error),
+                    });
+                }
             }
         }
         PropertyValue::BooleanValue(_) => {}
@@ -309,5 +342,63 @@ mod tests {
             validate_property_map(&property_map),
             Err(PvlViolation::EmptyEnumValue { property_name: first_name })
         );
+    }
+}
+
+#[cfg(test)]
+mod array_tests {
+    use super::*;
+    use base_types::{MapBytes, MapEnumValue, MapString};
+    use core_types::{BaseValue, ValueArray};
+
+    #[test]
+    fn array_limits_reject_empty_and_large_assignments_without_changing_values() {
+        let property = PropertyName(MapString("Items".into()));
+        let empty = BaseValue::ArrayValue(ValueArray::String(vec![]));
+        assert_eq!(
+            validate_property_value(&property, &empty),
+            Err(PvlViolation::EmptyCollection { property_name: property.clone() })
+        );
+        let allowed =
+            BaseValue::ArrayValue(ValueArray::String(vec!["".into(); MAX_COLLECTION_ITEMS]));
+        assert_eq!(validate_property_value(&property, &allowed), Ok(()));
+        let excessive =
+            BaseValue::ArrayValue(ValueArray::String(vec!["".into(); MAX_COLLECTION_ITEMS + 1]));
+        assert!(matches!(
+            validate_property_value(&property, &excessive),
+            Err(PvlViolation::CollectionTooLarge { actual_items: 1025, max_items: 1024, .. })
+        ));
+        assert_eq!(
+            validate_property_value(
+                &property,
+                &BaseValue::ArrayValue(ValueArray::Bytes(vec![MapBytes(vec![])]))
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn scalar_limit_failures_retain_the_property_and_element_index() {
+        let property = PropertyName(MapString("Items".into()));
+        for value in [
+            ValueArray::String(vec![
+                "ok".into(),
+                MapString("x".repeat(MAX_STRING_VALUE_BYTES + 1)),
+            ]),
+            ValueArray::Enum(vec![MapEnumValue("ok".into()), MapEnumValue("".into())]),
+            ValueArray::Bytes(vec![MapBytes(vec![]), MapBytes(vec![0; MAX_BYTES_VALUE_BYTES + 1])]),
+        ] {
+            let Err(PvlViolation::InvalidCollectionElement {
+                property_name,
+                item_index,
+                violation,
+            }) = validate_property_value(&property, &BaseValue::ArrayValue(value))
+            else {
+                panic!("indexed scalar rejection");
+            };
+            assert_eq!(property_name, property);
+            assert_eq!(item_index, 1);
+            assert!(["MAP-PVL-1110", "MAP-PVL-1112", "MAP-PVL-1116"].contains(&violation.code()));
+        }
     }
 }

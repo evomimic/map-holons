@@ -9,10 +9,7 @@ use base_types::BaseValue;
 use core_types::HolonError;
 use type_names::CoreRelationshipTypeName;
 
-/// Structural wrapper for value-array descriptors.
-///
-/// Array validation and operator execution are intentionally deferred; this
-/// phase only exposes the element value type and inherited affordances.
+/// Describes homogeneous scalar arrays and their selected element value type.
 pub struct ValueArrayDescriptor {
     holon: HolonReference,
 }
@@ -34,6 +31,60 @@ impl ValueArrayDescriptor {
             &self.holon,
             CoreRelationshipTypeName::ElementValueType,
         )?))
+    }
+
+    /// Checks representation and membership, returning the selected scalar descriptor
+    /// so literal validation can prepare its constraints without resolving it again.
+    pub(crate) fn validated_element_type(
+        &self,
+        value: &BaseValue,
+    ) -> Result<ValueDescriptor, HolonError> {
+        use super::{EnumMembers, EnumMembership, EnumValueDescriptor};
+        use crate::ValueDescriptorKind;
+        let BaseValue::ArrayValue(array) = value else {
+            return Err(super::helpers::value_kind_mismatch(&self.holon, "Array", value));
+        };
+        if array.is_empty() {
+            return Err(HolonError::InvalidState("Array assignments must be non-empty".into()));
+        }
+        if self.header().is_abstract_type()? {
+            return Err(HolonError::InvalidState(
+                "An abstract array anchor cannot describe runtime values".into(),
+            ));
+        }
+        let element = self.element_value_type()?;
+        if element.header().is_abstract_type()? {
+            return Err(HolonError::InvalidState(
+                "ElementValueType must select a concrete scalar descriptor".into(),
+            ));
+        }
+        let ValueDescriptorKind::BaseValue(kind) = element.value_kind()? else {
+            return Err(HolonError::InvalidState(
+                "ElementValueType must select a concrete scalar representation".into(),
+            ));
+        };
+        if kind != array.element_kind() {
+            return Err(super::helpers::value_kind_mismatch(
+                element.holon(),
+                &kind.to_string(),
+                &array.element(0).expect("array is non-empty"),
+            ));
+        }
+        if let base_types::ValueArray::Enum(tokens) = array {
+            let members =
+                EnumMembers::resolve(&EnumValueDescriptor::from_holon(element.holon().clone()))?;
+            for token in tokens {
+                if !matches!(members.membership(&token.to_string()), EnumMembership::Member(_)) {
+                    return Err(HolonError::EnumVariantNotInSchema {
+                        variant: token.to_string(),
+                        value_type: element.holon().reference_id_string(),
+                        descriptor: element.holon().reference_id_string(),
+                        detail: "token is not an unambiguous concrete variant".into(),
+                    });
+                }
+            }
+        }
+        Ok(element)
     }
 
     /// Returns operators afforded by this value descriptor across inheritance.

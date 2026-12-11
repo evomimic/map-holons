@@ -49,7 +49,7 @@ holon QueryDance.DanceType {
   type MetaDanceType.MetaHolonType
   extends DanceType.HolonType
   DanceDescription "Adapts a Dance invocation onto direct execution of a Query."
-  RequiredExecutionContext ContainerLocal
+  RequiredExecutionContext enum("ContainerLocal")
   header {
     description: "Dance adapter for Query execution. It does not define the Query engine or bind a DanceImplementation."
     display_name: "Query Dance"
@@ -72,7 +72,7 @@ def relationship (QueryDanceRequest.HolonType)-[RequestedQuery]->(Query.HolonTyp
   extends DeclaredRelationshipType.RelationshipType
   source QueryDanceRequest.HolonType
   target Query.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Selects the Query executed by a Dance-mediated request."
     display_name: "Requested Query"
@@ -89,7 +89,7 @@ inverse relationship (Query.HolonType)-[QueryRequestedBy]->(QueryDanceRequest.Ho
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of RequestedQuery."
     display_name: "Query Requested By"
@@ -107,7 +107,7 @@ def relationship (QueryDanceRequest.HolonType)-[InitialInput]->(HolonCollection.
   extends DeclaredRelationshipType.RelationshipType
   source QueryDanceRequest.HolonType
   target HolonCollection.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Supplies the initial collection for a Dance-mediated Query invocation. Optional at this boundary: a source-root Query (SeedHolons) takes none; a transform-root Query (Expand) requires exactly one."
     display_name: "Initial Input"
@@ -124,7 +124,7 @@ inverse relationship (HolonCollection.HolonType)-[InitialInputForQueryDanceReque
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of InitialInput."
     display_name: "Initial Input For Query Dance Request"
@@ -142,7 +142,7 @@ def relationship (QueryDanceRequest.HolonType)-[RequestParameters]->(QueryParame
   extends DeclaredRelationshipType.RelationshipType
   source QueryDanceRequest.HolonType
   target QueryParameterBinding.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Supplies invocation-specific bindings to a Dance-mediated Query."
     display_name: "Request Parameters"
@@ -159,7 +159,7 @@ inverse relationship (QueryParameterBinding.HolonType)-[ParametersForQueryDanceR
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of RequestParameters."
     display_name: "Parameters For Query Dance Request"

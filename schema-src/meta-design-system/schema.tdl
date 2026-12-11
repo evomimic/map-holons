@@ -125,7 +125,7 @@ relationship (MetaDesignSystem.HolonType)-[DefinesDesignToken]->(DesignToken.Hol
   extends DeclaredRelationshipType.RelationshipType
   source MetaDesignSystem.HolonType
   target DesignToken.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Includes a semantic DesignToken in one MetaDesignSystem contract without making the token exclusively owned by that system."
     display_name: "Defines Design Token"
@@ -142,7 +142,7 @@ inverse relationship (DesignToken.HolonType)-[DefinedByMetaDesignSystem]->(MetaD
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of DefinesDesignToken. A semantic DesignToken may belong to multiple MetaDesignSystem contracts."
     display_name: "Defined By Meta Design System"

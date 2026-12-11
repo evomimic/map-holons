@@ -92,9 +92,9 @@ instance PreferenceTestA.PropertyMapVisualizer {
 instance PreferenceTestA.Slot {
   type VisualizerSlot.HolonType
   CompositionRole "value"
-  CompositionSubject ScalarPropertyValue
-  VisualizerKind Value
-  CompositionActivation Presentation
+  CompositionSubject enum("ScalarPropertyValue")
+  VisualizerKind enum("Value")
+  CompositionActivation enum("Presentation")
   relationships {
     AcceptsVisualizerType -> ValueVisualizer.HolonType
   }
@@ -126,9 +126,9 @@ instance PreferenceTestB.PropertyMapVisualizer {
 instance PreferenceTestB.Slot {
   type VisualizerSlot.HolonType
   CompositionRole "value"
-  CompositionSubject ScalarPropertyValue
-  VisualizerKind Value
-  CompositionActivation Presentation
+  CompositionSubject enum("ScalarPropertyValue")
+  VisualizerKind enum("Value")
+  CompositionActivation enum("Presentation")
   relationships {
     AcceptsVisualizerType -> ValueVisualizer.HolonType
   }
@@ -160,9 +160,9 @@ instance PreferenceTestRange.PropertyMapVisualizer {
 instance PreferenceTestRange.Slot {
   type VisualizerSlot.HolonType
   CompositionRole "value"
-  CompositionSubject ScalarPropertyValue
-  VisualizerKind Value
-  CompositionActivation Presentation
+  CompositionSubject enum("ScalarPropertyValue")
+  VisualizerKind enum("Value")
+  CompositionActivation enum("Presentation")
   relationships {
     AcceptsVisualizerType -> PreferenceTestRangeVisualizer.HolonType
   }
@@ -503,9 +503,9 @@ instance PreferenceTestInitialInspector.NodeVisualizer {
 instance PreferenceTestInitialInspector.CollectionSlot {
   type VisualizerSlot.HolonType
   CompositionRole "collection"
-  CompositionSubject SelectedCollection
-  VisualizerKind Collection
-  CompositionActivation Presentation
+  CompositionSubject enum("SelectedCollection")
+  VisualizerKind enum("Collection")
+  CompositionActivation enum("Presentation")
   relationships {
     AcceptsVisualizerType -> CollectionVisualizer.HolonType
     InitialCollectionSource -> (HolonSpace.HolonType)-[Owns]->(HolonType.TypeDescriptor)

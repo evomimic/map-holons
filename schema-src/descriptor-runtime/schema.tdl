@@ -70,10 +70,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[DescribedHolonType]->(Hol
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target HolonType.TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> (HolonType.TypeDescriptor)-[EffectiveHolonDescriptorFor]->(EffectiveHolonDescriptor.HolonType)
@@ -90,11 +90,11 @@ inverse relationship (HolonType.TypeDescriptor)-[EffectiveHolonDescriptorFor]->(
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -110,10 +110,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[EffectiveInstanceProperti
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target PropertyType.TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (PropertyType.TypeDescriptor)-[PropertyInEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -130,11 +130,11 @@ inverse relationship (PropertyType.TypeDescriptor)-[PropertyInEffectiveHolonDesc
   extends InverseRelationshipType.RelationshipType
   source PropertyType.TypeDescriptor
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -150,10 +150,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[EffectiveInstanceRelation
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target DeclaredRelationshipType.RelationshipType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (DeclaredRelationshipType.RelationshipType)-[DeclarationInEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -170,11 +170,11 @@ inverse relationship (DeclaredRelationshipType.RelationshipType)-[DeclarationInE
   extends InverseRelationshipType.RelationshipType
   source DeclaredRelationshipType.RelationshipType
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -190,10 +190,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[SingularNavigableRelation
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target RelationshipType.TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates true
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (RelationshipType.TypeDescriptor)-[SingularNavigableInEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -210,11 +210,11 @@ inverse relationship (RelationshipType.TypeDescriptor)-[SingularNavigableInEffec
   extends InverseRelationshipType.RelationshipType
   source RelationshipType.TypeDescriptor
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates true
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -230,10 +230,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[PluralNavigableRelationsh
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target RelationshipType.TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates true
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (RelationshipType.TypeDescriptor)-[PluralNavigableInEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -250,11 +250,11 @@ inverse relationship (RelationshipType.TypeDescriptor)-[PluralNavigableInEffecti
   extends InverseRelationshipType.RelationshipType
   source RelationshipType.TypeDescriptor
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates true
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -270,10 +270,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[EffectiveValidationBindin
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target ValidationRule.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (ValidationRule.HolonType)-[ValidationRuleInEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -290,11 +290,11 @@ inverse relationship (ValidationRule.HolonType)-[ValidationRuleInEffectiveHolonD
   extends InverseRelationshipType.RelationshipType
   source ValidationRule.HolonType
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -310,10 +310,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[EffectiveConstraints]->(C
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target Constraint.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (Constraint.HolonType)-[ConstraintInEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -330,11 +330,11 @@ inverse relationship (Constraint.HolonType)-[ConstraintInEffectiveHolonDescripto
   extends InverseRelationshipType.RelationshipType
   source Constraint.HolonType
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -350,10 +350,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[EffectiveInstanceKeyRule]
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target HolonType.TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> (HolonType.TypeDescriptor)-[KeyRuleInEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -370,11 +370,11 @@ inverse relationship (HolonType.TypeDescriptor)-[KeyRuleInEffectiveHolonDescript
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -390,10 +390,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[EffectiveContributions]->
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target EffectiveSchemaContribution.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (EffectiveSchemaContribution.HolonType)-[ContributionOfEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -410,11 +410,11 @@ inverse relationship (EffectiveSchemaContribution.HolonType)-[ContributionOfEffe
   extends InverseRelationshipType.RelationshipType
   source EffectiveSchemaContribution.HolonType
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -430,10 +430,10 @@ def relationship (EffectiveSchemaContribution.HolonType)-[ContributionCollection
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveSchemaContribution.HolonType
   target RelationshipType.TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> (RelationshipType.TypeDescriptor)-[CollectionOfEffectiveContribution]->(EffectiveSchemaContribution.HolonType)
@@ -450,11 +450,11 @@ inverse relationship (RelationshipType.TypeDescriptor)-[CollectionOfEffectiveCon
   extends InverseRelationshipType.RelationshipType
   source RelationshipType.TypeDescriptor
   target EffectiveSchemaContribution.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -470,10 +470,10 @@ def relationship (EffectiveSchemaContribution.HolonType)-[ContributionMember]->(
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveSchemaContribution.HolonType
   target HolonType.TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> (HolonType.TypeDescriptor)-[MemberOfEffectiveContribution]->(EffectiveSchemaContribution.HolonType)
@@ -490,11 +490,11 @@ inverse relationship (HolonType.TypeDescriptor)-[MemberOfEffectiveContribution]-
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target EffectiveSchemaContribution.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -510,10 +510,10 @@ def relationship (EffectiveSchemaContribution.HolonType)-[ContributionDeclaredOn
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveSchemaContribution.HolonType
   target HolonType.TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> (HolonType.TypeDescriptor)-[DeclarerOfEffectiveContribution]->(EffectiveSchemaContribution.HolonType)
@@ -530,11 +530,11 @@ inverse relationship (HolonType.TypeDescriptor)-[DeclarerOfEffectiveContribution
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target EffectiveSchemaContribution.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -550,10 +550,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[EffectiveAffordsDance]->(
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target DanceType.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (DanceType.HolonType)-[DanceInEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -570,11 +570,11 @@ inverse relationship (DanceType.HolonType)-[DanceInEffectiveHolonDescriptor]->(E
   extends InverseRelationshipType.RelationshipType
   source DanceType.HolonType
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -616,7 +616,7 @@ holon ConstructEffectiveHolonDescriptorResponse.DanceResponseType {
 holon ConstructEffectiveHolonDescriptor.DanceType {
   type MetaDanceType.MetaHolonType
   extends DanceType.HolonType
-  RequiredExecutionContext SpaceAuthoritative
+  RequiredExecutionContext enum("SpaceAuthoritative")
   DanceDescription "Constructs a transaction-scoped resolved schema without allocating contribution Holons."
   relationships {
     RequestType -> ConstructEffectiveHolonDescriptorRequest.HolonType
@@ -643,10 +643,10 @@ def relationship (ConstructEffectiveHolonDescriptorRequest.HolonType)-[Requested
   extends DeclaredRelationshipType.RelationshipType
   source ConstructEffectiveHolonDescriptorRequest.HolonType
   target HolonType.TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> (HolonType.TypeDescriptor)-[RequestedByEffectiveHolonDescriptorRequest]->(ConstructEffectiveHolonDescriptorRequest.HolonType)
@@ -663,11 +663,11 @@ inverse relationship (HolonType.TypeDescriptor)-[RequestedByEffectiveHolonDescri
   extends InverseRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target ConstructEffectiveHolonDescriptorRequest.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -683,10 +683,10 @@ def relationship (EffectiveHolonDescriptor.HolonType)-[EffectiveAffordsCommand]-
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target CommandType.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (CommandType.HolonType)-[CommandInEffectiveHolonDescriptor]->(EffectiveHolonDescriptor.HolonType)
@@ -703,11 +703,11 @@ inverse relationship (CommandType.HolonType)-[CommandInEffectiveHolonDescriptor]
   extends InverseRelationshipType.RelationshipType
   source CommandType.HolonType
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -752,10 +752,10 @@ def relationship (EffectiveHolonDescriptorRegistry.HolonType)-[PreparedDescripto
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptorRegistry.HolonType
   target EffectiveHolonDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     display_name: "Prepared Descriptors"
     description: "Session-selected effective Holon descriptors, copied into Commit on demand."
@@ -770,10 +770,10 @@ inverse relationship (EffectiveHolonDescriptor.HolonType)-[DescriptorRegistryFor
   extends InverseRelationshipType.RelationshipType
   source EffectiveHolonDescriptor.HolonType
   target EffectiveHolonDescriptorRegistry.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     display_name: "Descriptor Registry For"
     description: "Registry selecting this prepared Holon descriptor."
@@ -818,10 +818,10 @@ def relationship (DerivedDescriptor.HolonType)-[DerivedLineage]->(TypeDescriptor
   extends DeclaredRelationshipType.RelationshipType
   source DerivedDescriptor.HolonType
   target TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered true
   AllowsDuplicates true
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (TypeDescriptor)-[LineageOfDerivedDescriptor]->(DerivedDescriptor.HolonType)
@@ -838,10 +838,10 @@ inverse relationship (TypeDescriptor)-[LineageOfDerivedDescriptor]->(DerivedDesc
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target DerivedDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -857,10 +857,10 @@ def relationship (DerivedDescriptor.HolonType)-[DerivedConstraints]->(Constraint
   extends DeclaredRelationshipType.RelationshipType
   source DerivedDescriptor.HolonType
   target Constraint.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered true
   AllowsDuplicates true
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (Constraint.HolonType)-[ConstraintInDerivedDescriptor]->(DerivedDescriptor.HolonType)
@@ -877,10 +877,10 @@ inverse relationship (Constraint.HolonType)-[ConstraintInDerivedDescriptor]->(De
   extends InverseRelationshipType.RelationshipType
   source Constraint.HolonType
   target DerivedDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -896,10 +896,10 @@ def relationship (DerivedDescriptor.HolonType)-[DerivedValidationBindings]->(Val
   extends DeclaredRelationshipType.RelationshipType
   source DerivedDescriptor.HolonType
   target ValidationRule.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered true
   AllowsDuplicates true
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (ValidationRule.HolonType)-[ValidationBindingInDerivedDescriptor]->(DerivedDescriptor.HolonType)
@@ -916,10 +916,10 @@ inverse relationship (ValidationRule.HolonType)-[ValidationBindingInDerivedDescr
   extends InverseRelationshipType.RelationshipType
   source ValidationRule.HolonType
   target DerivedDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -935,10 +935,10 @@ def relationship (DerivedDescriptor.HolonType)-[DerivedOperators]->(OperatorType
   extends DeclaredRelationshipType.RelationshipType
   source DerivedDescriptor.HolonType
   target OperatorType.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered true
   AllowsDuplicates true
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (OperatorType.HolonType)-[OperatorInDerivedDescriptor]->(DerivedDescriptor.HolonType)
@@ -955,10 +955,10 @@ inverse relationship (OperatorType.HolonType)-[OperatorInDerivedDescriptor]->(De
   extends InverseRelationshipType.RelationshipType
   source OperatorType.HolonType
   target DerivedDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -974,10 +974,10 @@ def relationship (EffectiveHolonDescriptorRegistry.HolonType)-[PreparedDerivedDe
   extends DeclaredRelationshipType.RelationshipType
   source EffectiveHolonDescriptorRegistry.HolonType
   target DerivedDescriptor.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
     HasInverse -> (DerivedDescriptor.HolonType)-[DerivedDescriptorRegistryFor]->(EffectiveHolonDescriptorRegistry.HolonType)
@@ -994,10 +994,10 @@ inverse relationship (DerivedDescriptor.HolonType)-[DerivedDescriptorRegistryFor
   extends InverseRelationshipType.RelationshipType
   source DerivedDescriptor.HolonType
   target EffectiveHolonDescriptorRegistry.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -1039,7 +1039,7 @@ holon ConstructDerivedDescriptorResponse.DanceResponseType {
 holon ConstructDerivedDescriptor.DanceType {
   type MetaDanceType.MetaHolonType
   extends DanceType.HolonType
-  RequiredExecutionContext SpaceAuthoritative
+  RequiredExecutionContext enum("SpaceAuthoritative")
   DanceDescription "Constructs a transaction-scoped resolved schema without allocating contribution Holons."
   relationships {
     RequestType -> ConstructDerivedDescriptorRequest.HolonType
@@ -1066,10 +1066,10 @@ def relationship (ConstructDerivedDescriptorRequest.HolonType)-[RequestedDescrip
   extends DeclaredRelationshipType.RelationshipType
   source ConstructDerivedDescriptorRequest.HolonType
   target TypeDescriptor
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> (TypeDescriptor)-[RequestedByDerivedDescriptorRequest]->(ConstructDerivedDescriptorRequest.HolonType)
@@ -1086,11 +1086,11 @@ inverse relationship (TypeDescriptor)-[RequestedByDerivedDescriptorRequest]->(Co
   extends InverseRelationshipType.RelationshipType
   source TypeDescriptor
   target ConstructDerivedDescriptorRequest.HolonType
-  TargetBinding Version
+  TargetBinding enum("Version")
   IsDefinitional true
   IsOrdered false
   AllowsDuplicates false
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }

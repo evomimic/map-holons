@@ -1,4 +1,4 @@
-use super::{Bound, IntegerInterval, MeasureBounds, ScalarConstraintParameters};
+use super::{Bound, IntegerInterval, MeasureBounds, ValueConstraintParameters};
 use base_types::{BaseValue, PositionalStringTemplate, TemplateSyntaxError};
 use std::fmt;
 use unicode_segmentation::UnicodeSegmentation;
@@ -43,6 +43,8 @@ pub enum ConstraintBounds {
     StringLength(MeasureBounds),
     /// Byte length bounds.
     BytesLength(MeasureBounds),
+    /// Number of scalar elements.
+    ItemCount(MeasureBounds),
     /// Signed integer bounds.
     NumericRange(IntegerInterval),
 }
@@ -59,6 +61,8 @@ pub enum ConstraintViolationEvidence {
     },
     /// Parser failure with its reason and decoded UTF-8 byte span.
     TemplateSyntax(TemplateSyntaxError),
+    /// At least two scalar elements compare equal.
+    DuplicateItems,
 }
 
 /// Pure evaluation evidence. Consumers attach subject and descriptor provenance.
@@ -74,6 +78,9 @@ impl fmt::Display for ConstraintViolationDetail {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (measure, bounds) = match &self.evidence {
             ConstraintViolationEvidence::Measured { measure, bounds } => (measure, bounds),
+            ConstraintViolationEvidence::DuplicateItems => {
+                return write!(f, "array contains duplicate elements")
+            }
             ConstraintViolationEvidence::TemplateSyntax(error) => {
                 return write!(f, "invalid positional template syntax: {error}");
             }
@@ -81,6 +88,10 @@ impl fmt::Display for ConstraintViolationDetail {
         match bounds {
             ConstraintBounds::StringLength(bounds) => {
                 write!(f, "measured {measure} graphemes; required ")?;
+                display_measure_interval(f, bounds)
+            }
+            ConstraintBounds::ItemCount(bounds) => {
+                write!(f, "measured {measure} items; required ")?;
                 display_measure_interval(f, bounds)
             }
             ConstraintBounds::BytesLength(bounds) => {
@@ -215,10 +226,29 @@ fn evaluate_template_syntax(value: &BaseValue) -> ConstraintEvaluationOutcome {
     }
 }
 
-impl ScalarConstraintParameters {
+impl ValueConstraintParameters {
     /// Parameters select their own evaluator, so dispatch cannot pair different families.
     pub fn evaluate(&self, value: &BaseValue) -> ConstraintEvaluationOutcome {
         match self {
+            Self::ItemCount(bounds) => match value {
+                BaseValue::ArrayValue(array) => evaluate_measure(
+                    bounds,
+                    array.len() as u64,
+                    "ItemCountOutOfRange",
+                    ConstraintBounds::ItemCount,
+                ),
+                _ => ConstraintEvaluationOutcome::IncompatibleValueKind,
+            },
+            Self::UniqueItems => match value {
+                BaseValue::ArrayValue(array) if array.has_duplicates() => {
+                    ConstraintEvaluationOutcome::Violated(ConstraintViolationDetail {
+                        code: "DuplicateArrayItems",
+                        evidence: ConstraintViolationEvidence::DuplicateItems,
+                    })
+                }
+                BaseValue::ArrayValue(_) => ConstraintEvaluationOutcome::Satisfied,
+                _ => ConstraintEvaluationOutcome::IncompatibleValueKind,
+            },
             Self::StringLength(bounds) => evaluate_string_length(bounds, value),
             Self::BytesLength(bounds) => evaluate_bytes_length(bounds, value),
             Self::NumericRange(bounds) => evaluate_numeric_range(bounds, value),

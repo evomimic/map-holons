@@ -9,3 +9,5 @@ mod subjects;
 mod support;
 
 mod enum_default_conformance;
+
+mod value_arrays;

@@ -1,0 +1,18 @@
+{
+  "request_id": 204,
+  "result": {
+    "Ok": {
+      "Value": {
+        "ArrayValue": {
+          "Bytes": [
+            [
+              0,
+              255
+            ],
+            []
+          ]
+        }
+      }
+    }
+  }
+}

@@ -316,7 +316,10 @@ mod tests {
             .with_property_value(CorePropertyTypeName::IsDefinitional, true)?
             .with_property_value(CorePropertyTypeName::IsOrdered, false)?
             .with_property_value(CorePropertyTypeName::AllowsDuplicates, false)?
-            .with_property_value(CorePropertyTypeName::DeletionSemantic, "Block")?;
+            .with_property_value(
+                CorePropertyTypeName::DeletionSemantic,
+                base_types::MapEnumValue("Block".into()),
+            )?;
         holon.add_related_holons(CoreRelationshipTypeName::SourceType, vec![source_type.into()])?;
         holon.add_related_holons(CoreRelationshipTypeName::TargetType, vec![target_type.into()])?;
 
@@ -443,12 +446,12 @@ mod tests {
             "RelatedTo",
             "Relationship",
         )?;
-        holon.with_property_value(CorePropertyTypeName::DeletionSemantic, true)?;
+        holon.with_property_value(CorePropertyTypeName::DeletionSemantic, "Block")?;
         let descriptor = RelationshipDescriptor::from_holon(holon.into());
 
         assert!(matches!(
             descriptor.deletion_semantic(),
-            Err(HolonError::UnexpectedValueType(_, expected)) if expected == "String"
+            Err(HolonError::UnexpectedValueType(_, expected)) if expected == "Enum"
         ));
 
         Ok(())

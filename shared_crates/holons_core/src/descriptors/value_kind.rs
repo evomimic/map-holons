@@ -54,34 +54,50 @@ pub(crate) fn prepare_kind_products(
         break;
     }
     let native = match &selected {
-        Ok(Some(index)) => match lineage[*index].property_value(P::TypeName)? {
-            Some(BaseValue::StringValue(name)) => Ok(value_kind_from_name(&name.0)),
-            Some(other) => {
-                Err(HolonError::UnexpectedValueType(format!("{other:?}"), "String".into()))
+        Ok(Some(index)) => {
+            let anchor = &lineage[*index];
+            let key = super::core_roles::record_key(anchor)?;
+            match anchor.property_value(P::TypeName)? {
+                Some(BaseValue::StringValue(name)) => {
+                    Ok(value_kind_from_key(key.as_ref().map(|key| key.0.as_str()), &name.0))
+                }
+                Some(other) => {
+                    Err(HolonError::UnexpectedValueType(format!("{other:?}"), "String".into()))
+                }
+                None => Err(HolonError::EmptyField("TypeName".into())),
             }
-            None => Err(HolonError::EmptyField("TypeName".into())),
-        },
+        }
         Ok(None) => Err(missing_value_kind(target)),
         Err(error) => Err(error.clone()),
     };
     Ok((selected, native))
 }
 
+/// Recognizes canonical anchor definitions independently of their authored display names.
 fn classify_value_kind_anchor(anchor: &HolonReference) -> Result<ValueDescriptorKind, HolonError> {
-    Ok(value_kind_from_name(&TypeHeader::new(anchor).type_name()?.0))
+    let label = TypeHeader::new(anchor).type_name()?;
+    let key = super::core_roles::record_key(anchor)?;
+    Ok(value_kind_from_key(key.as_ref().map(|key| key.0.as_str()), &label.0))
 }
 
-fn value_kind_from_name(name: &str) -> ValueDescriptorKind {
+/// Maps Core role keys to native layouts; the name is diagnostic text only.
+fn value_kind_from_key(key: Option<&str>, label: &str) -> ValueDescriptorKind {
     use BaseValueKind::*;
-    match name {
-        "StringValueType" => ValueDescriptorKind::BaseValue(String),
-        "IntegerValueType" => ValueDescriptorKind::BaseValue(Integer),
-        "BooleanValueType" => ValueDescriptorKind::BaseValue(Boolean),
-        "BytesValueType" => ValueDescriptorKind::BaseValue(Bytes),
-        "EnumValueType" | "MapEnumValueType" => ValueDescriptorKind::BaseValue(Enum),
-        "BaseValueValueType" | "ValueType" => ValueDescriptorKind::AnyBaseValue,
-        "ValueArrayValueType" | "MapValueArrayType" => ValueDescriptorKind::ValueArray,
-        _ => ValueDescriptorKind::Unsupported(name.to_string()),
+    match key {
+        Some("StringValueType.ValueType") => ValueDescriptorKind::BaseValue(String),
+        Some("IntegerValueType.ValueType") => ValueDescriptorKind::BaseValue(Integer),
+        Some("BooleanValueType.ValueType") => ValueDescriptorKind::BaseValue(Boolean),
+        Some("BytesValueType.ValueType") => ValueDescriptorKind::BaseValue(Bytes),
+        Some("EnumValueType.ValueType" | "MapEnumValueType.EnumValueType") => {
+            ValueDescriptorKind::BaseValue(Enum)
+        }
+        Some("BaseValueValueType.ValueType" | "ValueType.TypeDescriptor") => {
+            ValueDescriptorKind::AnyBaseValue
+        }
+        Some("ValueArrayValueType.ValueType" | "MapValueArrayType.ValueArrayValueType") => {
+            ValueDescriptorKind::ValueArray
+        }
+        _ => ValueDescriptorKind::Unsupported(label.to_owned()),
     }
 }
 
@@ -105,8 +121,12 @@ mod tests {
     fn bootstrap_classifier_needs_no_runtime_result_schema_or_inherited_collections(
     ) -> Result<(), HolonError> {
         let context = build_context();
-        let mut anchor =
-            new_descriptor_holon(&context, "StringValueType", "StringValueType", "Value")?;
+        let mut anchor = new_descriptor_holon(
+            &context,
+            "StringValueType.ValueType",
+            "StringValueType",
+            "Value",
+        )?;
         anchor.with_property_value("DefinesInstanceTypeKind", true)?;
         // An invalid tail must not be followed after the nearest anchor. The
         // full derived constructor separately diagnoses the complete lineage.
@@ -131,5 +151,41 @@ mod tests {
         );
         let source = HolonReference::smart_from_id(context.space_read_handle(), id);
         assert_eq!(prepare_kind_products(&source, &[source.clone()]), Err(error));
+    }
+}
+
+#[cfg(test)]
+mod canonical_anchor_tests {
+    use super::*;
+    use crate::descriptors::test_support::{build_context, new_descriptor_holon};
+    use crate::WritableHolon;
+
+    #[test]
+    fn native_kinds_follow_canonical_anchor_roles_and_cannot_be_spoofed_by_names(
+    ) -> Result<(), HolonError> {
+        let context = build_context();
+        for (key, kind) in [
+            ("EnumValueType.ValueType", ValueDescriptorKind::BaseValue(BaseValueKind::Enum)),
+            ("ValueArrayValueType.ValueType", ValueDescriptorKind::ValueArray),
+            ("StringValueType.ValueType", ValueDescriptorKind::BaseValue(BaseValueKind::String)),
+        ] {
+            let mut canonical = new_descriptor_holon(&context, key, "Renamed anchor", "Value")?;
+            canonical.with_property_value("DefinesInstanceTypeKind", true)?;
+            let canonical: HolonReference = canonical.into();
+            assert_eq!(classify_value_kind_for_validation(&canonical)?, kind);
+            assert_eq!(prepare_kind_products(&canonical, &[canonical.clone()])?.1, Ok(kind));
+        }
+        let mut lookalike = new_descriptor_holon(
+            &context,
+            "ApplicationAnchor.ValueType",
+            "StringValueType",
+            "Value",
+        )?;
+        lookalike.with_property_value("DefinesInstanceTypeKind", true)?;
+        assert!(matches!(
+            classify_value_kind_for_validation(&lookalike.into())?,
+            ValueDescriptorKind::Unsupported(_)
+        ));
+        Ok(())
     }
 }

@@ -287,7 +287,9 @@
         "DisplayNamePlural": "HasRelationshipReference Relationships",
         "Description": "Declared relationship from a LoaderHolon to each unresolved relationship reference it contains.",
         "IsOrdered": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -349,7 +351,9 @@
         "DisplayName": "RelationshipReferenceOf",
         "DisplayNamePlural": "RelationshipReferenceOf Relationships",
         "Description": "Inverse of HasRelationshipReference. Points from LoaderRelationshipReference back to the originating LoaderHolon.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -404,7 +408,9 @@
         "DisplayNamePlural": "ReferenceSource Relationships",
         "Description": "Declared relationship from a LoaderRelationshipReference to the holon that acts as the relationship source.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -466,7 +472,9 @@
         "DisplayName": "ReferenceSourceOf",
         "DisplayNamePlural": "ReferenceSourceOf Relationships",
         "Description": "Inverse of ReferenceSource. Points from LoaderHolonReference to the LoaderRelationshipReference where it acts as the source.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -522,7 +530,9 @@
         "Description": "Declared relationship from a LoaderRelationshipReference to the holons that act as relationship targets.",
         "IsDefinitional": true,
         "IsOrdered": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -584,7 +594,9 @@
         "DisplayName": "ReferenceTargetOf",
         "DisplayNamePlural": "ReferenceTargetOf Relationships",
         "Description": "Inverse of ReferenceTarget. Points from LoaderHolonReference to the LoaderRelationshipReference where it acts as a target.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -638,7 +650,9 @@
         "DisplayName": "BundleMembers",
         "DisplayNamePlural": "BundleMembers Relationships",
         "Description": "Declared relationship from a HolonLoaderBundle to each LoaderHolon it contains.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -700,7 +714,9 @@
         "DisplayName": "BundleMemberOf",
         "DisplayNamePlural": "BundleMemberOf Relationships",
         "Description": "Inverse of BundleMembers. Points from LoaderHolon back to the containing HolonLoaderBundle.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -754,7 +770,9 @@
         "DisplayName": "Contains",
         "DisplayNamePlural": "Contains Relationships",
         "Description": "Declared relationship from a HolonLoadSet to each HolonLoaderBundle it contains.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -816,7 +834,9 @@
         "DisplayName": "ContainedIn",
         "DisplayNamePlural": "ContainedIn Relationships",
         "Description": "Inverse of Contains. Points from a HolonLoaderBundle back to its containing HolonLoadSet.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

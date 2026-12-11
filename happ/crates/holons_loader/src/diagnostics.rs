@@ -123,6 +123,10 @@ fn finding_fields(finding: &CommitValidationViolation) -> Vec<(&'static str, Str
         ValidationSubjectPath::Value { holon_identity, property } => {
             ("Value", Some(holon_identity), Some(property), None)
         }
+        ValidationSubjectPath::ArrayElement { holon_identity, property, index } => {
+            fields.push(("ElementIndex", index.to_string()));
+            ("ArrayElement", Some(holon_identity), Some(property), None)
+        }
         ValidationSubjectPath::Relationship { source_identity, name, target_identity } => {
             ("Relationship", Some(source_identity), Some(name), Some(target_identity))
         }

@@ -372,7 +372,9 @@
         "DisplayNamePlural": "Instance Key Rule Relationships",
         "Description": "Selects the key rule governing holons described by a holon type. The rule does not govern the key of the source type descriptor itself.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -434,7 +436,9 @@
         "DisplayName": "Key Rule For Instances Of",
         "DisplayNamePlural": "Key Rule For Instances Of Relationships",
         "Description": "Inverse of InstanceKeyRule, from a key rule to the holon types whose described instances use it.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -673,7 +677,9 @@
         "DisplayNamePlural": "FirstKeyRelationship Relationships",
         "Description": "Selects the relationship descriptor supplying the first stored-key input of a relationship-pair key rule.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -735,7 +741,9 @@
         "DisplayName": "FirstKeyRelationshipFor Relationship",
         "DisplayNamePlural": "FirstKeyRelationshipFor Relationships",
         "Description": "Inverse of FirstKeyRelationship, from a relationship descriptor to pair rules selecting it as their first key input.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -790,7 +798,9 @@
         "DisplayNamePlural": "SecondKeyRelationship Relationships",
         "Description": "Selects the relationship descriptor supplying the second stored-key input of a relationship-pair key rule.",
         "IsDefinitional": true,
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {
@@ -852,7 +862,9 @@
         "DisplayName": "SecondKeyRelationshipFor Relationship",
         "DisplayNamePlural": "SecondKeyRelationshipFor Relationships",
         "Description": "Inverse of SecondKeyRelationship, from a relationship descriptor to pair rules selecting it as their second key input.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

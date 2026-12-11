@@ -152,7 +152,7 @@ def relationship (HolonType.TypeDescriptor)-[InstanceKeyRule]->(KeyRuleType.Holo
   extends DeclaredRelationshipType.RelationshipType
   source HolonType.TypeDescriptor
   target KeyRuleType.HolonType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Selects the key rule governing holons described by a holon type. The rule does not govern the key of the source type descriptor itself."
     display_name: "Instance Key Rule"
@@ -169,7 +169,7 @@ inverse relationship (KeyRuleType.HolonType)-[KeyRuleForInstancesOf]->(HolonType
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of InstanceKeyRule, from a key rule to the holon types whose described instances use it."
     display_name: "Key Rule For Instances Of"
@@ -249,7 +249,7 @@ def relationship (RelationshipPairRule.KeyRuleType)-[FirstKeyRelationship]->(Met
   extends DeclaredRelationshipType.RelationshipType
   source RelationshipPairRule.KeyRuleType
   target MetaRelationshipType.MetaTypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> FirstKeyRelationshipFor
@@ -267,7 +267,7 @@ inverse relationship (MetaRelationshipType.MetaTypeDescriptor)-[FirstKeyRelation
   extends InverseRelationshipType.RelationshipType
   source MetaRelationshipType.MetaTypeDescriptor
   target RelationshipPairRule.KeyRuleType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
@@ -284,7 +284,7 @@ def relationship (RelationshipPairRule.KeyRuleType)-[SecondKeyRelationship]->(Me
   extends DeclaredRelationshipType.RelationshipType
   source RelationshipPairRule.KeyRuleType
   target MetaRelationshipType.MetaTypeDescriptor
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint
     HasInverse -> SecondKeyRelationshipFor
@@ -302,7 +302,7 @@ inverse relationship (MetaRelationshipType.MetaTypeDescriptor)-[SecondKeyRelatio
   extends InverseRelationshipType.RelationshipType
   source MetaRelationshipType.MetaTypeDescriptor
   target RelationshipPairRule.KeyRuleType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }

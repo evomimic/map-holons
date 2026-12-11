@@ -295,8 +295,12 @@
         "IsDefinitional": true,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Block",
-        "TargetBinding": "Version"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        },
+        "TargetBinding": {
+          "EnumValue": "Version"
+        }
       },
       "relationships": [
         {
@@ -361,9 +365,13 @@
         "IsDefinitional": false,
         "IsOrdered": false,
         "AllowsDuplicates": false,
-        "DeletionSemantic": "Allow",
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        },
         "MembershipCacheMaxAgeMillis": 86400000,
-        "TargetBinding": "Lineage"
+        "TargetBinding": {
+          "EnumValue": "Lineage"
+        }
       },
       "relationships": [
         {

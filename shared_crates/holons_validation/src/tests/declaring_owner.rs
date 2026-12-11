@@ -40,7 +40,7 @@ fn relationship(
         .with_property_value("AllowsDuplicates", false)?
         .with_property_value("IsOrdered", false)?
         .with_property_value("IsDefinitional", true)?
-        .with_property_value("TargetBinding", "Version")?;
+        .with_property_value("TargetBinding", base_types::MapEnumValue("Version".into()))?;
     fixture.link(key, R::Extends, kind)?;
     fixture.link(key, R::SourceType, source)?;
     fixture.link(key, R::TargetType, target)?;
@@ -111,7 +111,7 @@ fn corpus_fixture() -> Result<Fixture, HolonError> {
         .nodes
         .get_mut("AssignedForTheme.Relationship")
         .unwrap()
-        .with_property_value("TargetBinding", "Lineage")?;
+        .with_property_value("TargetBinding", base_types::MapEnumValue("Lineage".into()))?;
     fixture.link(THEME_ASSIGNMENTS, R::HasInverse, "AssignedForTheme.Relationship")?;
     fixture.link("ThemeContract", R::InstanceRelationships, THEME_ASSIGNMENTS)?;
     relationship(

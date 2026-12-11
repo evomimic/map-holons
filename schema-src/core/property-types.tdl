@@ -39,7 +39,7 @@ property TargetBinding.PropertyType {
   extends PropertyType.TypeDescriptor
   value TargetBinding.MapEnumValueType
   IsValueRequired true
-  DefaultValue Version
+  DefaultValue enum("Version")
   header {
     description: "Selects whether a relationship occurrence targets an exact version or its lineage root."
     display_name: "target_binding"

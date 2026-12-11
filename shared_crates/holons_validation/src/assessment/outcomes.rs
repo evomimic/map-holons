@@ -98,7 +98,8 @@ pub(crate) fn subject_identity(subject: &ValidationSubjectPath) -> Option<&str> 
     match subject {
         ValidationSubjectPath::Holon { holon_identity }
         | ValidationSubjectPath::Property { holon_identity, .. }
-        | ValidationSubjectPath::Value { holon_identity, .. } => Some(holon_identity),
+        | ValidationSubjectPath::Value { holon_identity, .. }
+        | ValidationSubjectPath::ArrayElement { holon_identity, .. } => Some(holon_identity),
         ValidationSubjectPath::Relationship { source_identity, .. } => Some(source_identity),
         ValidationSubjectPath::Transaction => None,
     }

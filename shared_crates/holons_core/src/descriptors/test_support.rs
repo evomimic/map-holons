@@ -438,7 +438,20 @@ pub(crate) fn new_kind_descriptor(
     parent: Option<&HolonReference>,
     anchor: bool,
 ) -> Result<TransientReference, HolonError> {
-    let mut holon = new_descriptor_holon(context, key, key, "")?;
+    let canonical = match key {
+        "StringValueType"
+        | "IntegerValueType"
+        | "BooleanValueType"
+        | "BytesValueType"
+        | "EnumValueType"
+        | "BaseValueValueType"
+        | "ValueArrayValueType" => format!("{key}.ValueType"),
+        "MapEnumValueType" => "MapEnumValueType.EnumValueType".into(),
+        "MapValueArrayType" => "MapValueArrayType.ValueArrayValueType".into(),
+        "ValueType" => "ValueType.TypeDescriptor".into(),
+        _ => key.into(),
+    };
+    let mut holon = new_descriptor_holon(context, &canonical, key, "")?;
     holon.with_property_value(CorePropertyTypeName::DefinesInstanceTypeKind, anchor)?;
     if let Some(parent) = parent {
         holon.add_related_holons(CoreRelationshipTypeName::Extends, vec![parent.clone()])?;

@@ -193,3 +193,17 @@ value HolonIdValueType.MapBytesValueType {
     plural: "HolonIdValueTypes"
   }
 }
+
+value MapStringArrayValueType.MapValueArrayType {
+  type MetaValueArrayValueType.MetaValueType
+  extends MapValueArrayType.ValueArrayValueType
+  relationships {
+    ElementValueType -> MapStringValueType.StringValueType
+  }
+  header {
+    description: "An ordered, non-empty array of string values. Element constraints apply to every string; order and duplicates are preserved."
+    display_name: "MapStringArrayValueType"
+    display_plural: "MapStringArrayValueTypes"
+    plural: "MapStringArrayValueTypes"
+  }
+}

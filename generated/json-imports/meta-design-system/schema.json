@@ -323,7 +323,9 @@
         "DisplayName": "Defines Design Token",
         "DisplayNamePlural": "Defines Design Token Relationships",
         "Description": "Includes a semantic DesignToken in one MetaDesignSystem contract without making the token exclusively owned by that system.",
-        "DeletionSemantic": "Allow"
+        "DeletionSemantic": {
+          "EnumValue": "Allow"
+        }
       },
       "relationships": [
         {
@@ -385,7 +387,9 @@
         "DisplayName": "Defined By Meta Design System",
         "DisplayNamePlural": "Defined By Meta Design System Relationships",
         "Description": "Inverse of DefinesDesignToken. A semantic DesignToken may belong to multiple MetaDesignSystem contracts.",
-        "DeletionSemantic": "Block"
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
       },
       "relationships": [
         {

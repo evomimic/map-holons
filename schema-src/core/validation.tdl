@@ -365,7 +365,7 @@ def relationship (TypeDescriptor)-[ValidationBindings]->(ValidationRule.HolonTyp
   extends DeclaredRelationshipType.RelationshipType
   source TypeDescriptor
   target ValidationRule.HolonType
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Additive, definitional Commit-validation commitments declared by a governed type."
     display_name: "Validation Bindings"
@@ -382,7 +382,7 @@ inverse relationship (ValidationRule.HolonType)-[ValidationBindingFor]->(TypeDes
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of ValidationBindings from a validation rule to governed types that bind it."
     display_name: "Validation Binding For"
@@ -393,8 +393,8 @@ inverse relationship (ValidationRule.HolonType)-[ValidationBindingFor]->(TypeDes
 
 instance AtMostOneDirectParent.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-STRUCT-002"
   ValidationRuleDescription "A holon has at most one direct Extends parent."
   rule_of "MAP Core Schema-v0.0.12"
@@ -402,8 +402,8 @@ instance AtMostOneDirectParent.ValidationRule {
 
 instance AbstractPropertyParent.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-STRUCT-006"
   ValidationRuleDescription "Only abstract property descriptors may be extended; concrete property definitions are leaves."
   rule_of "MAP Core Schema-v0.0.12"
@@ -411,8 +411,8 @@ instance AbstractPropertyParent.ValidationRule {
 
 instance AcyclicExtendsLineage.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-STRUCT-003"
   ValidationRuleDescription "A descriptor Extends lineage must be acyclic."
   rule_of "MAP Core Schema-v0.0.12"
@@ -420,8 +420,8 @@ instance AcyclicExtendsLineage.ValidationRule {
 
 instance ExtendsLineageTerminatesAtTypeDescriptor.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-STRUCT-004"
   ValidationRuleDescription "A parented descriptor lineage must terminate at TypeDescriptor."
   rule_of "MAP Core Schema-v0.0.12"
@@ -429,8 +429,8 @@ instance ExtendsLineageTerminatesAtTypeDescriptor.ValidationRule {
 
 instance UniqueTypeDescriptorRoot.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-STRUCT-005"
   ValidationRuleDescription "TypeDescriptor is the unique root of the descriptor hierarchy."
   rule_of "MAP Core Schema-v0.0.12"
@@ -438,8 +438,8 @@ instance UniqueTypeDescriptorRoot.ValidationRule {
 
 instance SchemaDependenciesAcyclic.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-SCHEMA-001"
   ValidationRuleDescription "Versioned schema dependency relationships must be acyclic."
   rule_of "MAP Core Schema-v0.0.12"
@@ -447,8 +447,8 @@ instance SchemaDependenciesAcyclic.ValidationRule {
 
 instance CrossSchemaDependenciesDeclared.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-SCHEMA-002"
   ValidationRuleDescription "Every cross-schema reference must have a direct schema dependency declaration."
   rule_of "MAP Core Schema-v0.0.12"
@@ -456,8 +456,8 @@ instance CrossSchemaDependenciesDeclared.ValidationRule {
 
 instance LocalInstanceKindAnchorDesignation.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KIND-001"
   ValidationRuleDescription "Instance TypeKind anchor designation is local and singular."
   rule_of "MAP Core Schema-v0.0.12"
@@ -465,8 +465,8 @@ instance LocalInstanceKindAnchorDesignation.ValidationRule {
 
 instance InstanceKindAnchorsAreAbstract.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KIND-002"
   ValidationRuleDescription "Every Instance TypeKind anchor must be abstract."
   rule_of "MAP Core Schema-v0.0.12"
@@ -474,8 +474,8 @@ instance InstanceKindAnchorsAreAbstract.ValidationRule {
 
 instance TypeDescriptorRootKindException.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KIND-003"
   ValidationRuleDescription "TypeDescriptor is the only descriptor root that lacks an Instance TypeKind anchor."
   rule_of "MAP Core Schema-v0.0.12"
@@ -483,8 +483,8 @@ instance TypeDescriptorRootKindException.ValidationRule {
 
 instance DescribingCategoryCompatibility.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KIND-004"
   ValidationRuleDescription "Every describing type must belong to the required describing category."
   rule_of "MAP Core Schema-v0.0.12"
@@ -492,8 +492,8 @@ instance DescribingCategoryCompatibility.ValidationRule {
 
 instance DescriptorMetaTypeCorrespondence.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KIND-005"
   ValidationRuleDescription "Descriptor holons, and only descriptor holons, must use meta-type describers."
   rule_of "MAP Core Schema-v0.0.12"
@@ -501,8 +501,8 @@ instance DescriptorMetaTypeCorrespondence.ValidationRule {
 
 instance NoInheritedMemberRedeclaration.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-CONTRACT-001"
   ValidationRuleDescription "A descriptor must not redundantly redeclare an inherited member."
   rule_of "MAP Core Schema-v0.0.12"
@@ -510,8 +510,8 @@ instance NoInheritedMemberRedeclaration.ValidationRule {
 
 instance UniqueSemanticMemberNames.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-CONTRACT-002"
   ValidationRuleDescription "Effective semantic member names must be unique within each namespace."
   rule_of "MAP Core Schema-v0.0.12"
@@ -519,8 +519,8 @@ instance UniqueSemanticMemberNames.ValidationRule {
 
 instance WellFormedEffectiveMemberDefinitions.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-CONTRACT-003"
   ValidationRuleDescription "Every effective member definition must be well formed."
   rule_of "MAP Core Schema-v0.0.12"
@@ -528,8 +528,8 @@ instance WellFormedEffectiveMemberDefinitions.ValidationRule {
 
 instance ContractMemberKindCompatibility.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-CONTRACT-004"
   ValidationRuleDescription "Every effective contract member must have the required instance kind."
   rule_of "MAP Core Schema-v0.0.12"
@@ -537,8 +537,8 @@ instance ContractMemberKindCompatibility.ValidationRule {
 
 instance InheritedValueConstraintNonRelaxation.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-CONSTRAINT-001"
   ValidationRuleDescription "A descriptor subtype must retain every applicable inherited constraint in its combined effective constraint set; local constraints may add further obligations."
   rule_of "MAP Core Schema-v0.0.12"
@@ -546,8 +546,8 @@ instance InheritedValueConstraintNonRelaxation.ValidationRule {
 
 instance DefaultsRequireRequiredProperties.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-DEFAULT-001"
   ValidationRuleDescription "Only required properties may declare defaults."
   rule_of "MAP Core Schema-v0.0.12"
@@ -555,8 +555,8 @@ instance DefaultsRequireRequiredProperties.ValidationRule {
 
 instance DefaultValueConformance.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-DEFAULT-002"
   ValidationRuleDescription "Every declared default must conform to its contextual ValueType and that type's effective constraints."
   rule_of "MAP Core Schema-v0.0.12"
@@ -564,8 +564,8 @@ instance DefaultValueConformance.ValidationRule {
 
 instance InverseEndpointCorrespondence.ValidationRule {
   type RelationshipValidationRule.HolonType
-  ValidationLevel Relationship
-  DeterminismClass Deterministic
+  ValidationLevel enum("Relationship")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-REL-002"
   ValidationRuleDescription "Inverse relationship endpoints must correspond to declared relationship endpoints."
   rule_of "MAP Core Schema-v0.0.12"
@@ -573,8 +573,8 @@ instance InverseEndpointCorrespondence.ValidationRule {
 
 instance DirectionalDeletionDeclarations.ValidationRule {
   type RelationshipValidationRule.HolonType
-  ValidationLevel Relationship
-  DeterminismClass Deterministic
+  ValidationLevel enum("Relationship")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-REL-003"
   ValidationRuleDescription "Both relationship directions must declare valid deletion semantics."
   rule_of "MAP Core Schema-v0.0.12"
@@ -582,8 +582,8 @@ instance DirectionalDeletionDeclarations.ValidationRule {
 
 instance EffectiveKeyRuleSelection.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KEY-001"
   ValidationRuleDescription "Every holon type must resolve exactly one effective instance key rule."
   rule_of "MAP Core Schema-v0.0.12"
@@ -591,8 +591,8 @@ instance EffectiveKeyRuleSelection.ValidationRule {
 
 instance KeyRuleTargetCompatibility.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KEY-002"
   ValidationRuleDescription "The selected key rule target must be compatible with and executable for the descriptor."
   rule_of "MAP Core Schema-v0.0.12"
@@ -600,8 +600,8 @@ instance KeyRuleTargetCompatibility.ValidationRule {
 
 instance ExplicitKeylessBaseline.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KEY-003"
   ValidationRuleDescription "The keyless root must be explicit and key-rule inheritance must use Override semantics."
   rule_of "MAP Core Schema-v0.0.12"
@@ -609,8 +609,8 @@ instance ExplicitKeylessBaseline.ValidationRule {
 
 instance EnumMemberNamesUnique.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-ENUM-001"
   ValidationRuleDescription "Every Variants target of an enum definition must be a concrete variant descriptor, and concrete members must have unique names within the enum definition."
   rule_of "MAP Core Schema-v0.0.12"
@@ -618,8 +618,8 @@ instance EnumMemberNamesUnique.ValidationRule {
 
 instance AbstractMemberMinimumEnforcement.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-CONFORM-002"
   ValidationRuleDescription "Minimum enforcement for abstract descriptors is member-specific."
   rule_of "MAP Core Schema-v0.0.12"
@@ -627,8 +627,8 @@ instance AbstractMemberMinimumEnforcement.ValidationRule {
 
 instance UniquePropertyMemberBinding.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-BIND-001"
   ValidationRuleDescription "Every declared property name must bind uniquely to a property descriptor admitted by the effective contract."
   rule_of "MAP Core Schema-v0.0.12"
@@ -636,8 +636,8 @@ instance UniquePropertyMemberBinding.ValidationRule {
 
 instance RelationshipOccurrenceGrouping.ValidationRule {
   type RelationshipValidationRule.HolonType
-  ValidationLevel Relationship
-  DeterminismClass Deterministic
+  ValidationLevel enum("Relationship")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-OCC-001"
   ValidationRuleDescription "Relationship occurrences must be grouped by resolved relationship descriptor identity."
   rule_of "MAP Core Schema-v0.0.12"
@@ -645,8 +645,8 @@ instance RelationshipOccurrenceGrouping.ValidationRule {
 
 instance AdditionalRelationshipPolicy.ValidationRule {
   type RelationshipValidationRule.HolonType
-  ValidationLevel Relationship
-  DeterminismClass Deterministic
+  ValidationLevel enum("Relationship")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-OCC-004"
   ValidationRuleDescription "Every unbound relationship must be permitted by the effective additional-relationship policy."
   rule_of "MAP Core Schema-v0.0.12"
@@ -654,8 +654,8 @@ instance AdditionalRelationshipPolicy.ValidationRule {
 
 instance ExplicitKeylessness.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KEY-004"
   ValidationRuleDescription "A keyless holon must carry no semantic key."
   rule_of "MAP Core Schema-v0.0.12"
@@ -663,8 +663,8 @@ instance ExplicitKeylessness.ValidationRule {
 
 instance KeyPresenceAndValue.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-KEY-005"
   ValidationRuleDescription "A keyed new holon must carry exactly the computed semantic key."
   rule_of "MAP Core Schema-v0.0.12"
@@ -672,8 +672,8 @@ instance KeyPresenceAndValue.ValidationRule {
 
 instance ConcreteDescribingType.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-CONFORM-001"
   ValidationRuleDescription "A runtime holon must be described by a concrete descriptor that can describe instances."
   rule_of "MAP Core Schema-v0.0.12"
@@ -681,8 +681,8 @@ instance ConcreteDescribingType.ValidationRule {
 
 instance KeyUniqueness.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Contextual
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Contextual")
   SemanticAuthority "DS-KEY-006"
   ValidationRuleDescription "Within the local HolonSpace, each complete effective key remains associated with at most one lineage, including historical committed keys. Creates and new versions are checked against saved associations and live Commit candidates. Same-lineage versions and siblings may share a key; abandoned candidates and uncommitted intermediate keys reserve nothing. Publishing a successor does not release, reassign, or permit reuse of an earlier key. Keyless, no-op, and graph-only subjects make no new key claim. This check uses locally visible evidence without selecting heads or providing global uniqueness coordination."
   rule_of "MAP Core Schema-v0.0.12"
@@ -690,8 +690,8 @@ instance KeyUniqueness.ValidationRule {
 
 instance NoUndescribedProperties.ValidationRule {
   type HolonValidationRule.HolonType
-  ValidationLevel Holon
-  DeterminismClass Deterministic
+  ValidationLevel enum("Holon")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-PROP-003"
   ValidationRuleDescription "An unbound instance property is invalid; a populated property must be declared by the effective property contract."
   rule_of "MAP Core Schema-v0.0.12"
@@ -699,8 +699,8 @@ instance NoUndescribedProperties.ValidationRule {
 
 instance RequiredPropertyPresence.ValidationRule {
   type PropertyValidationRule.HolonType
-  ValidationLevel Property
-  DeterminismClass Deterministic
+  ValidationLevel enum("Property")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-PROP-001"
   ValidationRuleDescription "A property declared required by the effective descriptor contract must be present."
   rule_of "MAP Core Schema-v0.0.12"
@@ -708,8 +708,8 @@ instance RequiredPropertyPresence.ValidationRule {
 
 instance PropertyValueConformance.ValidationRule {
   type PropertyValidationRule.HolonType
-  ValidationLevel Property
-  DeterminismClass Deterministic
+  ValidationLevel enum("Property")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-PROP-002"
   ValidationRuleDescription "A populated property value must conform to its selected ValueType descriptor. Representation and configured-constraint findings are reported by the value-kind rules and the constraint traversal; this rule adds none of its own."
   rule_of "MAP Core Schema-v0.0.12"
@@ -717,8 +717,8 @@ instance PropertyValueConformance.ValidationRule {
 
 instance BaseValueKindMatchesString.ValidationRule {
   type StringValidationRule.HolonType
-  ValidationLevel Value
-  DeterminismClass Deterministic
+  ValidationLevel enum("Value")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "Built-in value-dispatch rule"
   ValidationRuleDescription "A value governed by a StringValueType descriptor must use the string BaseValue representation."
   rule_of "MAP Core Schema-v0.0.12"
@@ -726,8 +726,8 @@ instance BaseValueKindMatchesString.ValidationRule {
 
 instance BaseValueKindMatchesInteger.ValidationRule {
   type IntegerValidationRule.HolonType
-  ValidationLevel Value
-  DeterminismClass Deterministic
+  ValidationLevel enum("Value")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "Built-in value-dispatch rule"
   ValidationRuleDescription "A value governed by an IntegerValueType descriptor must use the integer BaseValue representation."
   rule_of "MAP Core Schema-v0.0.12"
@@ -735,8 +735,8 @@ instance BaseValueKindMatchesInteger.ValidationRule {
 
 instance BaseValueKindMatchesBoolean.ValidationRule {
   type BooleanValidationRule.HolonType
-  ValidationLevel Value
-  DeterminismClass Deterministic
+  ValidationLevel enum("Value")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "Built-in value-dispatch rule"
   ValidationRuleDescription "A value governed by a BooleanValueType descriptor must use the boolean BaseValue representation."
   rule_of "MAP Core Schema-v0.0.12"
@@ -744,8 +744,8 @@ instance BaseValueKindMatchesBoolean.ValidationRule {
 
 instance BaseValueKindMatchesEnum.ValidationRule {
   type EnumValueValidationRule.HolonType
-  ValidationLevel Value
-  DeterminismClass Deterministic
+  ValidationLevel enum("Value")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "Built-in value-dispatch rule"
   ValidationRuleDescription "A value governed by an EnumValueType descriptor must use the enum BaseValue representation."
   rule_of "MAP Core Schema-v0.0.12"
@@ -753,8 +753,8 @@ instance BaseValueKindMatchesEnum.ValidationRule {
 
 instance EnumTokenMembership.ValidationRule {
   type EnumValueValidationRule.HolonType
-  ValidationLevel Value
-  DeterminismClass Deterministic
+  ValidationLevel enum("Value")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-ENUM-002"
   ValidationRuleDescription "An enum value token must match one of the effective enum variants admitted by the EnumValueType descriptor."
   rule_of "MAP Core Schema-v0.0.12"
@@ -762,8 +762,8 @@ instance EnumTokenMembership.ValidationRule {
 
 instance EnumTokenNonRetroactivity.ValidationRule {
   type EnumValueValidationRule.HolonType
-  ValidationLevel Value
-  DeterminismClass Contextual
+  ValidationLevel enum("Value")
+  DeterminismClass enum("Contextual")
   SemanticAuthority "DS-ENUM-003"
   ValidationRuleDescription "Enum token changes must never rewrite or alias persisted enum values."
   rule_of "MAP Core Schema-v0.0.12"
@@ -771,8 +771,8 @@ instance EnumTokenNonRetroactivity.ValidationRule {
 
 instance BaseValueKindMatchesBytes.ValidationRule {
   type BytesValidationRule.HolonType
-  ValidationLevel Value
-  DeterminismClass Deterministic
+  ValidationLevel enum("Value")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "Built-in value-dispatch rule"
   ValidationRuleDescription "A value governed by a BytesValueType descriptor must use the bytes BaseValue representation."
   rule_of "MAP Core Schema-v0.0.12"
@@ -780,8 +780,8 @@ instance BaseValueKindMatchesBytes.ValidationRule {
 
 instance RelationshipOccurrenceBinding.ValidationRule {
   type RelationshipValidationRule.HolonType
-  ValidationLevel Relationship
-  DeterminismClass Deterministic
+  ValidationLevel enum("Relationship")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-BIND-002"
   ValidationRuleDescription "A populated relationship name must bind uniquely to a relationship descriptor admitted by the effective contract."
   rule_of "MAP Core Schema-v0.0.12"
@@ -789,8 +789,8 @@ instance RelationshipOccurrenceBinding.ValidationRule {
 
 instance RelationshipEndpointCompatibility.ValidationRule {
   type RelationshipValidationRule.HolonType
-  ValidationLevel Relationship
-  DeterminismClass Deterministic
+  ValidationLevel enum("Relationship")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-OCC-002"
   ValidationRuleDescription "A relationship occurrence endpoint must be compatible with the effective source and target descriptors."
   rule_of "MAP Core Schema-v0.0.12"
@@ -798,8 +798,8 @@ instance RelationshipEndpointCompatibility.ValidationRule {
 
 instance RelationshipCollectionPolicy.ValidationRule {
   type RelationshipValidationRule.HolonType
-  ValidationLevel Relationship
-  DeterminismClass Deterministic
+  ValidationLevel enum("Relationship")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-OCC-003"
   ValidationRuleDescription "A relationship occurrence collection must honor ordering and duplicate policies declared by the relationship descriptor."
   rule_of "MAP Core Schema-v0.0.12"
@@ -807,8 +807,8 @@ instance RelationshipCollectionPolicy.ValidationRule {
 
 instance RelationshipDescriptorPairing.ValidationRule {
   type RelationshipValidationRule.HolonType
-  ValidationLevel Relationship
-  DeterminismClass Deterministic
+  ValidationLevel enum("Relationship")
+  DeterminismClass enum("Deterministic")
   SemanticAuthority "DS-REL-001"
   ValidationRuleDescription "Declared and inverse relationship descriptor pairing must be bijective."
   rule_of "MAP Core Schema-v0.0.12"

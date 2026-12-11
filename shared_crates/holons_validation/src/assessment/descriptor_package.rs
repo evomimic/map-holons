@@ -74,6 +74,7 @@ pub(crate) struct DescriptorPackages {
     pub(crate) constraints: HashMap<DefinitionIdentity, PreparedConstraint>,
     pub(crate) attachment_applicability:
         HashMap<(DefinitionIdentity, DefinitionIdentity), AttachmentApplicability>,
+    array_elements: HashMap<DefinitionIdentity, Result<HolonReference, HolonError>>,
     enum_members: HashMap<DefinitionIdentity, Result<EnumMembers, HolonError>>,
     default_declarations: HashMap<DefinitionIdentity, Option<BaseValue>>,
     value_kinds: HashMap<DefinitionIdentity, Result<holons_core::ValueDescriptorKind, HolonError>>,
@@ -194,6 +195,7 @@ impl DescriptorPackages {
         let mut definitions = HashMap::new();
         let mut properties = HashMap::new();
         let mut value_kinds = HashMap::new();
+        let mut array_elements = HashMap::new();
         let mut constraint_references = HashMap::new();
         let mut enum_requests = HashMap::new();
         let mut default_declarations = HashMap::new();
@@ -577,6 +579,37 @@ impl DescriptorPackages {
                         if role == Value
                             && matches!(
                                 value_kinds.get(&identity),
+                                Some(Ok(holons_core::ValueDescriptorKind::ValueArray))
+                            )
+                        {
+                            use holons_core::Descriptor;
+                            let array = holons_core::descriptors::ValueArrayDescriptor::from_holon(
+                                reference.clone(),
+                            );
+                            let element = (|| {
+                                if array.header().is_abstract_type()? {
+                                    return Err(HolonError::InvalidState(
+                                        "An abstract array anchor cannot describe runtime values"
+                                            .into(),
+                                    ));
+                                }
+                                let element = array.element_value_type()?;
+                                if element.header().is_abstract_type()? {
+                                    return Err(HolonError::InvalidState(
+                                        "ElementValueType must select a concrete scalar descriptor"
+                                            .into(),
+                                    ));
+                                }
+                                Ok(element.holon().clone())
+                            })();
+                            if let Ok(element) = &element {
+                                pending.push_back((element.clone(), Value));
+                            }
+                            array_elements.insert(identity.clone(), element);
+                        }
+                        if role == Value
+                            && matches!(
+                                value_kinds.get(&identity),
                                 Some(Ok(holons_core::ValueDescriptorKind::BaseValue(
                                     BaseValueKind::Enum
                                 )))
@@ -805,6 +838,7 @@ impl DescriptorPackages {
             diagnoses,
             properties,
             value_kinds,
+            array_elements,
             enum_members,
             default_declarations,
             constraints,
@@ -891,6 +925,16 @@ impl DescriptorPackages {
             .value_type
             .as_ref())
     }
+    /// Returns the exact element selection acquired during value preparation.
+    pub fn array_element(&self, reference: &HolonReference) -> Result<HolonReference, HolonError> {
+        self.array_elements
+            .get(&self.diagnoses.identity(reference)?)
+            .ok_or_else(|| {
+                HolonError::InvalidState("Array element selection was not prepared".into())
+            })?
+            .clone()
+    }
+
     pub fn value_kind(
         &self,
         reference: &HolonReference,

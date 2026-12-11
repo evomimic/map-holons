@@ -39,7 +39,7 @@ fn general_preference_has_independent_type_optional_scope_and_optional_configura
             targets(relation, "Constraints"),
             [format!("{cardinality}.CardinalityConstraint")]
         );
-        assert_eq!(relation["properties"]["TargetBinding"], binding);
+        assert_eq!(relation["properties"]["TargetBinding"]["EnumValue"], binding);
         assert_eq!(targets(relation, "HasInverse").len(), 1);
     }
     // Old records cannot inherit the new optional-Slot interpretation.
@@ -75,12 +75,13 @@ fn composition_grammar_is_typed_and_property_map_owns_direct_label_value_slots()
     );
     for (slot, binding) in [("Label", "ScalarPropertyLabel"), ("Value", "ScalarPropertyValue")] {
         let slot = holon(&document, &format!("DefaultPropertyMapVisualizer.{slot}Slot"));
-        assert_eq!(slot["properties"]["CompositionSubject"], binding);
-        assert_eq!(slot["properties"]["CompositionActivation"], "Presentation");
+        assert_eq!(slot["properties"]["CompositionSubject"]["EnumValue"], binding);
+        assert_eq!(slot["properties"]["CompositionActivation"]["EnumValue"], "Presentation");
         assert_eq!(targets(slot, "AcceptsVisualizerType"), ["ValueVisualizer.HolonType"]);
     }
     assert_eq!(
-        holon(&document, "HolonInspector.CollectionsSlot")["properties"]["CompositionActivation"],
+        holon(&document, "HolonInspector.CollectionsSlot")["properties"]["CompositionActivation"]
+            ["EnumValue"],
         "Demand"
     );
     Ok(())

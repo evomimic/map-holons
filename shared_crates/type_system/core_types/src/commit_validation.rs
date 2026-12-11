@@ -42,10 +42,28 @@ pub enum CommitValidationViolationKind {
 /// Serialized identity and path of the subject; never a bound runtime handle.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ValidationSubjectPath {
-    Holon { holon_identity: String },
-    Property { holon_identity: String, name: String },
-    Value { holon_identity: String, property: String },
-    Relationship { source_identity: String, name: String, target_identity: String },
+    Holon {
+        holon_identity: String,
+    },
+    Property {
+        holon_identity: String,
+        name: String,
+    },
+    Value {
+        holon_identity: String,
+        property: String,
+    },
+    Relationship {
+        source_identity: String,
+        name: String,
+        target_identity: String,
+    },
+    /// A zero-based scalar location in an array-valued property.
+    ArrayElement {
+        holon_identity: String,
+        property: String,
+        index: usize,
+    },
     Transaction,
 }
 
@@ -65,6 +83,11 @@ impl ValidationSubjectPath {
                 source_identity: identity,
                 name: name.clone(),
                 target_identity: target_identity.clone(),
+            },
+            Self::ArrayElement { property, index, .. } => Self::ArrayElement {
+                holon_identity: identity,
+                property: property.clone(),
+                index: *index,
             },
             Self::Transaction => Self::Transaction,
         }
@@ -154,6 +177,14 @@ mod tests {
                     target_identity: "target".into(),
                 },
                 json!({"Relationship": {"source_identity": "source", "name": "RelatedTo", "target_identity": "target"}}),
+            ),
+            (
+                ValidationSubjectPath::ArrayElement {
+                    holon_identity: "subject".into(),
+                    property: "Foo".into(),
+                    index: 2,
+                },
+                json!({"ArrayElement":{"holon_identity":"subject","property":"Foo","index":2}}),
             ),
             (ValidationSubjectPath::Transaction, json!("Transaction")),
         ];

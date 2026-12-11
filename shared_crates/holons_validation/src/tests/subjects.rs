@@ -2383,11 +2383,18 @@ fn wrong_declaring_role_and_native_kind_prevent_dispatch() -> Result<(), HolonEr
         };
         let key = name.as_str();
         if wrong_native_kind {
+            let rule = fixture.nodes[key].clone();
             fixture
                 .nodes
                 .get_mut("StringValueType.ValueType")
                 .unwrap()
-                .with_property_value("TypeName", "IntegerValueType")?;
+                .remove_related_holons(CoreRelationshipTypeName::ValidationBindings, vec![rule])?;
+            fixture.link(
+                "IntegerValueType.ValueType",
+                CoreRelationshipTypeName::ValidationBindings,
+                key,
+            )?;
+            select_title_value_type(&mut fixture, "IntegerValueType.ValueType")?;
         } else {
             let rule = fixture.nodes[key].clone();
             fixture
@@ -3770,7 +3777,7 @@ fn native_kind_mismatch_skips_scalar_execution_but_discovers_unsupported_attachm
 }
 
 #[test]
-fn populated_arrays_reject_independent_of_bindings_and_attachments() -> Result<(), HolonError> {
+fn array_descriptors_reject_scalar_assignments_independent_of_bindings() -> Result<(), HolonError> {
     use super::support::bounded_constraint;
     for bound in [false, true] {
         for attached in [false, true] {
@@ -3818,14 +3825,10 @@ fn populated_arrays_reject_independent_of_bindings_and_attachments() -> Result<(
                     .is_accepted());
                 subject.with_property_value("Title", "populated")?;
                 let report = assess_commit_candidates(&fixture.context, &[subject])?.report;
-                assert_eq!(
-                    report.violation_count(),
-                    1 + usize::from(attached) + usize::from(native_bound),
-                    "{report:?}"
-                );
-                assert!(!report.violations.iter().any(|f| matches!(&f.kind, CommitValidationViolationKind::RuleViolation { code } if code == "BaseValueKindMismatch")));
+                assert_eq!(report.violation_count(), 1 + usize::from(native_bound), "{report:?}");
+                assert!(report.violations.iter().any(|f| matches!(&f.kind, CommitValidationViolationKind::RuleViolation { code } if code == "BaseValueKindMismatch")));
                 assert_eq!(report.violations.iter().filter(|f| matches!(&f.kind, CommitValidationViolationKind::RuleViolation { code } if code == "IncompatibleValidationBinding")).count(), usize::from(native_bound));
-                assert!(report.violations.iter().any(|f| matches!(&f.kind, CommitValidationViolationKind::RuleViolation { code } if code == "UnsupportedValueRepresentation") && f.rule_key.is_none()));
+                assert!(report.violations.iter().any(|f| matches!(&f.kind, CommitValidationViolationKind::RuleViolation { code } if code == "BaseValueKindMismatch")));
                 assert_eq!(
                     report
                         .violations
@@ -3835,7 +3838,7 @@ fn populated_arrays_reject_independent_of_bindings_and_attachments() -> Result<(
                             CommitValidationViolationKind::UnsupportedConstraintType { .. }
                         ))
                         .count(),
-                    usize::from(attached)
+                    0
                 );
             }
         }
@@ -4173,7 +4176,7 @@ fn unbound_kind_mismatch_needs_a_blocker_only_when_scalar_evaluation_is_skipped(
 #[test]
 fn unsupported_value_kind_blocks_without_bindings_or_constraints() -> Result<(), HolonError> {
     let mut fixture = readiness_fixture()?;
-    fixture.node("UnsupportedValueType")?.with_property_value("DefinesInstanceTypeKind", false)?;
+    fixture.node("UnsupportedValueType")?.with_property_value("DefinesInstanceTypeKind", true)?;
     fixture.link(
         "UnsupportedValueType",
         CoreRelationshipTypeName::Extends,

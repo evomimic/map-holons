@@ -221,7 +221,7 @@ def relationship (DesignToken.HolonType)-[HasDesignTokenType]->(DesignTokenType.
   extends DeclaredRelationshipType.RelationshipType
   source DesignToken.HolonType
   target DesignTokenType.ValueType
-  deletion_semantic Allow
+  deletion_semantic enum("Allow")
   header {
     description: "Declares the DTCG-aligned type that constrains values assigned to a DesignToken."
     display_name: "Has Design Token Type"
@@ -238,7 +238,7 @@ inverse relationship (DesignTokenType.ValueType)-[TypesDesignToken]->(DesignToke
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
   }
-  deletion_semantic Block
+  deletion_semantic enum("Block")
   header {
     description: "Inverse of HasDesignTokenType."
     display_name: "Types Design Token"
