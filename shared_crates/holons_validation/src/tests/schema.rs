@@ -218,6 +218,7 @@ fn schema_scoped_findings_install_on_their_subject_in_either_candidate_order(
         let report = PreparedAssessment::from_scope(
             &candidates,
             CommitValidationReport::from_candidate(vec![finding.clone()]),
+            false,
         )?
         .install_outcomes()?;
         assert!(descriptor.validation_findings()?.is_empty());
@@ -227,6 +228,7 @@ fn schema_scoped_findings_install_on_their_subject_in_either_candidate_order(
     let report = PreparedAssessment::from_scope(
         std::slice::from_ref(&descriptor),
         CommitValidationReport::from_candidate(vec![finding.clone()]),
+        false,
     )?
     .install_outcomes()?;
     assert_eq!(report.unattached_findings()?, vec![&finding]);
@@ -489,7 +491,7 @@ fn scoped_installation_uses_the_same_distinct_candidate_check_as_commit() -> Res
     let expected =
         crate::assessment::commit::require_distinct_live_candidates(&candidates).unwrap_err();
     let Err(actual) =
-        PreparedAssessment::from_scope(&candidates, CommitValidationReport::default())
+        PreparedAssessment::from_scope(&candidates, CommitValidationReport::default(), false)
     else {
         panic!("repeated candidates must reject before installation")
     };

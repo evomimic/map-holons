@@ -54,7 +54,7 @@ async fn measures_first_and_repeated_visualizer_usage_commits() {
         .unwrap_or(1);
     assert!(subjects > 0);
     let mode = std::env::var("MAP_COMMIT_PERF_MODE").unwrap_or_else(|_| "create".into());
-    if ["no-op", "mixed", "graph-only", "graph-only-overlap"].contains(&mode.as_str()) {
+    if ["no-op", "mixed", "graph-only"].contains(&mode.as_str()) {
         assert_eq!(subjects, 1);
         update_samples::run(&runtime, samples, &mode).await;
         return;

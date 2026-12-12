@@ -60,7 +60,8 @@ fn declare_abstract_property(fixture: &mut Fixture) -> Result<(), HolonError> {
         fixture
             .node(&key)?
             .with_property_value("TypeName", name)?
-            .with_property_value("DefinesInstanceTypeKind", false)?;
+            .with_property_value("DefinesInstanceTypeKind", false)?
+            .with_property_value("MembershipFixedAtFirstCommit", false)?;
         fixture.link(
             &key,
             CoreRelationshipTypeName::Extends,
@@ -1877,7 +1878,8 @@ fn generic_predecessor_edit_promotes_and_is_rejected_by_both_assessment_modes(
         .node("Predecessor.Relationship")?
         .with_property_value("TypeName", "Predecessor")?
         .with_property_value("IsDefinitional", true)?
-        .with_property_value("AllowsDuplicates", false)?;
+        .with_property_value("AllowsDuplicates", false)?
+        .with_property_value("MembershipFixedAtFirstCommit", false)?;
     fixture.link(
         "Predecessor.Relationship",
         CoreRelationshipTypeName::Extends,
@@ -1914,7 +1916,15 @@ fn saved_predecessor_and_staged_successor_consumers_are_assessed_independently(
 ) -> Result<(), HolonError> {
     use holons_core::HolonCollection;
 
-    let fixture = readiness_fixture()?.saved_snapshot()?;
+    let mut fixture = super::support::core_fixture()?;
+    for definition in ["Title.PropertyType", "Contract"] {
+        fixture.link(
+            definition,
+            CoreRelationshipTypeName::DescribedBy,
+            "MetaHolonType.MetaTypeDescriptor",
+        )?;
+    }
+    let fixture = fixture.saved_snapshot()?;
     let title = fixture.stage_update_of_with("Title.PropertyType", |model| {
         use type_names::ToPropertyName;
         model.properties.insert(
@@ -1977,12 +1987,13 @@ fn saved_predecessor_and_staged_successor_consumers_are_assessed_independently(
     Ok(())
 }
 
-fn saved_instance_fixture() -> Result<Fixture, HolonError> {
+fn lifecycle_fixture() -> Result<Fixture, HolonError> {
     let mut fixture = readiness_fixture()?;
     fixture
         .node("Predecessor.Relationship")?
         .with_property_value("TypeName", "Predecessor")?
-        .with_property_value("DefinesInstanceTypeKind", false)?;
+        .with_property_value("DefinesInstanceTypeKind", false)?
+        .with_property_value("MembershipFixedAtFirstCommit", false)?;
     fixture.link(
         "Predecessor.Relationship",
         CoreRelationshipTypeName::Extends,
@@ -2006,104 +2017,74 @@ fn saved_instance_fixture() -> Result<Fixture, HolonError> {
     let mut instance = fixture.staged_subject("SavedInstance")?;
     instance.with_property_value("Title", "original")?;
     fixture.nodes.insert("SavedInstance".into(), instance.into());
-    fixture.saved_snapshot()
+    Ok(fixture)
 }
 
 #[test]
-fn version_producing_siblings_each_validate_and_receive_outcomes() -> Result<(), HolonError> {
-    let fixture = saved_instance_fixture()?;
-    let mut first = fixture.stage_update_of("SavedInstance")?;
-    let mut second = fixture.stage_update_of("SavedInstance")?;
-    first.with_property_value("Title", "first")?;
-    second.with_property_value("Title", "second")?;
-    assert_ne!(
-        holons_core::DefinitionIdentity::for_reference(&first.clone().into(), &fixture.context)?,
-        holons_core::DefinitionIdentity::for_reference(&second.clone().into(), &fixture.context)?
-    );
-    for candidates in [[first.clone(), second.clone()], [second.clone(), first.clone()]] {
-        let report = validate_commit_candidates(&fixture.context, &candidates)?;
-        assert!(report.is_accepted(), "{report:?}");
-        assert_eq!(first.validation_state()?, ValidationState::Validated);
-        assert_eq!(second.validation_state()?, ValidationState::Validated);
+fn restored_committed_update_still_reserves_its_source() -> Result<(), HolonError> {
+    let fixture = lifecycle_fixture()?.saved_snapshot()?;
+    let completed = fixture.stage_update_of("SavedInstance")?;
+    let live = fixture.stage_update_of("SavedInstance")?;
+    let rc = completed.get_holon_to_commit(&fixture.context)?;
+    {
+        let mut holon = rc.write().unwrap();
+        let Holon::Staged(staged) = &mut *holon else { unreachable!() };
+        staged.to_committed(core_types::LocalId(vec![77; 39]))?;
     }
+    fixture.context.import_staged_holons(fixture.context.export_staged_holons()?)?;
+    let reads = fixture.backend_relationship_reads();
+    let report = validate_commit_candidates(&fixture.context, &[live.clone()])?;
+    assert_eq!(report.violation_count(), 1);
+    assert!(matches!(
+        &live.validation_findings()?[0].kind,
+        CommitValidationViolationKind::RuleViolation { code } if code == "DuplicateSavedSource"
+    ));
+    assert!(completed.validation_findings()?.is_empty());
+    assert_eq!(fixture.backend_relationship_reads(), reads);
     Ok(())
 }
 
 #[test]
-fn no_op_and_graph_only_siblings_are_both_assessed_without_poisoning_saved_definition(
-) -> Result<(), HolonError> {
-    use holons_core::core_shared_objects::WriteableHolonState;
-    let fixture = saved_instance_fixture()?;
-    let clean = fixture.stage_update_of("SavedInstance")?;
-    let graph = fixture.stage_update_of("SavedInstance")?;
-    // Assemble an unsupported relationship as a graph-only mutation. Its finding belongs
-    // to this candidate; it does not invalidate the immutable saved definition.
-    {
-        let handle = graph.get_holon_to_commit(&fixture.context)?;
-        let mut holon = handle.write().unwrap();
-        let Holon::Staged(staged) = &mut *holon else { unreachable!() };
-        staged.add_related_holons_with_keys(
-            core_types::RelationshipName("Unlicensed".into()),
-            vec![(fixture.nodes["Contract"].clone(), None)],
-        )?;
-        staged.note_relationship_mutation(false)?;
-    }
-    // Aliases share structural evidence, while their candidate outcomes remain independent.
-    let diagnoses = fixture.diagnoses();
-    let probe = holons_core::core_shared_objects::read_observations::DerivationProbe::start(true);
-    let saved_diagnosis = diagnoses.get(&fixture.nodes["SavedInstance"])?;
-    assert!(std::sync::Arc::ptr_eq(&saved_diagnosis, &diagnoses.get(&clean.clone().into())?));
-    assert!(std::sync::Arc::ptr_eq(&saved_diagnosis, &diagnoses.get(&graph.clone().into())?));
-    assert_eq!(probe.finish().0.get("structural_diagnoses"), Some(&1));
-    let mut consumer = fixture.staged_subject("consumer")?;
-    consumer.with_property_value("Title", "valid")?;
-    for candidates in [
-        vec![clean.clone(), graph.clone(), consumer.clone()],
-        vec![graph.clone(), consumer.clone(), clean.clone()],
+fn reconstructed_updates_reject_duplicate_exact_sources_in_either_order() -> Result<(), HolonError>
+{
+    use holons_core::core_shared_objects::holon::StagedState;
+    let fixture = lifecycle_fixture()?.saved_snapshot()?;
+    for (first_state, second_state) in [
+        (StagedState::ForUpdate, StagedState::ForUpdate),
+        (StagedState::ForUpdate, StagedState::ForUpdateGraphOnly),
+        (StagedState::ForUpdateGraphOnly, StagedState::ForUpdateNewVersion),
+        (StagedState::ForUpdateNewVersion, StagedState::ForUpdateNewVersion),
     ] {
-        clean.replace_validation_outcome(ValidationState::Invalid, Vec::new())?;
-        graph.replace_validation_outcome(ValidationState::Validated, Vec::new())?;
-        let report = validate_commit_candidates(&fixture.context, &candidates)?;
-        assert!(!report.is_accepted());
-        assert_eq!(clean.validation_state()?, ValidationState::Validated);
-        assert_eq!(graph.validation_state()?, ValidationState::Invalid);
-        assert!(graph.validation_findings()?.iter().any(|finding| matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "UndeclaredRelationship")));
-        assert_eq!(consumer.validation_state()?, ValidationState::Validated);
-    }
-    Ok(())
-}
-
-#[test]
-fn shared_definition_product_findings_reach_both_no_op_and_graph_only_candidates(
-) -> Result<(), HolonError> {
-    let mut fixture = readiness_fixture()?;
-    fixture.nodes.get_mut("Title.PropertyType").unwrap().remove_property_value("TypeName")?;
-    fixture.link(
-        "Contract",
-        CoreRelationshipTypeName::DescribedBy,
-        "MetaHolonType.MetaTypeDescriptor",
-    )?;
-    fixture.link(
-        "MetaHolonType.MetaTypeDescriptor",
-        CoreRelationshipTypeName::ValidationBindings,
-        CoreValidationRuleName::WellFormedEffectiveMemberDefinitions.as_str(),
-    )?;
-    let fixture = fixture.saved_snapshot()?;
-    let first = fixture.stage_update_of("Contract")?;
-    let second = fixture.stage_update_of("Contract")?;
-    {
-        let handle = second.get_holon_to_commit(&fixture.context)?;
-        let mut holon = handle.write().unwrap();
-        let Holon::Staged(staged) = &mut *holon else { unreachable!() };
-        staged.note_relationship_mutation(false)?;
-    }
-    for candidates in [[first.clone(), second.clone()], [second.clone(), first.clone()]] {
-        let report = validate_commit_candidates(&fixture.context, &candidates)?;
-        assert!(!report.is_accepted());
-        for candidate in &candidates {
-            assert_eq!(candidate.validation_state()?, ValidationState::Invalid);
-            assert!(candidate.validation_findings()?.iter().any(|finding| matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "DS-CONTRACT-003")));
+        let first = fixture.stage_update_of("SavedInstance")?;
+        let second = fixture.stage_update_of("SavedInstance")?;
+        for (candidate, state) in [(&first, first_state), (&second, second_state)] {
+            let rc = candidate.get_holon_to_commit(&fixture.context)?;
+            let mut holon = rc.write().unwrap();
+            let Holon::Staged(staged) = &mut *holon else { unreachable!() };
+            match state {
+                StagedState::ForUpdateGraphOnly => staged.note_relationship_mutation(false)?,
+                StagedState::ForUpdateNewVersion => staged.note_property_mutation()?,
+                _ => {}
+            }
         }
+        let unaffected = fixture.staged_subject("unassessed")?;
+        let reads = fixture.backend_relationship_reads();
+        for candidates in [
+            [first.clone(), second.clone(), unaffected.clone()],
+            [second.clone(), first.clone(), unaffected.clone()],
+        ] {
+            let report = validate_commit_candidates(&fixture.context, &candidates)?;
+            assert_eq!(unaffected.validation_state()?, ValidationState::ValidationRequired);
+            assert_eq!(report.violation_count(), 2);
+            for candidate in [&first, &second] {
+                assert_eq!(candidate.validation_state()?, ValidationState::Invalid);
+                assert!(matches!(
+                    &candidate.validation_findings()?[0].kind,
+                    CommitValidationViolationKind::RuleViolation { code } if code == "DuplicateSavedSource"
+                ));
+            }
+        }
+        assert_eq!(fixture.backend_relationship_reads(), reads);
     }
     Ok(())
 }
@@ -2135,7 +2116,8 @@ fn downstream_extends_saved_definition_stays_ready_when_graph_only_alias_fails(
     fixture
         .node("Predecessor.AbstractRelationship")?
         .with_property_value("TypeName", "Predecessor")?
-        .with_property_value("DefinesInstanceTypeKind", false)?;
+        .with_property_value("DefinesInstanceTypeKind", false)?
+        .with_property_value("MembershipFixedAtFirstCommit", false)?;
     fixture.link(
         "Predecessor.AbstractRelationship",
         CoreRelationshipTypeName::Extends,
@@ -2159,7 +2141,6 @@ fn downstream_extends_saved_definition_stays_ready_when_graph_only_alias_fails(
     let parent = abstract_subject(&fixture)?;
     fixture.nodes.insert("abstract-subject".into(), parent.into());
     let fixture = fixture.saved_snapshot()?;
-    let clean = fixture.stage_update_of("abstract-subject")?;
     let graph = fixture.stage_update_of("abstract-subject")?;
     {
         let handle = graph.get_holon_to_commit(&fixture.context)?;
@@ -2186,15 +2167,11 @@ fn downstream_extends_saved_definition_stays_ready_when_graph_only_alias_fails(
     assert!(
         validate_commit_candidates(&fixture.context, std::slice::from_ref(&child))?.is_accepted()
     );
-    for candidates in [
-        vec![graph.clone(), clean.clone(), child.clone()],
-        vec![child.clone(), clean.clone(), graph.clone()],
-    ] {
+    for candidates in [vec![graph.clone(), child.clone()], vec![child.clone(), graph.clone()]] {
         let report = validate_commit_candidates(&fixture.context, &candidates)?;
         assert!(!report.is_accepted());
         assert_eq!(graph.validation_state()?, ValidationState::Invalid);
-        assert!(graph.validation_findings()?.iter().any(|finding| matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "UndeclaredRelationship")));
-        assert_eq!(clean.validation_state()?, ValidationState::Validated);
+        assert!(graph.validation_findings()?.iter().any(|finding| matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "UndeclaredRelationship")), "{:#?}", report.violations);
         assert_eq!(child.validation_state()?, ValidationState::Validated);
         assert!(child.validation_findings()?.is_empty());
     }
@@ -2527,8 +2504,7 @@ fn equal_dispatch_keys_keep_exact_family_versions_in_the_role_memo() -> Result<(
             Ok(())
         })?
         .into();
-    let mut supported_successor = fixture.stage_update_of(key)?;
-    supported_successor.with_property_value("Description", "distinct supported definition")?;
+    let supported_successor = fixture.stage_update_of_with(key, |_| Ok(()))?;
     let unsupported_successor: HolonReference = fixture
         .stage_update_of_with(key, |model| {
             let mut members = HolonCollection::new_transient();
@@ -4253,6 +4229,206 @@ fn abstract_minimum_exemption_preserves_required_structure() -> Result<(), Holon
         subject.remove_related_holons(missing.clone(), members)?;
         let report = assess_commit_candidates(&fixture.context, &[subject])?.report;
         assert!(!report.is_accepted(), "{missing:?}: {report:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn saved_lifecycle_denial_applies_to_successors_but_allows_no_action_and_graph_edits(
+) -> Result<(), HolonError> {
+    let mut fixture = lifecycle_fixture()?;
+    fixture
+        .nodes
+        .get_mut("Contract")
+        .unwrap()
+        .with_property_value("InstanceVersioningAllowed", false)?;
+    let fixture = fixture.saved_snapshot()?;
+    let mut staged = fixture.stage_update_of("SavedInstance")?;
+    let before = staged.into_model()?.property_map;
+    for error in [
+        staged.with_property_value("Title", "different").unwrap_err(),
+        staged.remove_property_value("Title").unwrap_err(),
+        staged.with_property_value("Key", "different").unwrap_err(),
+    ] {
+        assert!(
+            matches!(error, HolonError::InvalidState(message) if message.contains("prohibits publishing"))
+        );
+    }
+    staged.with_property_value("Title", "original")?;
+    staged.remove_property_value("Absent")?;
+    assert_eq!(staged.into_model()?.property_map, before);
+    assert_eq!(
+        staged.staged_state()?,
+        holons_core::core_shared_objects::holon::StagedState::ForUpdate
+    );
+    assert!(validate_commit_candidates(&fixture.context, &[staged])?.is_accepted());
+
+    let forged = fixture.stage_update_of_with("SavedInstance", |model| {
+        model.properties.insert(
+            core_types::PropertyName("Title".into()),
+            BaseValue::StringValue("forged".into()),
+        );
+        Ok(())
+    })?;
+    let report = validate_commit_candidates(&fixture.context, &[forged])?;
+    assert!(report.violations.iter().any(|finding| matches!(
+        &finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "InstanceVersioningDenied"
+    )));
+    Ok(())
+}
+
+#[test]
+fn saved_governor_continuity_refuses_a_newer_exact_descriptor_in_all_update_dispositions(
+) -> Result<(), HolonError> {
+    let mut fixture = lifecycle_fixture()?;
+    fixture.node("ContractV2")?.with_property_value("InstanceVersioningAllowed", true)?;
+    let fixture = fixture.saved_snapshot_with_lineages(&[("ContractV2", "Contract")])?;
+    let mut public_update = fixture.stage_update_of("SavedInstance")?;
+    let original = fixture.nodes["Contract"].clone();
+    let replacement = fixture.nodes["ContractV2"].clone();
+    assert!(matches!(
+        public_update.with_descriptor(replacement.clone()),
+        Err(HolonError::InvalidRelationship(..))
+    ));
+    public_update.with_descriptor(original.clone())?;
+    assert_eq!(HolonReference::from(&public_update).get_descriptor()?, Some(original));
+    for (version, graph) in [(false, false), (false, true), (true, false)] {
+        let forged = fixture.stage_update_snapshot(
+            "SavedInstance",
+            |model| {
+                let mut members = holons_core::HolonCollection::new_transient();
+                members.add_references(vec![replacement.clone()])?;
+                super::support::replace_relationship(
+                    model.relationships.as_mut().unwrap(),
+                    CoreRelationshipTypeName::DescribedBy.as_relationship_name(),
+                    members,
+                )
+            },
+            version,
+        )?;
+        if graph {
+            let rc = forged.get_holon_to_commit(&fixture.context)?;
+            let mut holon = rc.write().unwrap();
+            let Holon::Staged(staged) = &mut *holon else { unreachable!() };
+            staged.note_relationship_mutation(false)?;
+        }
+        let report = validate_commit_candidates(&fixture.context, &[forged])?;
+        assert_eq!(report.violation_count(), 1);
+        assert!(matches!(
+            &report.violations[0].kind,
+            CommitValidationViolationKind::RuleViolation { code } if code == "GoverningDescriptorContinuity"
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn fixed_saved_membership_including_absence_rejects_reconstructed_updates() -> Result<(), HolonError>
+{
+    use base_types::{MapEnumValue, MapString};
+    use type_names::ToRelationshipName;
+    for initially_present in [false, true] {
+        let mut fixture = lifecycle_fixture()?;
+        for key in ["Home", "OtherHome"] {
+            fixture.node(key)?;
+        }
+        let mut relationship = fixture.node("FixedInterior.Relationship")?;
+        relationship
+            .with_property_value("TypeName", "HasInterior")?
+            .with_property_value("DefinesInstanceTypeKind", false)?
+            .with_property_value("MembershipFixedAtFirstCommit", true)?
+            .with_property_value("AllowsDuplicates", false)?
+            .with_property_value("IsDefinitional", false)?
+            .with_property_value("IsOrdered", false)?
+            .with_property_value("TargetBinding", MapEnumValue(MapString("Version".into())))?;
+        fixture.link(
+            "FixedInterior.Relationship",
+            CoreRelationshipTypeName::Extends,
+            "DeclaredRelationshipType.RelationshipType",
+        )?;
+        for endpoint in [CoreRelationshipTypeName::SourceType, CoreRelationshipTypeName::TargetType]
+        {
+            fixture.link("FixedInterior.Relationship", endpoint, "Contract")?;
+        }
+        fixture.link(
+            "Contract",
+            CoreRelationshipTypeName::InstanceRelationships,
+            "FixedInterior.Relationship",
+        )?;
+        if initially_present {
+            let home = fixture.nodes["Home"].clone();
+            fixture
+                .nodes
+                .get_mut("SavedInstance")
+                .unwrap()
+                .add_related_holons("HasInterior", vec![home])?;
+        }
+        let fixture = fixture.saved_snapshot()?;
+        let mut candidate = fixture.stage_update_of("SavedInstance")?;
+        if initially_present {
+            candidate.add_related_holons("HasInterior", vec![fixture.nodes["Home"].clone()])?;
+            assert!(matches!(
+                candidate.remove_related_holons("HasInterior", vec![fixture.nodes["Home"].clone()]),
+                Err(HolonError::InvalidRelationship(..))
+            ));
+        }
+        let failure = candidate
+            .add_related_holons("HasInterior", vec![fixture.nodes["OtherHome"].clone()])
+            .unwrap_err();
+        assert!(matches!(failure, HolonError::InvalidRelationship(..)), "{failure:?}");
+        for (version, graph) in [(false, false), (false, true), (true, false)] {
+            let target = fixture.nodes["OtherHome"].clone();
+            let forged = fixture.stage_update_snapshot(
+                "SavedInstance",
+                |model| {
+                    let mut members = holons_core::HolonCollection::new_transient();
+                    members.add_references(vec![target])?;
+                    super::support::replace_relationship(
+                        model.relationships.as_mut().unwrap(),
+                        "HasInterior".to_relationship_name(),
+                        members,
+                    )
+                },
+                version,
+            )?;
+            if graph {
+                let rc = forged.get_holon_to_commit(&fixture.context)?;
+                let mut holon = rc.write().unwrap();
+                let Holon::Staged(staged) = &mut *holon else { unreachable!() };
+                staged.note_relationship_mutation(false)?;
+            }
+            let mut edges = Vec::new();
+            let mut sealed_reads = None;
+            let reads = || (fixture.backend_relationship_reads(), fixture.backend_node_reads());
+            let report =
+                validate_commit_candidates_with_profile(&fixture.context, &[forged], |event| {
+                    match event {
+                        AssessmentEvent::PreparationEdge {
+                            role: "SavedLifecycle",
+                            edge,
+                            requests,
+                            members,
+                        } => edges.push((edge, requests, members)),
+                        AssessmentEvent::Phase(AssessmentPhase::PackageValidation) => {
+                            sealed_reads = Some(reads())
+                        }
+                        _ => {}
+                    }
+                })?;
+            assert_eq!(
+                edges,
+                [
+                    ("DescribedBy".into(), 1, 1),
+                    ("HasInterior".into(), 1, usize::from(initially_present))
+                ]
+            );
+            assert_eq!(sealed_reads, Some(reads()));
+            assert_eq!(report.violation_count(), 1, "{:?}", report.violations);
+            assert!(matches!(
+                &report.violations[0].kind,
+                CommitValidationViolationKind::RuleViolation { code } if code == "FixedMembershipChanged"
+            ));
+        }
     }
     Ok(())
 }

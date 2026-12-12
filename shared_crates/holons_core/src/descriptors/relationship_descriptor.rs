@@ -182,6 +182,27 @@ impl RelationshipDescriptor {
         self.policy_with_fixed_membership()?.1
     }
 
+    /// Applies the same restrictive policy to a proven forward declaration while
+    /// assembling a graph, without requesting a derived descriptor.
+    pub fn prepare_declared_membership_fixed(
+        &self,
+    ) -> Result<Result<bool, HolonError>, HolonError> {
+        super::prepared_schema::prepare_fixed_membership(&super::ancestors(&self.holon)?)
+    }
+
+    /// Prepares target binding independently of navigation or cache policy.
+    pub fn prepare_target_binding(&self) -> Result<Result<TargetBinding, HolonError>, HolonError> {
+        super::prepared_schema::prepare_target_binding(&self.holon)
+    }
+
+    /// Prepares ordering independently of navigation, retaining readable defects.
+    pub fn prepare_is_ordered(&self) -> Result<Result<bool, HolonError>, HolonError> {
+        super::prepared_schema::prepare_boolean_fact(
+            &self.holon,
+            type_names::CorePropertyTypeName::IsOrdered,
+        )
+    }
+
     /// Decodes the derived direction and cache policy once and reuses that direction for the
     /// fixed-membership policy. The outer Result reports read failures; the inner one retains
     /// readable schema defects.
@@ -277,8 +298,12 @@ mod tests {
     fn derived_policy_preserves_direction_inheritance_and_frozen_reuse() -> Result<(), HolonError> {
         use crate::RelationshipCachePolicy as Policy;
         let context = build_context();
-        let mut anchor =
-            new_descriptor_holon(&context, "declared", "DeclaredRelationshipType", "Relationship")?;
+        let mut anchor = new_descriptor_holon(
+            &context,
+            "DeclaredRelationshipType.RelationshipType",
+            "DeclaredRelationshipType",
+            "Relationship",
+        )?;
         anchor.with_property_value("MembershipCacheMaxAgeMillis", 150_i64)?;
         let mut relation = new_descriptor_holon(&context, "relation", "Outgoing", "Relationship")?;
         relation.with_property_value(CorePropertyTypeName::IsDefinitional, false)?;
@@ -290,8 +315,12 @@ mod tests {
         assert_eq!(descriptor.membership_cache_policy()?, Policy::Fresh);
         relation.with_property_value(CorePropertyTypeName::IsDefinitional, true)?;
         assert_eq!(descriptor.membership_cache_policy()?, Policy::Reuse);
-        let inverse =
-            new_descriptor_holon(&context, "inverse", "InverseRelationshipType", "Relationship")?;
+        let inverse = new_descriptor_holon(
+            &context,
+            "InverseRelationshipType.RelationshipType",
+            "InverseRelationshipType",
+            "Relationship",
+        )?;
         relation.remove_related_holons(CoreRelationshipTypeName::Extends, vec![anchor.into()])?;
         relation.add_related_holons(CoreRelationshipTypeName::Extends, vec![inverse.into()])?;
         // Definitional on an inverse does not make incoming membership immutable.
@@ -313,8 +342,12 @@ mod tests {
     ) -> Result<(), HolonError> {
         use crate::RelationshipCachePolicy as Policy;
         let context = build_context();
-        let mut relation =
-            new_descriptor_holon(&context, "inverse", "InverseRelationshipType", "Relationship")?;
+        let mut relation = new_descriptor_holon(
+            &context,
+            "InverseRelationshipType.RelationshipType",
+            "InverseRelationshipType",
+            "Relationship",
+        )?;
         let descriptor = RelationshipDescriptor::from_holon(relation.clone().into());
         assert_eq!(descriptor.membership_cache_policy()?, Policy::Fresh);
         relation.with_property_value("MembershipCacheMaxAgeMillis", -1_i64)?;
@@ -594,13 +627,13 @@ mod tests {
         let context = build_context();
         let declared_type = new_descriptor_holon(
             &context,
-            "declared-type-for-narrowing",
+            "DeclaredRelationshipType.RelationshipType",
             &core_holon_type_name(CoreHolonTypeName::DeclaredRelationshipType),
             "Relationship",
         )?;
         let inverse_type = new_descriptor_holon(
             &context,
-            "inverse-type-for-narrowing",
+            "InverseRelationshipType.RelationshipType",
             &core_holon_type_name(CoreHolonTypeName::InverseRelationshipType),
             "Relationship",
         )?;

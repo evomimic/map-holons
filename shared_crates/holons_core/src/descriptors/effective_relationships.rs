@@ -495,9 +495,19 @@ mod tests {
                 saved(1, "Concrete.TypeDescriptor", "Concrete", false),
                 saved(2, "Meta.HolonType", "Meta", false),
                 saved(3, "ValueType.RelationshipType", "ValueType", true),
-                saved(4, "DeclaredRelationshipType.HolonType", "DeclaredRelationshipType", false),
+                saved(
+                    4,
+                    "DeclaredRelationshipType.RelationshipType",
+                    "DeclaredRelationshipType",
+                    false,
+                ),
                 saved(5, "ValueTypeFor.RelationshipType", "ValueTypeFor", true),
-                saved(6, "InverseRelationshipType.HolonType", "InverseRelationshipType", false),
+                saved(
+                    6,
+                    "InverseRelationshipType.RelationshipType",
+                    "InverseRelationshipType",
+                    false,
+                ),
                 saved(7, "Parent.TypeDescriptor", "Parent", false),
                 saved(8, "Conflicting.RelationshipType", "ValueType", false),
             ],
@@ -583,7 +593,7 @@ mod tests {
                 saved(1, "Book.Example", "Book.Example"),
                 saved(2, "Book.HolonType", "Book"),
                 saved(3, "InstanceKeyRule.RelationshipType", "InstanceKeyRule"),
-                saved(4, "DeclaredRelationshipType.HolonType", "DeclaredRelationshipType"),
+                saved(4, "DeclaredRelationshipType.RelationshipType", "DeclaredRelationshipType"),
                 saved(7, "HolonType.TypeDescriptor", "HolonType"),
             ],
             HashMap::from([
@@ -628,13 +638,13 @@ mod tests {
     ) -> Result<RelationshipPairFixture, HolonError> {
         let declared_type = new_descriptor_holon(
             context,
-            &format!("{key_prefix}-declared-type"),
+            "DeclaredRelationshipType.RelationshipType",
             &core_holon_type_name(CoreHolonTypeName::DeclaredRelationshipType),
             "Relationship",
         )?;
         let inverse_type = new_descriptor_holon(
             context,
-            &format!("{key_prefix}-inverse-type"),
+            "InverseRelationshipType.RelationshipType",
             &core_holon_type_name(CoreHolonTypeName::InverseRelationshipType),
             "Relationship",
         )?;
@@ -777,7 +787,7 @@ mod tests {
             new_holon_type_descriptor(&context, "effective-declared-target", "TargetType")?;
         let declared_type = new_descriptor_holon(
             &context,
-            "effective-declared-member-type",
+            "DeclaredRelationshipType.RelationshipType",
             &core_holon_type_name(CoreHolonTypeName::DeclaredRelationshipType),
             "Relationship",
         )?;
@@ -839,7 +849,7 @@ mod tests {
         let context = build_context();
         let declared_type = new_descriptor_holon(
             &context,
-            "duplicate-effective-declared-type",
+            "DeclaredRelationshipType.RelationshipType",
             &core_holon_type_name(CoreHolonTypeName::DeclaredRelationshipType),
             "Relationship",
         )?;
@@ -936,7 +946,7 @@ mod tests {
         )?;
         let mut declared_relationship_type = new_descriptor_holon(
             &context,
-            "surface-declared-relationship-type",
+            "DeclaredRelationshipType.RelationshipType",
             &core_holon_type_name(CoreHolonTypeName::DeclaredRelationshipType),
             "Relationship",
         )?;

@@ -260,14 +260,14 @@ mod tests {
         );
         let mut snapshot = new_test_holon(&context, "update")?;
         snapshot.add_related_holons(CoreRelationshipTypeName::Extends, vec![saved.clone()])?;
-        let mut staged = stage_update_snapshot(&context, source, snapshot)?;
+        let staged = stage_update_snapshot(&context, source, snapshot)?;
         // An unclassified snapshot aliasing its saved definition cannot yield that
         // definition a second time through another handle.
         assert!(matches!(
             crate::ancestors(&staged.clone().into()),
             Err(HolonError::CyclicExtends { .. })
         ));
-        staged.with_property_value("Description", "new definition")?;
+        crate::descriptors::test_support::mark_as_successor_fixture(&context, &staged)?;
         let lineage = crate::ancestors(&staged.clone().into())?;
         assert_eq!(lineage.len(), 2);
         assert_eq!(lineage[1].holon_id()?, saved.holon_id()?);
@@ -279,7 +279,7 @@ mod tests {
     fn inherited_obligations_retain_exact_definition_and_declaring_identity(
     ) -> Result<(), HolonError> {
         use crate::descriptors::test_support::stage_update_snapshot;
-        use crate::{EffectiveRelationshipMember, WritableHolon};
+        use crate::EffectiveRelationshipMember;
 
         let context = build_context();
         let source = LocalId(vec![1; 39]);
@@ -292,9 +292,8 @@ mod tests {
             context.space_read_handle(),
             HolonId::Local(owner_id.clone()),
         );
-        let mut staged =
-            stage_update_snapshot(&context, source, new_test_holon(&context, "member")?)?;
-        let mut staged_owner =
+        let staged = stage_update_snapshot(&context, source, new_test_holon(&context, "member")?)?;
+        let staged_owner =
             stage_update_snapshot(&context, owner_id, new_test_holon(&context, "owner")?)?;
         let mut contributions = crate::descriptors::ConstraintContributions {
             parent: None,
@@ -305,14 +304,14 @@ mod tests {
             }],
         };
         assert!(contributions.missing_inherited()?.is_empty());
-        staged.with_property_value("Description", "new definition")?;
+        crate::descriptors::test_support::mark_as_successor_fixture(&context, &staged)?;
         assert_eq!(contributions.missing_inherited()?.len(), 1);
         // A same-key create also cannot supply the saved obligation.
         contributions.effective[0].member =
             context.mutation().stage_new_holon(new_test_holon(&context, "member")?)?.into();
         assert_eq!(contributions.missing_inherited()?.len(), 1);
         contributions.effective[0].member = contributions.inherited[0].member.clone();
-        staged_owner.with_property_value("Description", "new declaring definition")?;
+        crate::descriptors::test_support::mark_as_successor_fixture(&context, &staged_owner)?;
         assert_eq!(contributions.missing_inherited()?.len(), 1);
 
         let other = build_context();

@@ -27,7 +27,7 @@ pub fn attachment_defaults_fixture() -> Result<DancesTestCase, HolonError> {
     let key = MapString("AttachmentDefaults.HolonType".into());
     let source = fixture_context.mutation().new_holon(Some(key.clone()))?;
     // MetaTypeDescriptor requires these header fields without defaults. The meta-type's
-    // three required Boolean defaults are deliberately omitted from the authored model.
+    // four required Boolean defaults are deliberately omitted from the authored model.
     let properties: PropertyMap = [
         ("TypeName".to_property_name(), "AttachmentDefaults".to_base_value()),
         ("TypeNamePlural".to_property_name(), "AttachmentDefaultsTypes".to_base_value()),
@@ -65,6 +65,7 @@ pub fn attachment_defaults_fixture() -> Result<DancesTestCase, HolonError> {
         ("IsAbstractType".to_property_name(), false.to_base_value()),
         ("DefinesInstanceTypeKind".to_property_name(), false.to_base_value()),
         ("InstanceDeletionAllowed".to_property_name(), true.to_base_value()),
+        ("InstanceVersioningAllowed".to_property_name(), true.to_base_value()),
     ]
     .into();
     test_case.add_with_descriptor_step(

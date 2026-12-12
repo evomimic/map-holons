@@ -10,13 +10,10 @@ use pretty_assertions::assert_eq;
 #[test]
 fn all_fixtures_author_without_a_conductor() {
     abandon_staged_changes_fixture::simple_abandon_staged_changes_fixture().unwrap();
-    commit_sibling_fixture::commit_version_siblings_fixture().unwrap();
-    commit_sibling_fixture::commit_no_op_and_graph_only_siblings_fixture().unwrap();
+    commit_sibling_fixture::commit_abandon_and_restage_fixture().unwrap();
     commit_graph_only_fixture::commit_disjoint_graph_additions_fixture().unwrap();
     commit_graph_only_fixture::commit_relationship_removals_fixture().unwrap();
     commit_key_uniqueness_fixture::commit_historical_key_uniqueness_fixture().unwrap();
-    commit_graph_only_fixture::commit_identical_graph_additions_fixture().unwrap();
-    commit_graph_only_fixture::commit_graph_overlap_rejection_fixture().unwrap();
     commit_graph_only_fixture::commit_graph_then_version_fixture().unwrap();
     commit_graph_only_fixture::commit_version_then_graph_fixture().unwrap();
     commit_sibling_fixture::commit_branch_across_transactions_fixture().unwrap();
@@ -239,7 +236,7 @@ fn validation_correction_declares_both_roots_and_descriptor_inverse_guards() {
 /// Commit freezes provenance and memberships before later heads advance.
 #[test]
 fn commit_verification_uses_declared_fixture_worksets() {
-    let case = commit_graph_only_fixture::commit_identical_graph_additions_fixture().unwrap();
+    let case = commit_graph_only_fixture::commit_disjoint_graph_additions_fixture().unwrap();
     let commits: Vec<_> = case
         .steps
         .iter()
@@ -249,17 +246,17 @@ fn commit_verification_uses_declared_fixture_worksets() {
         })
         .collect();
     assert!(commits[0].iter().all(|candidate| candidate.saved_source.is_none()));
-    let siblings = commits.last().unwrap();
-    assert_eq!(siblings.len(), 2);
-    assert_eq!(siblings[0].saved_source, siblings[1].saved_source);
-    for candidate in *siblings {
+    let updates = commits.last().unwrap();
+    assert_eq!(updates.len(), 1);
+    assert!(updates[0].saved_source.is_some());
+    for candidate in *updates {
         let relationship = candidate
             .relationships
             .iter()
             .find(|relationship| relationship.name.to_string() == "ReferencesProperty")
             .unwrap();
         assert!(relationship.before.is_empty());
-        assert_eq!(relationship.after.len(), 1);
+        assert_eq!(relationship.after.len(), 2);
         assert!(candidate.relationships.iter().all(|relationship| !matches!(
             relationship.name.to_string().as_str(),
             "Predecessor" | "Successor"
@@ -275,12 +272,9 @@ fn audited_commit_cases_need_no_standalone_graph_step() {
         commit_lineage_fixture::commit_non_root_lineage_fixture().unwrap(),
         commit_graph_only_fixture::commit_disjoint_graph_additions_fixture().unwrap(),
         commit_graph_only_fixture::commit_relationship_removals_fixture().unwrap(),
-        commit_graph_only_fixture::commit_identical_graph_additions_fixture().unwrap(),
-        commit_graph_only_fixture::commit_graph_overlap_rejection_fixture().unwrap(),
         commit_graph_only_fixture::commit_graph_then_version_fixture().unwrap(),
         commit_graph_only_fixture::commit_version_then_graph_fixture().unwrap(),
-        commit_sibling_fixture::commit_version_siblings_fixture().unwrap(),
-        commit_sibling_fixture::commit_no_op_and_graph_only_siblings_fixture().unwrap(),
+        commit_sibling_fixture::commit_abandon_and_restage_fixture().unwrap(),
         commit_sibling_fixture::commit_book_title_exact_references_fixture().unwrap(),
         commit_sibling_fixture::commit_branch_across_transactions_fixture().unwrap(),
         commit_schema_fixture::commit_schema_successor_membership_fixture().unwrap(),

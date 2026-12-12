@@ -107,7 +107,13 @@ impl HolonCollection {
 
     pub fn clone_for_new_source(&self) -> Result<Self, HolonError> {
         let mut collection = self.clone_for_transient()?;
-        if let Some(ids) = &mut collection.occurrence_ids {
+        collection.renew_occurrence_ids();
+        Ok(collection)
+    }
+
+    /// A newly authored source has its own occurrences even when all endpoints are copied.
+    pub(crate) fn renew_occurrence_ids(&mut self) {
+        if let Some(ids) = &mut self.occurrence_ids {
             let mut used: HashSet<_> = ids.iter().cloned().collect();
             for id in ids {
                 loop {
@@ -119,8 +125,6 @@ impl HolonCollection {
                 }
             }
         }
-
-        Ok(collection)
     }
 
     /// Does not retain members that are TransientReference.

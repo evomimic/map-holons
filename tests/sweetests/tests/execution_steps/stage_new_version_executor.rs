@@ -176,18 +176,15 @@ pub async fn execute_stage_new_version(
                                     length,
                                     version_count.0,
                                 );
-                                let first_property_map = refs[0].into_model().unwrap().property_map;
-                                let second_property_map =
-                                    refs[1].into_model().unwrap().property_map;
-                                assert_eq!(
-                                    first_property_map, second_property_map,
-                                    "References from get_staged_holons_by_base_key do not match property maps"
-                                );
-                                assert_eq!(
-                                    refs[0].key().unwrap(),
-                                    refs[1].key().unwrap(),
-                                    "References from get_staged_holons_by_base_key do not match keys"
-                                );
+                                // Candidates come from distinct exact versions, so only the
+                                // shared base key, not their content, is expected to match.
+                                for reference in &refs {
+                                    assert_eq!(
+                                        reference.key().unwrap(),
+                                        Some(original_holon_key.clone()),
+                                        "References from get_staged_holons_by_base_key do not match keys"
+                                    );
+                                }
                             }
                             other => panic!(
                                 "get_staged_holons_by_base_key: unexpected result {:?}",

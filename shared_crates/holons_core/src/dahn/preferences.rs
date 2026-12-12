@@ -196,8 +196,11 @@ pub fn remember(
         .get_saved_holon_by_key(&DahnHolonTypeName::VisualizerPreference.descriptor_key())?
         .into();
     let mut staged = Vec::new();
-    // Re-submission reuses the staged candidate, including a candidate rejected by Commit.
+    // Also reuse unpublished preferences, which have no exact saved source yet.
     for record in context.staged_references()? {
+        if !record.is_live_validation_candidate()? {
+            continue;
+        }
         let record: HolonReference = record.into();
         if super::usage::related(&record, "DescribedBy")? == vec![descriptor.clone()]
             && super::usage::related(&record, "PreferenceForAgent")? == vec![agent.clone()]

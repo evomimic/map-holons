@@ -89,6 +89,16 @@ impl HolonDescriptor {
         self.derived_fields.read(&self.holon, |result| result.instance_versioning_allowed())
     }
 
+    /// Uses prepared facts when available without initiating a schema-construction dance.
+    pub(crate) fn instance_versioning_allowed_for_assembly(&self) -> Result<bool, HolonError> {
+        if let Some(prepared) = super::EffectiveHolonDescriptor::find_prepared(&self.holon)? {
+            return prepared.instance_versioning_allowed();
+        }
+        super::prepared_schema::prepare_instance_versioning_permission(&super::ancestors(
+            &self.holon,
+        )?)?
+    }
+
     /// Returns effective instance property descriptors across this descriptor's inheritance chain.
     /// Default population uses this while assembling preparation requests; ordinary
     /// consumers acquire the effective descriptor instead.

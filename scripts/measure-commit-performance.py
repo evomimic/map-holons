@@ -136,11 +136,6 @@ def summarize(logs, expected_samples=6, variant="prefetch", assessment="standard
                                  "commit-registry-ingress.cache_misses"]
                 if host_snapshot_policy == "required":
                     required += [f"commit-host-snapshot.{field}" for field in ["construction_us", "entries", "shipped_holons"]]
-                if mode == "graph-only-overlap":
-                    for field, minimum in [("overlap_buckets", 1), ("binding_interpretations", 1), ("target_identities", 2), ("target_keys", 2)]:
-                        metric = f"commit-graph-only.PreparedProducts.{field}"
-                        if sample["metrics"].get(metric, 0) < minimum:
-                            raise ValueError(f"Missing overlap branch evidence {metric} in {log}")
                 if variant == "prefetch" and preparation_substrate == "declared-demand" and assessment == "standard":
                     # Declared demand labels prefetch by consumer role; any role establishes eager prefetch.
                     if not any(key.startswith("commit-preparation-operation.MembershipPrefetch.") and key.endswith(".elapsed_us")
@@ -213,7 +208,7 @@ def main():
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--samples", type=int, default=6)
     parser.add_argument("--subjects", type=int, default=1)
-    parser.add_argument("--mode", choices=["create", "visualizer-slot", "descriptor", "new-version", "mixed", "no-op", "graph-only", "graph-only-overlap"], default="create", help="create: VisualizerUsage instances; visualizer-slot: VisualizerSlot instances; descriptor: one new HolonType descriptor and its affected saved Schema; new-version: one property-only successor of a saved non-root version")
+    parser.add_argument("--mode", choices=["create", "visualizer-slot", "descriptor", "new-version", "mixed", "no-op", "graph-only"], default="create", help="create: VisualizerUsage instances; visualizer-slot: VisualizerSlot instances; descriptor: one new HolonType descriptor and its affected saved Schema; new-version: one property-only successor of a saved non-root version")
     parser.add_argument("--anchor-evidence-policy", choices=["per-new-version", "retired"], default="retired", help="Expected evidence path in the guest artifact; saved in capture metadata")
     parser.add_argument("--variant", choices=["prefetch", "on-demand"], default="prefetch")
     parser.add_argument("--readiness-cases", action="store_true")
@@ -236,7 +231,7 @@ def main():
         parser.error("--registry-population must be nonnegative")
     if args.runs < 1 or args.samples < 2 or args.subjects < 1:
         parser.error("--runs must be positive and --samples must be at least two")
-    if args.mode in ["descriptor", "new-version", "mixed", "no-op", "graph-only", "graph-only-overlap"] and (args.subjects != 1 or args.readiness_cases):
+    if args.mode in ["descriptor", "new-version", "mixed", "no-op", "graph-only"] and (args.subjects != 1 or args.readiness_cases):
         parser.error(f"--mode {args.mode} measures one subject per Commit without readiness cases")
     if args.link_profile and args.mode != "create":
         parser.error("--link-profile supports only --mode create")

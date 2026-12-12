@@ -1,18 +1,19 @@
 use super::{
     holon_pool::{HolonPool, StagedHolonPool},
     nursery_access_internal::NurseryAccessInternal,
+    transient_holon_manager::ToHolonCloneModel,
     Holon,
 };
 use crate::core_shared_objects::transactions::{
     TransactionContext, TransactionContextHandle, TxId,
 };
 use crate::{
-    core_shared_objects::StagedHolon,
+    core_shared_objects::{holon::StagedState, StagedHolon},
     reference_layer::{HolonStagingBehavior, StagedReference, TransientReference},
-    HolonReference, NurseryAccess, ReadableHolon, SmartReference, WritableHolon,
+    HolonReference, NurseryAccess, SmartReference, WritableHolon,
 };
 use base_types::{BaseValue, MapString};
-use core_types::{HolonError, HolonId, TemporaryId};
+use core_types::{HolonError, HolonId, LocalId, TemporaryId};
 use std::{
     any::Any,
     sync::{Arc, RwLock, Weak},
@@ -41,11 +42,7 @@ pub struct Nursery {
 impl Nursery {
     // /// Creates a new Nursery with an empty HolonPool
     pub fn new(tx_id: TxId, context: Weak<TransactionContext>) -> Self {
-        Self {
-            tx_id,
-            context,
-            staged_holons: Arc::new(RwLock::new(StagedHolonPool(HolonPool::new()))),
-        }
+        Self { tx_id, context, staged_holons: Arc::new(RwLock::new(StagedHolonPool::new())) }
     }
 
     /// Stages a new holon.
@@ -63,14 +60,24 @@ impl Nursery {
                 e
             ))
         })?;
-        let id = pool.insert_holon(Holon::Staged(holon))?;
+        let id = pool.pool.insert_holon(Holon::Staged(holon))?;
         Ok(id)
+    }
+
+    pub(super) fn committed_registration(
+        &self,
+        source: &LocalId,
+    ) -> Result<Option<TemporaryId>, HolonError> {
+        self.staged_holons
+            .read()
+            .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
+            .registration(source, true)
     }
 
     /// Provides exclusive access during transaction-level pool adoption.
     pub(super) fn with_staged_pool(
         &self,
-        update: impl FnOnce(&mut HolonPool) -> Result<(), HolonError>,
+        update: impl FnOnce(&mut StagedHolonPool) -> Result<(), HolonError>,
     ) -> Result<(), HolonError> {
         let mut pool = self
             .staged_holons
@@ -147,34 +154,36 @@ impl NurseryAccess for Nursery {
 impl HolonStagingBehavior for Nursery {
     // Caller is assuming there is only one, returns duplicate error if multiple.
     fn get_staged_holon_by_base_key(&self, key: &MapString) -> Result<StagedReference, HolonError> {
-        let pool = self.staged_holons.read().map_err(|e| {
-            HolonError::FailedToAcquireLock(format!(
-                "Failed to acquire read lock on staged_holons: {}",
-                e
-            ))
-        })?;
-        let id = pool.get_id_by_base_key(key)?;
-        self.to_validated_staged_reference(&id)
+        let mut matches = self.get_staged_holons_by_base_key(key)?;
+        if matches.len() > 1 {
+            return Err(HolonError::DuplicateError("Holons".into(), format!("key: {key}")));
+        }
+        matches.pop().ok_or_else(|| HolonError::HolonNotFound(format!("for key: {key}")))
     }
 
     fn get_staged_holons_by_base_key(
         &self,
         key: &MapString,
     ) -> Result<Vec<StagedReference>, HolonError> {
-        let mut staged_references = Vec::new();
-        let pool = self.staged_holons.read().map_err(|e| {
-            HolonError::FailedToAcquireLock(format!(
-                "Failed to acquire read lock on staged_holons: {}",
-                e
-            ))
-        })?;
-        let ids = pool.get_ids_by_base_key(key)?;
-        for id in ids {
-            let validated_staged_reference = self.to_validated_staged_reference(&id)?;
-            staged_references.push(validated_staged_reference);
+        let handle = self.require_handle()?;
+        let pool = self
+            .staged_holons
+            .read()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+        let mut references = Vec::new();
+        for id in pool.get_ids_by_base_key(key)? {
+            let entry = pool.get_holon_by_id(id)?;
+            let holon =
+                entry.read().map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+            if matches!(&*holon, Holon::Staged(staged) if staged.staged_state() != &StagedState::Abandoned)
+            {
+                references.push(StagedReference::from_temporary_id(handle.clone(), id));
+            }
         }
-
-        Ok(staged_references)
+        if references.is_empty() {
+            return Err(HolonError::HolonNotFound(format!("for key: {key}")));
+        }
+        Ok(references)
     }
 
     /// Does a lookup by full (unique) key on staged holons.
@@ -261,26 +270,42 @@ impl HolonStagingBehavior for Nursery {
             }
         };
 
-        // Snapshot the persisted properties before cloning. `clone_holon` attempts default
-        // population on the clone (see `TransactionContext::clone_holon`), so this comparison
-        // captures defaults added without changing the persisted source.
-        let source_properties = current_version.into_model()?.property_map;
-        // Clone through the reference layer so cached persisted relationships are preserved.
-        let cloned_transient =
-            self.require_context()?.clone_holon(&HolonReference::Smart(current_version.clone()))?;
-        let clone_model = cloned_transient.raw_holon_clone_model()?;
-        let defaults_changed_properties = clone_model.properties != source_properties;
-        let mut staged_holon =
-            StagedHolon::new_for_update_from_clone_model(clone_model, source_local_id)?;
-        // Defaults added to the clone are explicit content changes. A graph-only
-        // commit would reuse the saved node and silently discard those additions.
-        if defaults_changed_properties {
-            staged_holon.note_property_mutation()?;
+        let context = self.require_context()?;
+        context.ensure_staging_allowed()?;
+        if !current_version.space_read_handle().same_space(&context.space_read_handle()) {
+            return Err(HolonError::InvalidParameter(
+                "stage_new_version requires a saved source in the transaction's Space".into(),
+            ));
+        }
+        let handle = self.require_handle()?;
+        {
+            let pool = self
+                .staged_holons
+                .read()
+                .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+            if let Some(id) = pool.registration(&source_local_id, false)? {
+                return Ok(StagedReference::from_temporary_id(handle, &id));
+            }
         }
 
+        // Snapshot exactly the saved state. Default edits use the normal write API
+        // so constructing an update never implicitly requires successor permission.
+        // Read through the reference layer outside the Nursery lock.
+        let mut staged_holon = StagedHolon::new_for_update_from_clone_model(
+            current_version.holon_clone_model()?,
+            source_local_id.clone(),
+        )?;
         staged_holon.record_staging_predecessor(current_version)?;
-        let new_id = self.stage_holon(staged_holon)?;
-        self.to_validated_staged_reference(&new_id)
+
+        let mut pool = self
+            .staged_holons
+            .write()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+        let id = match pool.registration(&source_local_id, false)? {
+            Some(id) => id,
+            None => pool.insert_update(source_local_id, staged_holon)?,
+        };
+        Ok(StagedReference::from_temporary_id(handle, &id))
     }
 }
 
@@ -298,7 +323,7 @@ impl NurseryAccessInternal for Nursery {
                 e
             ))
         })?;
-        guard.clear();
+        *guard = StagedHolonPool::new();
         Ok(())
     }
 
@@ -320,7 +345,7 @@ impl NurseryAccessInternal for Nursery {
                 e
             ))
         })?;
-        Ok(staged_pool.0.clone())
+        Ok(staged_pool.pool.clone())
     }
 
     /// Replaces the current staged holons with those from the provided `HolonPool`.
@@ -331,7 +356,7 @@ impl NurseryAccessInternal for Nursery {
                 e
             ))
         })?;
-        guard.import_pool(pool); // Mutates the existing pool
+        *guard = pool.try_into()?;
         Ok(())
     }
 
@@ -356,16 +381,14 @@ mod tests {
     use super::*;
     use crate::{
         core_shared_objects::{
-            holon::{SavedHolon, StagedState},
-            holon_behavior::ReadableHolonState,
-            space_manager::HolonSpaceManager,
-            RelationshipMap, ServiceRoutingPolicy,
+            holon::SavedHolon, holon_behavior::ReadableHolonState,
+            space_manager::HolonSpaceManager, RelationshipMap, ServiceRoutingPolicy,
         },
         reference_layer::{HolonServiceApi, ReadableHolon},
         HolonCollection,
     };
     use base_types::{BaseValue, MapInteger, MapString};
-    use core_types::{LocalId, PropertyMap, PropertyName, RelationshipName};
+    use core_types::{PropertyMap, PropertyName, RelationshipName};
     use std::any::Any;
     use type_names::{CorePropertyTypeName, CoreRelationshipTypeName, ToRelationshipName};
 
@@ -395,8 +418,10 @@ mod tests {
                 ("saved-source-type", "SavedSource")
             } else if id == &Self::described_by_id() {
                 ("saved-source-described-by", "DescribedBy")
+            } else if id == &LocalId(vec![204]) {
+                ("chapters", "Chapters")
             } else if id == &Self::declared_relationship_type_id() {
-                ("declared-relationship-type", "DeclaredRelationshipType")
+                ("DeclaredRelationshipType.RelationshipType", "DeclaredRelationshipType")
             } else {
                 return None;
             };
@@ -410,6 +435,18 @@ mod tests {
                 CorePropertyTypeName::TypeName.as_property_name(),
                 BaseValue::StringValue(MapString(type_name.into())),
             );
+            properties.insert(
+                CorePropertyTypeName::InstanceVersioningAllowed.as_property_name(),
+                BaseValue::BooleanValue(base_types::MapBoolean(true)),
+            );
+            if id == &LocalId(vec![204]) {
+                for flag in
+                    [CorePropertyTypeName::IsOrdered, CorePropertyTypeName::AllowsDuplicates]
+                {
+                    properties
+                        .insert(flag.as_property_name(), BaseValue::BooleanValue(true.into()));
+                }
+            }
             Some(SavedHolon::new(id.clone(), properties, None, MapInteger(1)))
         }
 
@@ -431,6 +468,15 @@ mod tests {
                         HolonId::Local(Self::descriptor_id()),
                         MapString("saved-source-type".into()),
                     )])?;
+                }
+                if name == "Chapters" {
+                    let chapter = HolonReference::smart_with_key(
+                        context.space_read_handle(),
+                        HolonId::Local(Self::descriptor_id()),
+                        "chapter".into(),
+                    );
+                    collection.add_references(vec![chapter.clone(), chapter])?;
+                    collection.require_occurrence_ids();
                 }
                 if name == CoreRelationshipTypeName::Predecessor.as_relationship_name().to_string()
                 {
@@ -457,8 +503,14 @@ mod tests {
                     HolonId::Local(Self::described_by_id()),
                     MapString("saved-source-described-by".into()),
                 )])?;
+                collection.add_references(vec![HolonReference::smart_with_key(
+                    context.space_read_handle(),
+                    HolonId::Local(LocalId(vec![204])),
+                    "chapters".into(),
+                )])?;
             } else if self.described
-                && source_id.local_id() == &Self::described_by_id()
+                && (source_id.local_id() == &Self::described_by_id()
+                    || source_id.local_id() == &LocalId(vec![204]))
                 && name == CoreRelationshipTypeName::Extends.as_relationship_name().to_string()
             {
                 collection.add_references(vec![HolonReference::smart_with_key(
@@ -509,6 +561,7 @@ mod tests {
             let mut relationships = RelationshipMap::new_empty();
             for relationship_name in [
                 CoreRelationshipTypeName::DescribedBy.to_relationship_name(),
+                "Chapters".to_relationship_name(),
                 CoreRelationshipTypeName::Predecessor.to_relationship_name(),
                 CoreRelationshipTypeName::InstanceRelationships.to_relationship_name(),
                 CoreRelationshipTypeName::Extends.to_relationship_name(),
@@ -616,8 +669,7 @@ mod tests {
                         .len(),
                     1
                 );
-                // The saved read surface contains Predecessor, but this fixture's
-                // descriptor declares only DescribedBy.
+                // The saved read surface contains Predecessor, which this type does not declare.
                 assert!(cloned
                     .related_holons(CoreRelationshipTypeName::Predecessor)?
                     .read()
@@ -679,10 +731,34 @@ mod tests {
     }
 
     #[test]
-    fn update_siblings_keep_candidate_ids_and_classify_definition_identity(
+    fn saved_ordered_duplicates_survive_staging_and_get_new_ids_only_for_a_new_source(
     ) -> Result<(), HolonError> {
+        let id = LocalId(vec![1, 2, 3]);
+        let source = SavedHolon::new(id.clone(), PropertyMap::new(), None, MapInteger(1));
+        let context = stage_version_test_context(id.clone(), source, None, true);
+        let saved = SmartReference::new_from_id(context.space_read_handle(), HolonId::Local(id));
+        let mut update = context.mutation().stage_new_version(saved)?;
+        let original = update.related_holons("Chapters")?.snapshot()?;
+        let ids = original.occurrence_ids().expect("saved occurrence IDs");
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1]);
+        {
+            let rc = update.get_holon_to_commit(&context)?;
+            let mut guard = rc.write().unwrap();
+            let Holon::Staged(staged) = &mut *guard else { unreachable!() };
+            staged.note_relationship_mutation(false)?;
+        }
+        assert_eq!(update.related_holons("Chapters")?.read()?.occurrence_ids(), Some(ids));
+        update.with_property_value("Title", "successor")?;
+        let successor = update.related_holons("Chapters")?.snapshot()?;
+        assert_eq!(successor.get_members(), original.get_members());
+        assert!(successor.occurrence_ids().unwrap().iter().all(|id| !ids.contains(id)));
+        Ok(())
+    }
+
+    #[test]
+    fn one_candidate_retains_edits_until_abandoned_or_published() -> Result<(), HolonError> {
         let source_id = LocalId(vec![1, 2, 3]);
-        let original_id = LocalId(vec![4, 5, 6]);
         let key = MapString("same-key".into());
         let source = SavedHolon::new(
             source_id.clone(),
@@ -690,74 +766,36 @@ mod tests {
                 CorePropertyTypeName::Key.as_property_name(),
                 BaseValue::StringValue(key.clone()),
             )]),
-            Some(original_id.clone()),
-            MapInteger(2),
+            None,
+            MapInteger(1),
         );
         let context = stage_version_test_context(source_id.clone(), source, None, true);
-        let saved = SmartReference::new_from_id(
-            context.space_read_handle(),
-            HolonId::Local(source_id.clone()),
-        );
-        let first = context.mutation().stage_new_version(saved.clone())?;
-        let second = context.mutation().stage_new_version(saved.clone())?;
-        assert_ne!(first.temporary_id(), second.temporary_id());
-        assert!(first.is_live_validation_candidate()?);
-        assert!(second.is_live_validation_candidate()?);
-        let identity = crate::DefinitionIdentity::for_reference(&saved.clone().into(), &context)?;
-        assert_ne!(identity, crate::DefinitionIdentity::Saved(HolonId::Local(original_id)));
-        for update in [&first, &second] {
-            assert_eq!(update.versioned_source_id()?, Some(source_id.clone()));
-            assert_eq!(
-                crate::DefinitionIdentity::for_reference(&update.into(), &context)?,
-                identity
-            );
-            assert!(crate::same_definition(&saved.clone().into(), &update.into())?);
-        }
-
-        // Graph-only classification retains the source definition, without
-        // collapsing the separate staged candidates in the nursery.
-        {
-            let rc = second.get_holon_to_commit(&context)?;
-            let mut holon = rc.write().unwrap();
-            let Holon::Staged(holon) = &mut *holon else { panic!("staged update") };
-            holon.note_relationship_mutation(false)?;
-        }
-        assert_eq!(second.staged_state()?, StagedState::ForUpdateGraphOnly);
+        let saved =
+            SmartReference::new_from_id(context.space_read_handle(), HolonId::Local(source_id));
+        let mut first = context.mutation().stage_new_version(saved.clone())?;
+        first.with_property_value(CorePropertyTypeName::Description, "existing edit")?;
+        context.import_staged_holons(context.export_staged_holons()?)?;
+        let repeated = context.mutation().stage_new_version(saved.clone())?;
+        assert_eq!(repeated.temporary_id(), first.temporary_id());
         assert_eq!(
-            crate::DefinitionIdentity::for_reference(&second.clone().into(), &context)?,
-            identity,
+            repeated.property_value(CorePropertyTypeName::Description)?,
+            Some(BaseValue::StringValue("existing edit".into()))
         );
-        assert!(crate::same_definition(&first.clone().into(), &second.clone().into())?);
-
-        let candidate_ids = [first.temporary_id(), second.temporary_id()];
-        for mut update in [first.clone(), second.clone()] {
-            update.with_property_value(CorePropertyTypeName::Description, "changed")?;
-            assert_eq!(update.staged_state()?, StagedState::ForUpdateNewVersion);
-            assert_eq!(
-                crate::DefinitionIdentity::for_reference(&update.clone().into(), &context)?,
-                crate::DefinitionIdentity::Staged(update.temporary_id()),
-            );
-            assert!(!crate::same_definition(&saved.clone().into(), &update.into())?);
+        first.abandon_staged_changes(&context)?;
+        let restaged = context.mutation().stage_new_version(saved.clone())?;
+        assert_ne!(restaged.temporary_id(), first.temporary_id());
+        assert_eq!(restaged.property_value(CorePropertyTypeName::Description)?, None);
+        assert_eq!(context.lookup().get_staged_holon_by_base_key(&key)?, restaged);
+        assert_eq!(context.staged_references()?.len(), 2);
+        {
+            let rc = restaged.get_holon_to_commit(&context)?;
+            let mut holon = rc.write().unwrap();
+            let Holon::Staged(staged) = &mut *holon else { panic!("staged update") };
+            staged.to_committed(LocalId(vec![7, 8, 9]))?;
         }
-        assert_ne!(
-            crate::DefinitionIdentity::for_reference(&first.clone().into(), &context)?,
-            crate::DefinitionIdentity::for_reference(&second.clone().into(), &context)?,
-        );
-        assert_eq!(candidate_ids, [first.temporary_id(), second.temporary_id()]);
-        let enumerated = context.lookup().get_staged_holons_by_base_key(&key)?;
-        assert_eq!(enumerated.len(), 2);
-        for id in &candidate_ids {
-            assert!(enumerated.iter().any(|candidate| &candidate.temporary_id() == id));
-        }
-
-        // A matching base key does not establish replacement ancestry.
-        let transient = context.mutation().new_holon(Some(key))?;
-        let create = context.mutation().stage_new_holon(transient)?;
-        assert_eq!(create.versioned_source_id()?, None);
-        let create_identity =
-            crate::DefinitionIdentity::for_reference(&create.clone().into(), &context)?;
-        assert_eq!(create_identity, crate::DefinitionIdentity::Staged(create.temporary_id()));
-        assert_ne!(create_identity, identity);
+        assert!(restaged.abandon_staged_changes(&context).is_err());
+        assert_eq!(context.mutation().stage_new_version(saved)?, restaged);
+        assert_eq!(context.staged_references()?.len(), 2);
         Ok(())
     }
 
@@ -798,7 +836,16 @@ mod tests {
             let create = context
                 .mutation()
                 .stage_new_holon(context.mutation().new_holon(Some(key.clone()))?)?;
-            let clone = context.mutation().stage_new_from_clone(saved.into(), key)?;
+            let other =
+                context.mutation().stage_new_from_clone(saved.clone().into(), "other".into())?;
+            let clone = context.mutation().stage_new_from_clone(saved.clone().into(), key)?;
+            assert_ne!(other.temporary_id(), clone.temporary_id());
+            assert_eq!(other.versioned_source_id()?, None);
+            assert_eq!(clone.versioned_source_id()?, None);
+            assert_eq!(
+                context.mutation().stage_new_version(saved)?.staged_state()?,
+                StagedState::ForUpdateNewVersion
+            );
             for candidate in [&create, &clone] {
                 assert_eq!(candidate.staged_state()?, StagedState::ForCreate);
                 assert_eq!(

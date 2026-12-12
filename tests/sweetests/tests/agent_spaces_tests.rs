@@ -194,12 +194,27 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
         let previous =
             SmartReference::new_from_id(context.space_read_handle(), predecessor.clone());
         let mut next = context.mutation().stage_new_version(previous).unwrap();
+        let interior = context.get_space_holon().unwrap().unwrap();
+        next.add_related_holons("HasInterior", vec![interior.clone()]).unwrap();
+        assert!(matches!(
+            next.remove_related_holons("HasInterior", vec![interior.clone()]),
+            Err(HolonError::InvalidRelationship(..))
+        ));
+        assert_eq!(members(&next.clone().into(), "HasInterior"), vec![interior.clone()]);
         next.with_property_value(property, value).unwrap();
         next.with_property_value(
             CorePropertyTypeName::Key,
             if property == "FirstName" { "Smith.Jane" } else { "Smith.Jane.Marie" },
         )
         .unwrap();
+
+        let reused = context.mutation().stage_new_version_from_id(predecessor.clone()).unwrap();
+        assert_eq!(reused.temporary_id(), next.temporary_id());
+        assert_eq!(reused.property_value(property).unwrap(), Some(value.to_base_value()));
+        assert!(matches!(
+            next.remove_related_holons("HasInterior", vec![interior]),
+            Err(HolonError::InvalidRelationship(..))
+        ));
 
         status(
             &execute(&runtime, &context, TransactionAction::Commit).await,

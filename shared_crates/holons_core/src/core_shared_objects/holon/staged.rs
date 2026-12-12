@@ -457,13 +457,35 @@ impl StagedHolon {
         self.touched_relationship_names.insert(relationship_name.clone());
     }
 
+    /// Graph edits still address the saved source. Only the first promotion
+    /// creates a new source and therefore a new set of occurrence identities.
+    fn promote_to_successor(&mut self) -> Result<(), HolonError> {
+        for collection in self.staged_relationships.map.values_mut() {
+            if let Some(lock) = Arc::get_mut(collection) {
+                lock.get_mut()
+                    .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
+                    .renew_occurrence_ids();
+            } else {
+                // A caller may still hold a read view of the original source.
+                let mut copy = collection
+                    .read()
+                    .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
+                    .clone();
+                copy.renew_occurrence_ids();
+                *collection = Arc::new(RwLock::new(copy));
+            }
+        }
+        self.staged_state = StagedState::ForUpdateNewVersion;
+        Ok(())
+    }
+
     /// Notes a content mutation and escalates existing-holon updates to a new version.
     pub fn note_property_mutation(&mut self) -> Result<(), HolonError> {
         self.is_accessible(AccessType::Write)?;
 
         match self.staged_state {
             StagedState::ForUpdate | StagedState::ForUpdateGraphOnly => {
-                self.staged_state = StagedState::ForUpdateNewVersion;
+                self.promote_to_successor()?;
             }
             StagedState::ForCreate | StagedState::ForUpdateNewVersion => {}
             StagedState::Abandoned | StagedState::Committed(_) => {
@@ -485,7 +507,7 @@ impl StagedHolon {
                 self.staged_state = StagedState::ForUpdateGraphOnly;
             }
             (StagedState::ForUpdate | StagedState::ForUpdateGraphOnly, true) => {
-                self.staged_state = StagedState::ForUpdateNewVersion;
+                self.promote_to_successor()?;
             }
             (
                 StagedState::ForCreate

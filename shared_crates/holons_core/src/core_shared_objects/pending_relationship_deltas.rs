@@ -1,4 +1,4 @@
-//! Mutation-time summaries for supported graph-only overlap assessment.
+//! Mutation-time summaries for graph-only persistence and Commit admission.
 use crate::HolonReference;
 use core_types::{HolonId, TemporaryId};
 use serde::{Deserialize, Serialize};

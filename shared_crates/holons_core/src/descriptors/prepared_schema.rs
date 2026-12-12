@@ -70,17 +70,7 @@ impl PreparedRelationship {
             updateable: derived.direction == RelationshipDirection::Declared,
             navigation: Some(navigation),
             membership_fixed_at_first_commit: Some(membership_fixed_at_first_commit),
-            target_binding: Some(prepare_local_fact(
-                holon,
-                CorePropertyTypeName::TargetBinding,
-                "Enum",
-                |value| match value {
-                    BaseValue::EnumValue(value) => {
-                        Some(TargetBinding::from_enum_name(value.0 .0.as_str()))
-                    }
-                    _ => None,
-                },
-            )?),
+            target_binding: Some(prepare_target_binding(holon)?),
             is_definitional: Some(prepare_boolean_fact(
                 holon,
                 CorePropertyTypeName::IsDefinitional,
@@ -281,8 +271,18 @@ pub(crate) fn prepare_fixed_membership(
     )))
 }
 
+/// Prepares the local physical-target binding with readable defects retained.
+pub(super) fn prepare_target_binding(
+    holon: &HolonReference,
+) -> Result<Result<TargetBinding, HolonError>, HolonError> {
+    prepare_local_fact(holon, CorePropertyTypeName::TargetBinding, "Enum", |value| match value {
+        BaseValue::EnumValue(value) => Some(TargetBinding::from_enum_name(value.0 .0.as_str())),
+        _ => None,
+    })
+}
+
 /// Reads one completed local Boolean; the outer Result reports read failures only.
-fn prepare_boolean_fact(
+pub(super) fn prepare_boolean_fact(
     holon: &HolonReference,
     property: CorePropertyTypeName,
 ) -> Result<Result<bool, HolonError>, HolonError> {

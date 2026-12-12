@@ -19,7 +19,8 @@ fn keyed_fixture(versions: &[(&str, &str, Option<&str>)]) -> Result<Fixture, Hol
     let mut f = readiness_fixture()?;
     f.node("Predecessor.KeyTestRelationship")?
         .with_property_value("TypeName", "Predecessor")?
-        .with_property_value("DefinesInstanceTypeKind", false)?;
+        .with_property_value("DefinesInstanceTypeKind", false)?
+        .with_property_value("MembershipFixedAtFirstCommit", false)?;
     f.link(
         "Predecessor.KeyTestRelationship",
         CoreRelationshipTypeName::Extends,
@@ -90,8 +91,7 @@ fn saved_and_live_collisions_preserve_binding_and_declaring_identity() -> Result
 }
 
 #[test]
-fn same_lineage_siblings_pass_but_same_key_continuations_check_other_lineages(
-) -> Result<(), HolonError> {
+fn distinct_exact_sources_can_share_a_lineage_and_key() -> Result<(), HolonError> {
     for collision in [false, true] {
         let versions = if collision {
             vec![("Source", "A", None), ("Other", "A", None)]
@@ -104,7 +104,7 @@ fn same_lineage_siblings_pass_but_same_key_continuations_check_other_lineages(
         };
         let f = keyed_fixture(&versions)?;
         let a = f.stage_update_of_with("Source", |_| Ok(()))?;
-        let b = f.stage_update_of_with("Source", |_| Ok(()))?;
+        let b = f.stage_update_of_with(if collision { "Other" } else { "V2" }, |_| Ok(()))?;
         let report = validate_commit_candidates(&f.context, &[a.clone(), b.clone()])?;
         assert_eq!(
             key_findings(&report).len(),
@@ -176,7 +176,7 @@ fn new_clones_collide_but_intermediate_abandoned_and_different_complete_keys_do_
 
 #[test]
 fn evidence_is_reused_once_per_exact_key_and_skipped_for_non_claims() -> Result<(), HolonError> {
-    let f = keyed_fixture(&[("Source", "A", None)])?;
+    let f = keyed_fixture(&[("Source", "A", None), ("Other", "B", None)])?;
     let a = create(&f, "New")?;
     let b = create(&f, "New")?;
     let mut events = Vec::new();
@@ -198,7 +198,7 @@ fn evidence_is_reused_once_per_exact_key_and_skipped_for_non_claims() -> Result<
         1
     );
     let no_op = f.stage_update_of("Source")?;
-    let graph = f.stage_update_of("Source")?;
+    let graph = f.stage_update_of("Other")?;
     {
         let rc = graph.get_holon_to_commit(&f.context)?;
         let mut guard = rc.write().unwrap();

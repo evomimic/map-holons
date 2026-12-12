@@ -58,6 +58,7 @@ pub fn stage_descriptor(context: &Arc<TransactionContext>, key: &str) -> StagedR
         ("DefinesInstanceTypeKind", false.to_base_value()),
         ("IsAbstractType", false.to_base_value()),
         ("InstanceDeletionAllowed", true.to_base_value()),
+        ("InstanceVersioningAllowed", true.to_base_value()),
     ] {
         descriptor.with_property_value(name, value).unwrap();
     }

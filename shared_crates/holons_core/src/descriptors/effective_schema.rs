@@ -56,6 +56,11 @@ pub(super) struct EffectiveCollection {
     pub occurrences: Vec<EffectiveContribution>,
 }
 
+struct RestoredLifecycle {
+    versioning: Option<Result<bool, HolonError>>,
+    relationships: Vec<super::PreparedRelationship>,
+}
+
 /// A schema snapshot with no transient allocations and no source-schema validation.
 /// References remain bound handles. Discard this snapshot after a contributing schema edit.
 /// Navigation and semantic-name indexes are computed at most once, when requested.
@@ -63,6 +68,9 @@ pub struct ComputedEffectiveSchema {
     pub target: HolonReference,
     pub lineage: Vec<HolonReference>,
     pub(super) collections: Vec<EffectiveCollection>,
+    // Preserve the decoded lifecycle facts when restoring a saved descriptor.
+    // A fresh schema uses its already computed lineage and declarations instead.
+    restored: Option<Box<RestoredLifecycle>>,
     navigation: OnceLock<Result<Vec<EffectiveContribution>, HolonError>>,
     properties: OnceLock<Result<EffectiveNameIndex, HolonError>>,
     relationships: OnceLock<Result<EffectiveNameIndex, HolonError>>,
@@ -72,6 +80,26 @@ pub struct ComputedEffectiveSchema {
 }
 
 impl ComputedEffectiveSchema {
+    /// Prepares restrictive versioning permission from the already computed ancestry.
+    /// Readable policy defects are retained separately from failures to read evidence.
+    pub fn prepare_instance_versioning_allowed(
+        &self,
+    ) -> Result<Result<bool, HolonError>, HolonError> {
+        if let Some(metadata) = &self.restored {
+            return Ok(metadata.versioning.clone().unwrap_or_else(|| {
+                Err(HolonError::InvalidParameter(
+                    "Missing prepared instance versioning permission".into(),
+                ))
+            }));
+        }
+        super::prepared_schema::prepare_instance_versioning_permission(&self.lineage)
+    }
+
+    /// Reuses the exact relationship facts decoded during saved schema restoration.
+    pub fn restored_relationships(&self) -> Option<&[super::PreparedRelationship]> {
+        self.restored.as_ref().map(|metadata| metadata.relationships.as_slice())
+    }
+
     /// Restores occurrence evidence from a prepared saved-schema result without Extends reads.
     pub fn from_prepared(descriptor: &super::EffectiveHolonDescriptor) -> Result<Self, HolonError> {
         crate::core_shared_objects::read_observations::observe_attempt(
@@ -146,6 +174,10 @@ impl ComputedEffectiveSchema {
             target,
             lineage,
             collections: restored,
+            restored: Some(Box::new(RestoredLifecycle {
+                versioning: metadata.instance_versioning_allowed,
+                relationships: metadata.relationships,
+            })),
             navigation,
             properties: OnceLock::new(),
             relationships: OnceLock::new(),
@@ -329,6 +361,7 @@ impl ComputedEffectiveSchema {
             target,
             lineage,
             collections: resolved,
+            restored: None,
             navigation: OnceLock::new(),
             properties: OnceLock::new(),
             relationships: OnceLock::new(),

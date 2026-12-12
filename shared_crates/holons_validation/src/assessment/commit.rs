@@ -10,8 +10,7 @@ use crate::{
     CommitAssessment, CommitValidationReport, ConstraintDeclarationAssessment,
     DescriptorRuleProducts, ValidationCollector, ValidationObservations, ValueValidationContext,
 };
-use core_types::{CommitValidationViolationKind, HolonError, HolonId, TemporaryId};
-use holons_core::core_shared_objects::{holon::StagedState, Holon};
+use core_types::{CommitValidationViolationKind, HolonError, TemporaryId};
 use holons_core::{
     core_shared_objects::transactions::TransactionContext,
     descriptors::{resolve_describing_type, SchemaOwnershipKind},
@@ -22,7 +21,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
-use type_names::{CoreDefinitionRole, CoreRelationshipTypeName, CoreValidationRuleName};
+use type_names::{CoreDefinitionRole, CoreValidationRuleName};
 
 /// Shares universal contracts by exact meta-type identity within this assessment.
 /// Only diagnosed descriptor subjects can receive the abstract exemption.
@@ -129,71 +128,34 @@ fn assess_commit_candidates_with_observer<'a>(
     if candidates.is_empty() {
         return Ok((PreparedAssessment::default(), ValidationObservations::default()));
     }
-    ensure_staged_ancestry_invariant(context, candidates)?;
     require_distinct_live_candidates(candidates)?;
-    let collector = ValidationCollector::default();
-    construct_assessment_with_observer(context, candidates, collector, &mut observer)?
-        .assess(&mut observer)
-}
-
-/// Checks constructor-owned ancestry before assessment, including updates assembled through
-/// ungoverned operations or wire reconstruction. Reads only staged memory; malformed ancestry
-/// must never be repaired after assessment or replayed onto a graph-only source.
-fn ensure_staged_ancestry_invariant(
-    context: &Arc<TransactionContext>,
-    candidates: &[StagedReference],
-) -> Result<(), HolonError> {
-    let predecessor = CoreRelationshipTypeName::Predecessor.as_relationship_name();
-    for candidate in candidates {
-        holons_core::assert_reference_transaction_compatible(&candidate.into(), context)?;
-        let rc_holon = candidate.get_holon_to_commit(context)?;
-        let holon = rc_holon.read().map_err(|error| {
-            HolonError::FailedToAcquireLock(format!("Reading staged ancestry: {error}"))
-        })?;
-        let Holon::Staged(staged) = &*holon else {
-            return Err(HolonError::InvalidType("Expected a staged candidate".into()));
-        };
-        if !matches!(
-            staged.staged_state(),
-            StagedState::ForUpdate
-                | StagedState::ForUpdateGraphOnly
-                | StagedState::ForUpdateNewVersion
-        ) {
-            continue;
-        }
-        let collection = staged.get_staged_relationship(&predecessor)?;
-        let collection = collection.read().map_err(|error| {
-            HolonError::FailedToAcquireLock(format!("Reading staged Predecessor: {error}"))
-        })?;
-        let members = collection.get_members();
-        let source = staged.versioned_source_id_ref();
-        let exact_source = match members.as_slice() {
-            [HolonReference::Smart(reference)] => {
-                source.is_some_and(|source| reference.holon_id() == HolonId::Local(source.clone()))
-            }
-            _ => false,
-        };
-        let touched = staged.touched_relationship_names().contains(&predecessor);
-        if !exact_source || touched {
-            return Err(HolonError::InvalidState(format!(
-                "Candidate {} requires one untouched Predecessor naming saved source {:?}; \
-                 observed Predecessor {:?}, touched={touched}",
-                candidate.reference_id_string(),
-                source,
-                members.iter().map(HolonReference::reference_id_string).collect::<Vec<_>>(),
-            )));
-        }
+    let mut collector = ValidationCollector::default();
+    let mut sources = super::lifecycle::group_updates(context, candidates)?;
+    if super::lifecycle::reject_duplicate_updates(context, &sources, &mut collector)? {
+        return finish_assessment(candidates, collector, true);
     }
-    Ok(())
+    crate::assessment::phases::observe_operation(
+        &mut observer,
+        "SavedGovernors",
+        "Assessment",
+        || super::lifecycle::resolve_governors(&mut sources, &mut collector),
+    )?
+    .observe(&mut observer);
+    if !collector.violations().is_empty() {
+        return finish_assessment(candidates, collector, true);
+    }
+    construct_assessment_with_observer(context, candidates, collector, sources, &mut observer)?
+        .assess(&mut observer)
 }
 
 /// Preserve Commit's carrier grouping and finding order without installing outcomes.
 fn finish_assessment<'a>(
     candidates: &'a [StagedReference],
     collector: ValidationCollector,
+    admission_only: bool,
 ) -> Result<(PreparedAssessment<'a>, ValidationObservations), HolonError> {
     let (report, observations) = collector.into_parts();
-    Ok((PreparedAssessment::from_scope(candidates, report)?, observations))
+    Ok((PreparedAssessment::from_scope(candidates, report, admission_only)?, observations))
 }
 
 /// Immutable prepared inputs and their cache leases live until assessment finishes.
@@ -215,13 +177,20 @@ pub(crate) fn construct_assessment<'a, 'candidates>(
     candidates: &'candidates [StagedReference],
     collector: ValidationCollector,
 ) -> Result<ConstructedAssessment<'a, 'candidates>, HolonError> {
-    construct_assessment_with_observer(context, candidates, collector, &mut |_| {})
+    construct_assessment_with_observer(
+        context,
+        candidates,
+        collector,
+        Default::default(),
+        &mut |_| {},
+    )
 }
 
 pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
     context: &'a Arc<TransactionContext>,
     candidates: &'candidates [StagedReference],
     mut collector: ValidationCollector,
+    updates: super::lifecycle::SavedUpdates<'_>,
     observer: &mut impl FnMut(crate::AssessmentEvent),
 ) -> Result<ConstructedAssessment<'a, 'candidates>, HolonError> {
     observer(crate::AssessmentEvent::Phase(crate::AssessmentPhase::SubjectPreparation));
@@ -250,7 +219,10 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
                 "PreparedDefinition",
                 || diagnoses.get(&definition).map(|diagnosis| (*diagnosis).clone()),
             )?;
-            let describing_type = resolve_describing_type(&definition)?;
+            let describing_type = match updates.governors.get(&definition) {
+                Some(governor) => DescribingTypeResolution::Unique(governor.clone()),
+                None => resolve_describing_type(&definition)?,
+            };
             let governing_lineage =
                 if let DescribingTypeResolution::Unique(descriptor) = &describing_type {
                     if holons_core::same_definition(descriptor, &definition)? {
@@ -364,12 +336,14 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
             diagnoses,
             observer,
         )?;
+    crate::assessment::phases::observe_operation(observer, "SavedLifecycle", "Assessment", || {
+        super::lifecycle::assess_updates(context, &updates, &packages, &mut collector)
+    })?
+    .observe(observer);
     let owner_contracts = prepared
         .iter()
         .map(|subject| match &subject.prerequisites.describing_type {
-            DescribingTypeResolution::Unique(governor) => {
-                packages.declaring_owner_contract(governor)
-            }
+            DescribingTypeResolution::Unique(governor) => packages.governing_contract(governor),
             _ => Ok(None),
         })
         .collect::<Result<Vec<_>, HolonError>>()?;
@@ -382,19 +356,6 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
     for (subject, declaring_owners) in prepared.iter_mut().zip(owner_evidence) {
         subject.declaring_owners = declaring_owners;
     }
-    crate::assessment::phases::observe_operation(
-        observer,
-        "GraphOnlyClassification",
-        "Assessment",
-        || {
-            crate::assessment::graph_only_deltas::classify_graph_only_delta_overlaps(
-                context,
-                candidates,
-                Some(&packages),
-                &mut collector,
-            )
-        },
-    )?;
     let binding_contributions = packages.binding_contributions();
     let binding_roles = crate::assessment::phases::observe_operation(
         observer,
@@ -699,7 +660,7 @@ impl<'candidates> ConstructedAssessment<'_, 'candidates> {
         }
         observer(crate::AssessmentEvent::Preparation(packages.preparation_metrics()));
         observer(crate::AssessmentEvent::Coverage(collector.observations().clone()));
-        finish_assessment(candidates, collector)
+        finish_assessment(candidates, collector, false)
     }
 }
 

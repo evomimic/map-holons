@@ -104,6 +104,7 @@ pub fn commit_scalar_constraints_fixture() -> Result<DancesTestCase, HolonError>
             fields.insert("IsAbstractType".to_property_name(), false.to_base_value());
             fields.insert("DefinesInstanceTypeKind".to_property_name(), false.to_base_value());
             fields.insert("InstanceDeletionAllowed".to_property_name(), true.to_base_value());
+            fields.insert("InstanceVersioningAllowed".to_property_name(), true.to_base_value());
             fields
         } else {
             instance_properties("Title", &key)

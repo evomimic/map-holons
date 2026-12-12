@@ -19,6 +19,8 @@ pub enum CoreDefinitionRole {
     PropertyType,
     /// The `DeclaredRelationshipType.RelationshipType` role.
     DeclaredRelationshipType,
+    /// The `InverseRelationshipType.RelationshipType` role.
+    InverseRelationshipType,
     /// The `RelationshipType.TypeDescriptor` role.
     RelationshipType,
     /// The `DanceType.HolonType` role.
@@ -85,6 +87,7 @@ impl CoreDefinitionRole {
             Self::MetaHolonType => "MetaHolonType.MetaTypeDescriptor",
             Self::PropertyType => "PropertyType.TypeDescriptor",
             Self::DeclaredRelationshipType => "DeclaredRelationshipType.RelationshipType",
+            Self::InverseRelationshipType => "InverseRelationshipType.RelationshipType",
             Self::RelationshipType => "RelationshipType.TypeDescriptor",
             Self::DanceType => "DanceType.HolonType",
             Self::CommandType => "CommandType.HolonType",

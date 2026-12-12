@@ -348,8 +348,10 @@ pub fn commit(
     let _audit = crate::commit_audit::Scope::start();
     // Clone bound handles once so assessment and Pass 1 share exactly the same workset.
     let mut candidates = Vec::new();
+    let mut seen = HashSet::new();
     for reference in staged_references {
-        if reference.is_live_validation_candidate()? {
+        holons_core::assert_reference_transaction_compatible(&reference.into(), context)?;
+        if reference.is_live_validation_candidate()? && seen.insert(reference.temporary_id()) {
             candidates.push(reference.clone());
         }
     }
@@ -1827,11 +1829,6 @@ fn emit_assessment_observations(
     }
     if let Some(probe) = derivations {
         let counts = probe.finish().0;
-        // Graph-only overlap classification runs during prepared-product construction.
-        if phase == holons_validation::AssessmentPhase::PreparedProducts {
-            info!("[commit-graph-only] phase={:?} overlap_buckets={} binding_interpretations={} target_identities={} target_keys={}", phase, counts.get("graph_overlap_buckets").copied().unwrap_or(0), counts.get("graph_binding_interpretations").copied().unwrap_or(0), counts.get("graph_target_identities").copied().unwrap_or(0), counts.get("graph_target_keys").copied().unwrap_or(0));
-        }
-
         info!("[commit-derivation] phase={:?} schema_resolution_requests={} schema_builder_attempts={} schema_builder_successes={} saved_restoration_attempts={} saved_restoration_successes={} contract_contribution_resolutions={} constraint_contribution_resolutions={} structural_diagnoses={} role_walks={} registry_lookups={} frozen_product_reuses={} registry_hits={} name_index_builds={} derived_registry_lookups={} derived_registry_hits={} derived_builder_attempts={} derived_builder_successes={} derived_projection_attempts={} derived_projection_successes={}",
             phase, counts.get("schema_resolution_requests").copied().unwrap_or(0), counts.get("schema_builder_attempts").copied().unwrap_or(0), counts.get("schema_builder_successes").copied().unwrap_or(0), counts.get("saved_restoration_attempts").copied().unwrap_or(0), counts.get("saved_restoration_successes").copied().unwrap_or(0), counts.get("contract_contribution_resolutions").copied().unwrap_or(0), counts.get("constraint_contribution_resolutions").copied().unwrap_or(0), counts.get("structural_diagnoses").copied().unwrap_or(0), counts.get("role_walks").copied().unwrap_or(0), counts.get("registry_lookups").copied().unwrap_or(0), counts.get("frozen_product_reuses").copied().unwrap_or(0), counts.get("registry_hits").copied().unwrap_or(0), counts.get("name_index_builds").copied().unwrap_or(0), counts.get("derived_registry_lookups").copied().unwrap_or(0), counts.get("derived_registry_hits").copied().unwrap_or(0), counts.get("derived_builder_attempts").copied().unwrap_or(0), counts.get("derived_builder_successes").copied().unwrap_or(0), counts.get("derived_projection_attempts").copied().unwrap_or(0), counts.get("derived_projection_successes").copied().unwrap_or(0));
     }

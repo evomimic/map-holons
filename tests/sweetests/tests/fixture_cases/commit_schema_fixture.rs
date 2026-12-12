@@ -43,6 +43,7 @@ pub fn commit_cross_schema_dependency_gap_fixture() -> Result<DancesTestCase, Ho
         ("DefinesInstanceTypeKind".to_property_name(), false.to_base_value()),
         ("IsAbstractType".to_property_name(), false.to_base_value()),
         ("InstanceDeletionAllowed".to_property_name(), true.to_base_value()),
+        ("InstanceVersioningAllowed".to_property_name(), true.to_base_value()),
     ]
     .into();
     let descriptor = test_case.add_new_holon_step(

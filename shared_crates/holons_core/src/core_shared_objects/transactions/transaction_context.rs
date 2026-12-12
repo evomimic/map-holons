@@ -905,6 +905,7 @@ impl TransactionContext {
             .lock()
             .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
         self.ensure_state_transfer_allowed()?;
+        let staged = staged.try_into()?;
         self.nursery.with_staged_pool(|staged_pool| {
             self.transient_manager.with_transient_pool(|transient_pool| {
                 if let Some(id) = space_id {
@@ -915,6 +916,14 @@ impl TransactionContext {
                 Ok(())
             })
         })
+    }
+
+    /// A retained completed update still reserves its exact source during admission.
+    pub fn committed_source_registration(
+        &self,
+        source: &core_types::LocalId,
+    ) -> Result<Option<core_types::TemporaryId>, HolonError> {
+        self.nursery.committed_registration(source)
     }
 
     /// Returns the exact nursery-staged set that `commit` will process.

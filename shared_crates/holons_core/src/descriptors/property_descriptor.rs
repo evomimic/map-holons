@@ -583,8 +583,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_added_before_and_after_update_staging_preserve_saved_source(
-    ) -> Result<(), HolonError> {
+    fn explicit_default_population_on_update_preserves_saved_source() -> Result<(), HolonError> {
         use crate::core_shared_objects::holon::{SavedHolon, StagedState};
         use crate::descriptors::test_support::build_context_with_saved_holons;
         use base_types::{MapBoolean, MapInteger};
@@ -612,6 +611,12 @@ mod tests {
                 ),
             ]
             .into();
+            if n == 2 {
+                properties.insert(
+                    CorePropertyTypeName::InstanceVersioningAllowed.to_property_name(),
+                    BaseValue::BooleanValue(MapBoolean(true)),
+                );
+            }
             if n == 3 {
                 properties.insert(
                     CorePropertyTypeName::IsValueRequired.to_property_name(),
@@ -640,26 +645,11 @@ mod tests {
         let context = build_context_with_saved_holons(snapshots, edges);
         let source = crate::SmartReference::new_from_id(context.space_read_handle(), id(1));
         let before = source.into_model()?.property_map;
-        let staged = context.mutation().stage_new_version(source.clone())?;
-        assert_eq!(staged.staged_state()?, StagedState::ForUpdateNewVersion);
-        assert_eq!(
-            staged.property_value("Enabled")?,
-            Some(BaseValue::BooleanValue(MapBoolean(false)))
-        );
+        let mut staged = context.mutation().stage_new_version(source.clone())?;
+        assert_eq!(staged.staged_state()?, StagedState::ForUpdate);
+        assert_eq!(staged.property_value("Enabled")?, None);
         assert_eq!(source.into_model()?.property_map, before);
 
-        // Build a second unchanged update from an explicit source snapshot to isolate
-        // the attachment-time write from clone-time population.
-        let mut transient = context.mutation().new_holon(source.key()?)?;
-        for (name, value) in &before {
-            transient.with_property_value(name, value.clone())?;
-        }
-        let mut staged = crate::descriptors::test_support::stage_update_snapshot(
-            &context,
-            LocalId(vec![1]),
-            transient,
-        )?;
-        assert_eq!(staged.staged_state()?, StagedState::ForUpdate);
         staged
             .with_descriptor(HolonReference::smart_from_id(context.space_read_handle(), id(2)))?;
         assert_eq!(staged.staged_state()?, StagedState::ForUpdateNewVersion);

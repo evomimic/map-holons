@@ -92,23 +92,11 @@ impl MutationFacade {
         Ok(staged_reference)
     }
 
-    /// Stages a new holon as a version of the current holon.
+    /// Stages the exact saved source in the transaction's Space for possible updates.
+    /// Repeated staging returns the retained candidate, including any existing edits
+    /// or a published candidate still held by the Nursery.
     ///
-    /// This function clones the `current_version` into the staging area as an
-    /// existing-holon update context. Relationship and property mutations later
-    /// determine whether commit creates a new version or only persists graph changes
-    /// against the existing node.
-    ///
-    /// For creating an independent clone with a new key, use
-    /// [`stage_new_from_clone`].
-    ///
-    /// # Arguments
-    /// - `context`: The context to retrieve holon services.
-    /// - `current_version`: A smart reference to the current version of the holon.
-    ///
-    /// # Returns
-    /// - `Ok(StagedReference)` pointing to the newly staged holon.
-    /// - `Err(HolonError)` if staging fails.
+    /// For a new independent lineage, use [Self::stage_new_from_clone].
     pub fn stage_new_version(
         &self,
         current_version: SmartReference,

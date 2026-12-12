@@ -1,9 +1,8 @@
 use super::*;
 use crate::controller::tests::context;
 use core_types::{HolonId, LocalId};
-use holons_core::core_shared_objects::transient_holon_manager::ToHolonCloneModel;
 use holons_core::core_shared_objects::{
-    holon::{SavedHolon, StagedHolon, StagedState},
+    holon::{SavedHolon, StagedState},
     space_manager::HolonSpaceManager,
     Holon, ServiceRoutingPolicy,
 };
@@ -258,6 +257,21 @@ impl SavedRelationshipFixture {
                 CorePropertyTypeName::TypeName.as_property_name(),
                 type_name.to_base_value(),
             );
+            if byte == 202 {
+                properties.insert(
+                    CorePropertyTypeName::InstanceVersioningAllowed.as_property_name(),
+                    true.to_base_value(),
+                );
+            }
+            if [203, 204, 205].contains(&byte) {
+                for property in [
+                    CorePropertyTypeName::AllowsDuplicates,
+                    CorePropertyTypeName::IsOrdered,
+                    CorePropertyTypeName::MembershipFixedAtFirstCommit,
+                ] {
+                    properties.insert(property.as_property_name(), false.to_base_value());
+                }
+            }
             if byte == 203 || byte == 205 {
                 if let Some(flag) = if byte == 203 { Some(true) } else { is_definitional } {
                     properties.insert(
@@ -307,8 +321,7 @@ impl SavedRelationshipFixture {
 
 #[test]
 fn saved_relationship_imports_preserve_replays_and_account_for_additions() {
-    for (name, is_definitional) in
-        [("InstanceProperties", Some(true)), ("AuthoredBy", Some(false)), ("Unresolved", None)]
+    for (name, is_definitional) in [("InstanceProperties", Some(true)), ("AuthoredBy", Some(false))]
     {
         let f = SavedRelationshipFixture::new(name, is_definitional);
         let source = LoaderRefResolver::resolve_staged_write_source(&f.context, &f.source).unwrap();
@@ -346,10 +359,6 @@ fn saved_relationship_imports_preserve_replays_and_account_for_additions() {
                 .unwrap(),
                 expected_count
             );
-            if expected_count > 0 {
-                assert_eq!(source.staged_state().unwrap(), StagedState::ForUpdate);
-                source.account_for_assembled_relationship_change(name).unwrap();
-            }
             let state = if is_definitional == Some(false) {
                 StagedState::ForUpdateGraphOnly
             } else {
@@ -365,22 +374,20 @@ fn saved_relationship_imports_preserve_replays_and_account_for_additions() {
 }
 
 #[test]
-fn saved_descriptor_replacement_is_version_producing() {
+fn saved_descriptor_replacement_is_refused() {
     let f = SavedRelationshipFixture::new("AuthoredBy", Some(false));
     let source = LoaderRefResolver::resolve_staged_write_source(&f.context, &f.source).unwrap();
     let replacement = node(&f.context, "ReplacementType");
-    assert_eq!(
+    assert!(matches!(
         LoaderRefResolver::write_bootstrap_relationship(
             source.clone(),
             &"DescribedBy".to_relationship_name(),
-            vec![replacement.clone().into()],
-        )
-        .unwrap(),
-        1
-    );
-    assert!(source.is_in_state(&f.context, StagedState::ForUpdateNewVersion).unwrap());
-    assert_eq!(HolonReference::from(&source).get_descriptor().unwrap(), Some(replacement.into()));
-    assert_eq!(f.source.get_descriptor().unwrap(), Some(f.descriptor));
+            vec![replacement.into()],
+        ),
+        Err(HolonError::InvalidRelationship(..))
+    ));
+    assert!(source.is_in_state(&f.context, StagedState::ForUpdate).unwrap());
+    assert_eq!(HolonReference::from(&source).get_descriptor().unwrap(), Some(f.descriptor));
 }
 
 fn node(context: &Arc<TransactionContext>, key: &str) -> StagedReference {
@@ -560,80 +567,6 @@ fn bootstrap_subpasses_count_their_own_endpoint_work() {
     assert_eq!(result.metrics.extends.endpoint_resolution_calls, 1);
     assert_eq!(result.metrics.assembly.endpoint_resolution_calls, 0);
     assert_eq!(result.metrics.described_by.elapsed_micros, 0, "no HDK clock in unit tests");
-}
-
-/// Accounting must see declarations authored later in the same assembly pass.
-#[test]
-fn promoted_source_accounts_against_later_declarations() {
-    for (name, is_definitional) in [("AuthoredBy", false), ("AuthoredBy", true), ("Extends", true)]
-    {
-        let saved = SavedRelationshipFixture::new(name, Some(is_definitional));
-        let source =
-            LoaderRefResolver::resolve_staged_write_source(&saved.context, &saved.source).unwrap();
-        let contract = node(&saved.context, "ImportedContract");
-        let mut declaration = node(&saved.context, name);
-        let root = node(&saved.context, "DeclaredRelationshipType");
-        edge(&mut declaration, "Extends", &root);
-        declaration
-            .with_property_value(CorePropertyTypeName::IsDefinitional, is_definitional)
-            .unwrap();
-        let target = node(&saved.context, "new-target");
-        // Model the promoted source with an imported descriptor binding, independently
-        // of descriptor replacement accounting, which has its own regression test.
-        let mut model = source.holon_clone_model().unwrap();
-        let mut descriptors = HolonCollection::new_existing();
-        descriptors.add_references(vec![(&contract).into()]).unwrap();
-        let mut relationships: HashMap<_, _> = model
-            .relationships
-            .as_ref()
-            .unwrap()
-            .iter()
-            .into_iter()
-            .map(|(name, handle)| (name, handle.snapshot().unwrap()))
-            .collect();
-        relationships.insert("DescribedBy".to_relationship_name(), descriptors);
-        model.relationships = Some(RelationshipMap::from_collections(relationships).unwrap());
-        *source.get_holon_to_commit(&saved.context).unwrap().write().unwrap() = Holon::Staged(
-            StagedHolon::new_for_update_from_clone_model(
-                model,
-                saved.source.holon_id().unwrap().local_id().clone(),
-            )
-            .unwrap(),
-        );
-        let fixture = Fixture {
-            context: saved.context.clone(),
-            book: source.clone(),
-            person: target.clone(),
-            book_type: contract.clone(),
-            declared: declaration.clone(),
-        };
-        let use_reference = fixture.reference(&source, name, &target);
-        let declaration_reference =
-            fixture.reference(&contract, "InstanceRelationships", &declaration);
-        let result = LoaderRefResolver::resolve_relationships(
-            &saved.context,
-            vec![use_reference, declaration_reference],
-        )
-        .unwrap();
-        assert!(result.errors.is_empty(), "{:?}", result.errors);
-        assert_eq!(result.links_created, 2);
-        assert_eq!(
-            source.staged_state().unwrap(),
-            if is_definitional {
-                StagedState::ForUpdateNewVersion
-            } else {
-                StagedState::ForUpdateGraphOnly
-            }
-        );
-        // Replayed edges produce no additional accounting or version promotion.
-        let replay = LoaderRefResolver::resolve_relationships(
-            &saved.context,
-            vec![fixture.reference(&source, name, &target)],
-        )
-        .unwrap();
-        assert!(replay.errors.is_empty());
-        assert_eq!(replay.links_created, 0);
-    }
 }
 
 #[test]

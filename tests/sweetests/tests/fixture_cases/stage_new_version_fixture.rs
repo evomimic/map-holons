@@ -84,7 +84,7 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
 
     let graph_only_update = test_case.add_stage_new_version_step(
         &mut fixture_holons,
-        book_staged_token.clone(),
+        book_staged_token,
         None,
         staged_versions_with_same_base_key.clone(),
         None,
@@ -227,12 +227,11 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
     )?;
 
     // VERSION 2 //
-    // Stage a second version from the same original holon in order to verify that:
+    // Different exact versions of one lineage may each have a staged candidate.
+    // Staging both the original Book and its published successor verifies that:
     // a. get_staged_holon_by_base_key returns an error (>1 staged holon with that key)
     // b. get_staged_holons_by_base_key correctly returns BOTH staged holons
-    // Distinct candidates sharing a key or saved source remain independently
-    // commit-capable. This fixture stops at lookup behavior; the sibling Commit
-    // fixtures verify publication and exact persisted ancestry for shared sources.
+    // One exact saved source cannot have two candidates; repeated staging reuses it.
 
     let _version_2_token = test_case.add_stage_new_version_step(
         &mut fixture_holons,
@@ -246,16 +245,17 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
         ),
     )?;
 
-    // Third version in same transaction — now 2 staged holons share the base key
+    // Stage the published successor, a distinct exact source in the same lineage;
+    // now 2 staged holons share the base key.
     let staged_in_this_tx = MapInteger(2);
 
     let _version_3_token = test_case.add_stage_new_version_step(
         &mut fixture_holons,
-        book_staged_token,
+        staged_clone,
         None,
         staged_in_this_tx,
         Some(HolonErrorKind::DuplicateError),
-        Some("Stage New Version --- third version, expecting DuplicateError from get_staged_holon_by_base_key".to_string()),
+        Some("Stage New Version --- successor beside the original, expecting DuplicateError from get_staged_holon_by_base_key".to_string()),
     )?;
 
     // Finalize

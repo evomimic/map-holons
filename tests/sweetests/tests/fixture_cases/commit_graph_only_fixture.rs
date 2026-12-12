@@ -1,29 +1,20 @@
-//! Graph-only membership changes, compatible siblings, and version-producing snapshots.
+//! Graph-only membership changes and promotion of an edited candidate to a successor.
 use super::described_instance_helpers::add_described_instance;
-use core_types::CommitValidationViolationKind;
-use holons_core::core_shared_objects::holon::ValidationState;
 use holons_prelude::prelude::*;
 use holons_test::harness::helpers::BOOK_DESCRIPTOR_KEY;
 use holons_test::{
     DancesTestCase, ExpectedCommitCandidate, ExpectedCommitStatus, ExpectedDisposition,
-    ExpectedRejectedHolon, ExpectedValidationFinding, ExpectedValidationSubject, TestCaseInit,
+    TestCaseInit,
 };
-use integrity_core_types::HolonErrorKind;
 
 pub fn commit_disjoint_graph_additions_fixture() -> Result<DancesTestCase, HolonError> {
-    graph_siblings("Disjoint", false, false, None)
-}
-pub fn commit_identical_graph_additions_fixture() -> Result<DancesTestCase, HolonError> {
-    graph_siblings("Identical", true, false, None)
-}
-pub fn commit_graph_overlap_rejection_fixture() -> Result<DancesTestCase, HolonError> {
-    graph_siblings("RemovalConflict", false, true, None)
+    graph_edit("Disjoint", None)
 }
 pub fn commit_graph_then_version_fixture() -> Result<DancesTestCase, HolonError> {
-    graph_siblings("GraphThenVersion", false, false, Some(1))
+    graph_edit("GraphThenVersion", Some(1))
 }
 pub fn commit_version_then_graph_fixture() -> Result<DancesTestCase, HolonError> {
-    graph_siblings("VersionThenGraph", false, false, Some(0))
+    graph_edit("VersionThenGraph", Some(0))
 }
 
 /// General membership replacement, netted edits, and last-member removal through
@@ -135,24 +126,19 @@ pub fn commit_relationship_removals_fixture() -> Result<DancesTestCase, HolonErr
     Ok(test_case)
 }
 
-fn graph_siblings(
-    label: &str,
-    identical: bool,
-    remove: bool,
-    version_index: Option<usize>,
-) -> Result<DancesTestCase, HolonError> {
+fn graph_edit(label: &str, version_after: Option<usize>) -> Result<DancesTestCase, HolonError> {
     let TestCaseInit { mut test_case, fixture_context, mut fixture_holons, .. } = TestCaseInit::new(
-        format!("Graph-only siblings {label}"),
-        "Independent candidates address one saved source without snapshot substitution",
+        format!("Relationship edits {label}"),
+        "Graph edits compose on one staged candidate",
     );
     test_case.verify_committed_workset = true;
     test_case.add_load_book_person_inverse_test_schema_step(None)?;
     test_case.add_begin_transaction_step(None, None)?;
-    let mut source = add_described_instance(
+    let source = add_described_instance(
         &fixture_context,
         &mut test_case,
         &mut fixture_holons,
-        &format!("Book.GraphSiblings.{label}"),
+        &format!("Book.GraphEdits.{label}"),
         "Title",
         BOOK_DESCRIPTOR_KEY,
     )?;
@@ -168,21 +154,12 @@ fn graph_siblings(
             None,
         )?);
     }
-    if remove {
-        source = test_case.add_add_related_holons_step(
-            &mut fixture_holons,
-            source,
-            "ReferencesProperty".to_relationship_name(),
-            vec![targets[0].clone()],
-            None,
-            None,
-        )?;
-    }
     test_case.add_commit_step(&mut fixture_holons, ExpectedCommitStatus::Complete, None, None)?;
     test_case.add_begin_transaction_step(None, None)?;
-    // An explicitly staged unchanged target exercises Commit's NoAction target anchoring.
-    let unchanged_target = if version_index.is_some() {
-        let target = test_case.add_stage_new_version_step(
+
+    let mut candidates = Vec::new();
+    if version_after.is_some() {
+        let unchanged = test_case.add_stage_new_version_step(
             &mut fixture_holons,
             targets[0].clone(),
             None,
@@ -190,111 +167,53 @@ fn graph_siblings(
             None,
             None,
         )?;
-        targets[0] = target.clone();
-        Some(target)
-    } else {
-        None
-    };
-    let first = test_case.add_stage_new_version_step(
+        targets[0] = unchanged.clone();
+        candidates.push(ExpectedCommitCandidate::new(unchanged, ExpectedDisposition::NoAction));
+    }
+    let mut update = test_case.add_stage_new_version_step(
         &mut fixture_holons,
-        source.clone(),
+        source,
         None,
         MapInteger(1),
         None,
         None,
     )?;
-    let second = test_case.add_stage_new_version_step(
-        &mut fixture_holons,
-        source.clone(),
-        None,
-        MapInteger(2),
-        Some(HolonErrorKind::DuplicateError),
-        None,
-    )?;
-    let mut updates = vec![first, second];
-    for (i, update) in updates.iter_mut().enumerate() {
-        let target = targets[if identical { 0 } else { i }].clone();
-        *update = if remove && i == 0 {
-            test_case.add_remove_related_holons_step(
+    for additions in 0..=2 {
+        if version_after == Some(additions) {
+            update = test_case.add_with_properties_step(
                 &mut fixture_holons,
-                update.clone(),
+                update,
+                [("Title".to_property_name(), "Successor title".to_base_value())].into(),
+                None,
+                None,
+            )?;
+        }
+        if additions < 2 {
+            let target = targets[additions].clone();
+            update = test_case.add_add_related_holons_step(
+                &mut fixture_holons,
+                update,
                 "ReferencesProperty".to_relationship_name(),
                 vec![target],
-                None,
-                None,
-            )?
-        } else {
-            test_case.add_add_related_holons_step(
-                &mut fixture_holons,
-                update.clone(),
-                "ReferencesProperty".to_relationship_name(),
-                vec![target],
-                None,
-                None,
-            )?
-        };
-        if version_index == Some(i) {
-            *update = test_case.add_with_properties_step(
-                &mut fixture_holons,
-                update.clone(),
-                [("Title".to_property_name(), "Independent successor".to_base_value())].into(),
                 None,
                 None,
             )?;
         }
     }
-    if remove {
-        test_case.add_commit_step(
-            &mut fixture_holons,
-            ExpectedCommitStatus::Rejected,
-            None,
-            None,
-        )?;
-        test_case.add_verify_commit_rejection_step(
-            updates
-                .iter()
-                .map(|token| ExpectedRejectedHolon {
-                    token: token.clone(),
-                    validation_state: ValidationState::Invalid,
-                    findings: vec![ExpectedValidationFinding {
-                        kind: CommitValidationViolationKind::RuleViolation {
-                            code: "UnsupportedGraphOnlyCombination".into(),
-                        }
-                        .into(),
-                        rule_key: None,
-                        subject: ExpectedValidationSubject::Holon,
-                    }],
-                })
-                .collect(),
-            MapInteger(2),
-            None,
-        )?;
+    let disposition = if version_after.is_some() {
+        ExpectedDisposition::NewVersion
     } else {
-        test_case.add_commit_step_with_dispositions(
-            &mut fixture_holons,
-            ExpectedCommitStatus::Complete,
-            updates
-                .iter()
-                .enumerate()
-                .map(|(i, token)| {
-                    ExpectedCommitCandidate::new(
-                        token.clone(),
-                        if version_index == Some(i) {
-                            ExpectedDisposition::NewVersion
-                        } else {
-                            ExpectedDisposition::GraphOnly
-                        },
-                    )
-                })
-                .chain(unchanged_target.iter().map(|target| {
-                    ExpectedCommitCandidate::new(target.clone(), ExpectedDisposition::NoAction)
-                }))
-                .collect(),
-            None,
-            None,
-        )?;
-        test_case.add_match_saved_content_step()?;
-    }
+        ExpectedDisposition::GraphOnly
+    };
+    candidates.push(ExpectedCommitCandidate::new(update, disposition));
+    test_case.add_commit_step_with_dispositions(
+        &mut fixture_holons,
+        ExpectedCommitStatus::Complete,
+        candidates,
+        None,
+        None,
+    )?;
+    test_case.add_match_saved_content_step()?;
     test_case.finalize(&fixture_context, &fixture_holons)?;
     Ok(test_case)
 }

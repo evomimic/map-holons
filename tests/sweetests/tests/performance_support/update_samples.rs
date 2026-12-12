@@ -96,23 +96,20 @@ pub async fn run(runtime: &Runtime, samples: usize, mode: &str) {
             context.mutation().stage_new_version_from_id(id).unwrap();
             1
         } else {
-            let count = if mode == "graph-only-overlap" { 2 } else { 1 };
-            for _ in 0..count {
-                let mut staged =
-                    context.mutation().stage_new_version_from_id(source.clone().unwrap()).unwrap();
-                staged
-                    .add_related_holons(
-                        "SelectedForSlot",
-                        vec![lookup(&context, "DefaultPropertyMapVisualizer.PropertySlot")],
-                    )
-                    .unwrap();
-                assert_eq!(
-                    staged.staged_state().unwrap(),
-                    holons_core::core_shared_objects::holon::StagedState::ForUpdateGraphOnly,
-                    "workload must exercise graph-only persistence"
-                );
-            }
-            count
+            let mut staged =
+                context.mutation().stage_new_version_from_id(source.clone().unwrap()).unwrap();
+            staged
+                .add_related_holons(
+                    "SelectedForSlot",
+                    vec![lookup(&context, "DefaultPropertyMapVisualizer.PropertySlot")],
+                )
+                .unwrap();
+            assert_eq!(
+                staged.staged_state().unwrap(),
+                holons_core::core_shared_objects::holon::StagedState::ForUpdateGraphOnly,
+                "workload must exercise graph-only persistence"
+            );
+            1
         };
         let condition = if sample == 0 { "first" } else { "repeated" };
         info!(
@@ -133,7 +130,7 @@ pub async fn run(runtime: &Runtime, samples: usize, mode: &str) {
             match mode {
                 "mixed" => 2,
                 "no-op" => 0,
-                "graph-only" | "graph-only-overlap" => candidates,
+                "graph-only" => candidates,
                 _ => unreachable!("unsupported update workload"),
             },
             "graph-only candidates return saved-source aliases; unchanged updates return no result"
