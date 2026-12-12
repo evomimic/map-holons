@@ -91,7 +91,10 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
     let context = runtime.session().get_transaction(&initial).unwrap();
     let space = context.get_space_holon().unwrap().unwrap();
     let space_id = space.holon_id().unwrap();
-    let space_key = space.key().unwrap().unwrap();
+    assert_eq!(space.key().unwrap(), None);
+    assert_eq!(members(&space, "OwnedBy"), vec![space.clone()]);
+    assert!(members(&space, "HasSpaceProfile").is_empty());
+    assert!(members(&space, "AvailableSchemas").contains(&saved(&context, SCHEMA)));
     let space_type = members(&space, "DescribedBy");
     let core_id = saved(&context, "MAP Core Schema-v0.0.12").holon_id().unwrap();
     // DAHN depends on PersonAgent, so bootstrap already supplies Agent Spaces.
@@ -120,7 +123,7 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
     let context = transaction(&runtime).await;
     let space = context.get_space_holon().unwrap().unwrap();
     assert_eq!(space.holon_id().unwrap(), space_id);
-    assert_eq!(space.key().unwrap(), Some(space_key.clone()));
+    assert_eq!(space.key().unwrap(), None);
     assert_eq!(members(&space, "DescribedBy"), space_type);
     assert_eq!(saved(&context, "MAP Core Schema-v0.0.12").holon_id().unwrap(), core_id);
     assert!(members(&space, "IsInteriorOf").is_empty(), "import does not acquire the space");
@@ -239,6 +242,114 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
         predecessor = current.holon_id().unwrap();
         runtime.session().archive_transaction(&context.tx_id()).unwrap();
     }
+    verify_space_profile(&runtime).await;
+}
+
+/// Exercise raw persisted membership only. Effective profile selection remains a navigation concern.
+async fn verify_space_profile(runtime: &Runtime) {
+    let context = transaction(runtime).await;
+    let space = context.get_space_holon().unwrap().unwrap();
+    let space_id = space.holon_id().unwrap();
+    let none_rule = saved(&context, "Canonical.NoneRule");
+    let contract = space.effective_descriptor().unwrap();
+    assert_eq!(contract.effective_key_rule().unwrap().holon(), &none_rule);
+    assert!(!contract.instance_versioning_allowed().unwrap());
+    assert_eq!(contract.instance_properties().unwrap().len(), 1);
+    assert_eq!(
+        contract.instance_properties().unwrap()[0].holon(),
+        &saved(&context, "Key.PropertyType")
+    );
+    for name in ["Key", "DisplayName", "Description"] {
+        assert_eq!(space.property_value(name).unwrap(), None);
+    }
+    let mut candidate = context.mutation().stage_new_version_from_id(space_id.clone()).unwrap();
+    assert!(candidate.with_property_value("Key", "forbidden").is_err());
+    let schema = saved(&context, SCHEMA);
+    candidate.remove_related_holons("AvailableSchemas", vec![schema.clone()]).unwrap();
+    status(
+        &execute(runtime, &context, TransactionAction::Commit).await,
+        "CommitRequestStatus",
+        "Complete",
+    );
+    runtime.session().archive_transaction(&context.tx_id()).unwrap();
+
+    let context = transaction(runtime).await;
+    let space = context.get_space_holon().unwrap().unwrap();
+    assert_eq!(space.holon_id().unwrap(), space_id);
+    assert!(!members(&space, "AvailableSchemas").contains(&schema));
+    let mut candidate = context.mutation().stage_new_version_from_id(space_id.clone()).unwrap();
+    candidate.add_related_holons("AvailableSchemas", vec![schema]).unwrap();
+    status(
+        &execute(runtime, &context, TransactionAction::Commit).await,
+        "CommitRequestStatus",
+        "Complete",
+    );
+    runtime.session().archive_transaction(&context.tx_id()).unwrap();
+
+    let context = transaction(runtime).await;
+    let space = context.get_space_holon().unwrap().unwrap();
+    let mut profile = context.mutation().new_holon(None).unwrap();
+    profile.with_descriptor(saved(&context, "SpaceProfile.HolonType")).unwrap();
+    assert_eq!(
+        profile.effective_descriptor().unwrap().effective_key_rule().unwrap().holon(),
+        &none_rule
+    );
+    let mut profile = context.mutation().stage_new_holon(profile).unwrap();
+    profile.add_related_holons("ProfileOfSpace", vec![space.clone()]).unwrap();
+    status(
+        &execute(runtime, &context, TransactionAction::Commit).await,
+        "CommitRequestStatus",
+        "Rejected",
+    );
+    let findings = profile.validation_findings().unwrap();
+    for property in ["DisplayName", "Description"] {
+        assert!(
+            findings.iter().any(|v| matches!(&v.subject,
+            core_types::ValidationSubjectPath::Property { name, .. } if name == property)),
+            "{findings:?}"
+        );
+        profile.with_property_value(property, "Initial").unwrap();
+    }
+    status(
+        &execute(runtime, &context, TransactionAction::Commit).await,
+        "CommitRequestStatus",
+        "Complete",
+    );
+    let first = profile.holon_id().unwrap();
+    runtime.session().archive_transaction(&context.tx_id()).unwrap();
+
+    let context = transaction(runtime).await;
+    let mut update = context.mutation().stage_new_version_from_id(first.clone()).unwrap();
+    assert!(update.remove_related_holons("ProfileOfSpace", vec![space.clone()]).is_err());
+    let mut foreign = context.mutation().new_holon(None).unwrap();
+    foreign.with_descriptor(saved(&context, "HolonSpace.HolonType")).unwrap();
+    assert!(update.add_related_holons("ProfileOfSpace", vec![foreign.into()]).is_err());
+    update.with_property_value("Description", "Revised").unwrap();
+    status(
+        &execute(runtime, &context, TransactionAction::Commit).await,
+        "CommitRequestStatus",
+        "Complete",
+    );
+    let second = update.holon_id().unwrap();
+    assert_ne!(first, second);
+    runtime.session().archive_transaction(&context.tx_id()).unwrap();
+
+    let context = transaction(runtime).await;
+    let space = context.get_space_holon().unwrap().unwrap();
+    assert_eq!(space.holon_id().unwrap(), space_id);
+    let profiles = members(&space, "HasSpaceProfile");
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].holon_id().unwrap(), first);
+    for (id, description) in [(first, "Initial"), (second, "Revised")] {
+        let profile = HolonReference::smart_from_id(context.space_read_handle(), id);
+        assert_eq!(profile.key().unwrap(), None);
+        assert_eq!(
+            profile.property_value("Description").unwrap(),
+            Some(description.to_base_value())
+        );
+        assert_eq!(members(&profile, "ProfileOfSpace"), vec![space.clone()]);
+    }
+    runtime.session().archive_transaction(&context.tx_id()).unwrap();
 }
 
 /// A partial/legacy provisioning footprint must not be mistaken for a fresh cell.

@@ -393,8 +393,8 @@ fn renders_canonical_scalars_and_reuses_the_parsed_template() {
 fn renders_prepared_key_rule_inputs() {
     use TemplateInput::{Absent, Present};
 
-    let space = "MAP.CoreSchemaSpace".to_base_value();
-    assert_eq!(render("{0}", &[Present(&space)]).unwrap().0, "MAP.CoreSchemaSpace");
+    let record = "Example.Record".to_base_value();
+    assert_eq!(render("{0}", &[Present(&record)]).unwrap().0, "Example.Record");
 
     let name = "Smith".to_base_value();
     let inputs = &[Present(&name), Absent, Absent];

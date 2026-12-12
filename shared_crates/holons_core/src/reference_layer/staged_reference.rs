@@ -119,7 +119,6 @@ impl StagedReference {
         let Some(space) = self.context_handle.context().get_space_holon()? else {
             return Ok(());
         };
-        let space_id = space.holon_id()?;
         let relationship_name = CoreRelationshipTypeName::OwnedBy.as_relationship_name();
         let owned_by = source.related_holons(&relationship_name)?;
         let owners = owned_by
@@ -127,8 +126,10 @@ impl StagedReference {
             .map_err(|error| HolonError::FailedToAcquireLock(format!("{error}")))?
             .get_members()
             .clone();
-        // An unsaved owner cannot be the current space, so it is replaced rather than an error.
-        if owners.len() == 1 && owners[0].holon_id().is_ok_and(|owner_id| owner_id == space_id) {
+        if owners.len() == 1
+            && owners[0].relationship_target_identity(TargetBinding::Version)?
+                == space.relationship_target_identity(TargetBinding::Version)?
+        {
             return Ok(());
         }
 
@@ -155,6 +156,16 @@ impl StagedReference {
             },
         )?;
         Ok(())
+    }
+
+    /// Before the bootstrap type exists only an untouched, first-publication
+    /// candidate may be designated. Compare the entire restored creation state.
+    pub(crate) fn is_empty_creation(&self) -> Result<bool, HolonError> {
+        let candidate = self.get_rc_holon()?;
+        let candidate =
+            candidate.read().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+        Ok(matches!(&*candidate, Holon::Staged(staged)
+            if staged == &crate::core_shared_objects::holon::StagedHolon::new_for_create()))
     }
 
     /// Marks the underlying StagedHolon that is referenced as 'Abandoned'
@@ -374,6 +385,23 @@ impl StagedReference {
             _ => {
                 Err(HolonError::InvalidType("StagedReference should point to a StagedHolon".into()))
             }
+        }
+    }
+
+    /// Resolve the persisted lookup scope even when a staged edit has no published version yet.
+    pub fn saved_lookup_id(&self) -> Result<Option<LocalId>, HolonError> {
+        let (state, source) = self.staged_state_and_source()?;
+        match state {
+            StagedState::Committed(id) => Ok(Some(id)),
+            StagedState::ForCreate if source.is_none() => Ok(None),
+            StagedState::ForUpdate
+            | StagedState::ForUpdateGraphOnly
+            | StagedState::ForUpdateNewVersion
+                if source.is_some() =>
+            {
+                Ok(source)
+            }
+            _ => Err(HolonError::InvalidState("Invalid staged lookup scope".into())),
         }
     }
 

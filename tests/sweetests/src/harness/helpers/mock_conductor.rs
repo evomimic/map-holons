@@ -261,7 +261,7 @@ pub async fn setup_test_conductor() -> Arc<MockConductorConfig> {
 
 /// Proves that a production dance cannot run with an unanchored ordinary session.
 ///
-/// Initial CoreSchemaSpace provisioning is host-owned. Guest sessions may use the bootstrap
+/// Initial local Space provisioning is host-owned. Guest sessions may use the bootstrap
 /// marker only when the host explicitly constructs that provisioning transaction.
 pub async fn assert_unanchored_ordinary_session_is_rejected(backend: &MockConductorConfig) {
     let mut session = SessionStateWire::default();

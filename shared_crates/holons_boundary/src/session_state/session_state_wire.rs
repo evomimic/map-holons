@@ -1,5 +1,5 @@
-use crate::HolonReferenceWire;
 use crate::SerializableHolonPool;
+use crate::{HolonReferenceWire, StagedReferenceWire};
 use holons_core::core_shared_objects::transactions::TxId;
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +28,8 @@ pub struct SessionStateWire {
     local_holon_space: Option<HolonReferenceWire>,
     bootstrap_provisioning: bool,
     #[serde(default)]
+    bootstrap_space: Option<StagedReferenceWire>,
+    #[serde(default)]
     restricted_cache_read: bool,
 }
 
@@ -39,12 +41,17 @@ impl SessionStateWire {
         >,
     ) -> Result<Self, core_types::HolonError> {
         context.ensure_state_transfer_allowed()?;
+        let (saved, staged) = match context.get_space_holon()? {
+            Some(holons_core::HolonReference::Staged(space)) => (None, Some(space.into())),
+            other => (other.map(HolonReferenceWire::from), None),
+        };
         let mut state = Self::new(
             SerializableHolonPool::from(context.export_transient_holons()?),
             SerializableHolonPool::from(context.export_staged_holons()?),
-            context.get_space_holon()?.map(HolonReferenceWire::from),
+            saved,
             Some(context.tx_id()),
         );
+        state.bootstrap_space = staged;
         state.set_bootstrap_provisioning(context.is_bootstrap_provisioning());
         state.set_restricted_cache_read(context.is_restricted_cache_read());
         Ok(state)
@@ -63,6 +70,7 @@ impl SessionStateWire {
             staged_holons,
             local_holon_space,
             bootstrap_provisioning: false,
+            bootstrap_space: None,
             restricted_cache_read: false,
         }
     }
@@ -82,6 +90,11 @@ impl SessionStateWire {
     /// Sets a new local holon space reference.
     pub fn set_local_holon_space(&mut self, local_holon_space: Option<HolonReferenceWire>) {
         self.local_holon_space = local_holon_space;
+    }
+
+    /// First-publication designation, separate from the persisted local anchor.
+    pub fn bootstrap_space(&self) -> Option<StagedReferenceWire> {
+        self.bootstrap_space.clone()
     }
 
     pub fn is_bootstrap_provisioning(&self) -> bool {

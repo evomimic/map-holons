@@ -8,7 +8,7 @@ use holons_test::{DancesTestCase, ExpectedCommitStatus, TestCaseInit};
 /// Fixture for the `LoadBookPersonInverseTestSchema` preset step.
 ///
 /// Imports the Book/Person inverse test schema through public MAP Commands
-/// `LoadHolons` ingress against the operational CoreSchemaSpace provisioned at
+/// `LoadHolons` ingress against the operational local Space provisioned at
 /// runtime initialization. This exercises loader resolution against saved
 /// Core-schema holons rather than restaging Core and domain together in one import.
 ///

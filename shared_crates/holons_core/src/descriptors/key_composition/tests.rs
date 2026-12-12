@@ -229,15 +229,15 @@ fn composed_built_in_keys_use_the_generated_descriptors() -> Result<(), HolonErr
         "InverseRelationshipType.RelationshipType",
         "(TypeDescriptor)-[Extends]->(TypeDescriptor)",
         "Canonical.DescribedTypeRule",
-        "HolonSpaceNameRule.FormatRule",
         "ThemeTokenAssignmentPairRule.RelationshipPairRule",
         "ExactlyOne.CardinalityConstraint",
     ] {
         assert_eq!(compose_key(&saved(&context, key)?)?, keyed(key), "{key}");
     }
-    let mut space = typed(&context, "authored-space", "HolonSpace.HolonType")?;
-    space.with_property_value("HolonSpaceName", "Example Space")?;
-    assert_eq!(compose_key(&space.into())?, keyed("Example Space"));
+    for descriptor in ["HolonSpace.HolonType", "SpaceProfile.HolonType"] {
+        let instance = typed(&context, "example", descriptor)?;
+        assert_eq!(compose_key(&instance.into())?, KeyComposition::Keyless);
+    }
     Ok(())
 }
 

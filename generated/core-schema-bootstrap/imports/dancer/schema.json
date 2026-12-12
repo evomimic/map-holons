@@ -21,14 +21,6 @@
               "$ref": "MAP DAHN Schema-v0.1.5"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -73,14 +65,6 @@
             },
             {
               "$ref": "(Dancer.HolonType)-[HasExperienceVisualizerSlot]->(VisualizerSlot.HolonType)"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -148,14 +132,6 @@
               "$ref": "ZeroOrMore.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -210,14 +186,6 @@
           "target": [
             {
               "$ref": "ZeroOrMore.CardinalityConstraint"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -284,14 +252,6 @@
               "$ref": "ZeroOrMore.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -348,14 +308,6 @@
               "$ref": "ExactlyOne.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -383,14 +335,6 @@
           "target": [
             {
               "$ref": "MAP Dancer Schema-v0.1.4"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -428,14 +372,6 @@
           "target": [
             {
               "$ref": "DancerPackageIdentity.PropertyType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -495,14 +431,6 @@
               "$ref": "ActivateDancerResponse.DanceResponseType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -516,14 +444,6 @@
           "target": [
             {
               "$ref": "ActivateDancer.DanceType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -541,14 +461,6 @@
           "target": [
             {
               "$ref": "ActivateDancer.DanceType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -587,14 +499,6 @@
           "target": [
             {
               "$ref": "MapStringValueType.StringValueType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -662,14 +566,6 @@
               "$ref": "ZeroOrMore.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -724,14 +620,6 @@
           "target": [
             {
               "$ref": "ZeroOrMore.CardinalityConstraint"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -799,14 +687,6 @@
               "$ref": "ZeroOrMore.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -861,14 +741,6 @@
           "target": [
             {
               "$ref": "ZeroOrMore.CardinalityConstraint"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }

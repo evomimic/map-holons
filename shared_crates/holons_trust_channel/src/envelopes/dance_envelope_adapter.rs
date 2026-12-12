@@ -73,6 +73,7 @@ pub(crate) struct ReturnedDanceState {
     staged: HolonPool,
     transient: HolonPool,
     space_id: Option<HolonId>,
+    bootstrap: bool,
 }
 
 impl ReturnedDanceState {
@@ -102,10 +103,51 @@ impl ReturnedDanceState {
             .transpose()?;
         let staged = state.get_staged_holons().clone().bind(context)?;
         let transient = state.get_transient_holons().clone().bind(context)?;
-        Ok(Self { tx_id: response_tx_id, staged, transient, space_id })
+        let bootstrap = context.is_bootstrap_provisioning();
+        if bootstrap {
+            let Some(HolonReference::Staged(space)) = context.get_space_holon()? else {
+                return Err(HolonError::InvalidState(
+                    "Missing original bootstrap designation".into(),
+                ));
+            };
+            if !state.is_bootstrap_provisioning()
+                || state.bootstrap_space() != space_id.is_none().then(|| (&space).into())
+            {
+                return Err(HolonError::InvalidState(
+                    "Inconsistent returned bootstrap designation".into(),
+                ));
+            }
+        }
+        Ok(Self { tx_id: response_tx_id, staged, transient, space_id, bootstrap })
     }
 
-    pub(crate) fn adopt(self, context: &Arc<TransactionContext>) -> Result<(), HolonError> {
+    pub(crate) fn adopt(
+        self,
+        context: &Arc<TransactionContext>,
+        complete: bool,
+    ) -> Result<(), HolonError> {
+        if let Some(HolonReference::Staged(space)) = context.get_space_holon()? {
+            let candidate = self.staged.get_holon_by_id(&space.temporary_id())?;
+            let candidate =
+                candidate.read().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+            let Holon::Staged(staged) = &*candidate else {
+                return Err(HolonError::InvalidState(
+                    "Bootstrap candidate missing from Nursery".into(),
+                ));
+            };
+            use holons_core::core_shared_objects::holon::StagedState;
+            let valid = match (complete, staged.get_staged_state()) {
+                (true, StagedState::Committed(id)) => self.space_id == Some(HolonId::Local(id)),
+                (false, StagedState::ForCreate) => self.space_id.is_none(),
+                _ => false,
+            };
+            if !valid || staged.versioned_source_id_ref().is_some() {
+                return Err(HolonError::InvalidState(
+                    "Returned Space disagrees with bootstrap publication".into(),
+                ));
+            }
+        }
+
         context.adopt_dance_state(self.staged, self.transient, self.space_id)
     }
 
@@ -169,6 +211,22 @@ impl ReturnedDanceState {
                 return Err(HolonError::InvalidParameter(
                     "LoadCommitStatus disagrees with LoadCommitResponse".into(),
                 ));
+            }
+            if complete && self.bootstrap {
+                let published = response_members(&commit, "SavedHolons")?;
+                if published
+                    .iter()
+                    .filter(|member| {
+                        matches!(member, HolonReference::Smart(saved)
+                    if Some(saved.holon_id()) == self.space_id)
+                    })
+                    .count()
+                    != 1
+                {
+                    return Err(HolonError::InvalidState(
+                        "Bootstrap must publish its designated Space exactly once".into(),
+                    ));
+                }
             }
             Ok(complete)
         } else if canonical {

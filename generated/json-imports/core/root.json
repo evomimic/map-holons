@@ -721,8 +721,9 @@
         "TypeNamePlural": "HolonSpaces",
         "DisplayName": "Holon Space",
         "DisplayNamePlural": "Holon Spaces",
-        "Description": "Describes holon spaces as containers for holons and as the boundary that affords transaction and query services over a cohesive schema scope.",
-        "InstanceDeletionAllowed": false
+        "Description": "A stable container for holons and the boundary for transaction and query services over a cohesive schema scope.",
+        "InstanceDeletionAllowed": false,
+        "InstanceVersioningAllowed": false
       },
       "relationships": [
         {
@@ -745,16 +746,62 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "HolonSpaceNameRule.FormatRule"
+              "$ref": "Canonical.NoneRule"
+            }
+          ]
+        },
+        {
+          "name": "InstanceRelationships",
+          "target": [
+            {
+              "$ref": "(HolonSpace.HolonType)-[AffordsTransactionModel]->(Transaction.HolonType)"
+            },
+            {
+              "$ref": "(HolonSpace.HolonType)-[AvailableSchemas]->(Schema.HolonType)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "SpaceProfile.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "SpaceProfile",
+        "TypeNamePlural": "SpaceProfiles",
+        "DisplayName": "Space Profile",
+        "DisplayNamePlural": "Space Profiles",
+        "Description": "Optional descriptive information that can evolve independently of a HolonSpace.",
+        "InstanceVersioningAllowed": true
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "HolonType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "InstanceKeyRule",
+          "target": [
+            {
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },
         {
           "name": "InstanceProperties",
           "target": [
-            {
-              "$ref": "HolonSpaceName.PropertyType"
-            },
             {
               "$ref": "DisplayName.PropertyType"
             },
@@ -767,10 +814,7 @@
           "name": "InstanceRelationships",
           "target": [
             {
-              "$ref": "(HolonSpace.HolonType)-[AffordsTransactionModel]->(Transaction.HolonType)"
-            },
-            {
-              "$ref": "(HolonSpace.HolonType)-[AvailableSchemas]->(Schema.HolonType)"
+              "$ref": "(SpaceProfile.HolonType)-[ProfileOfSpace]->(HolonSpace.HolonType)"
             }
           ]
         }

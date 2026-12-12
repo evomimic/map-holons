@@ -179,7 +179,7 @@ impl DanceInitiator for TrustChannel {
                 complete = state.publication_completed(reference, is_load_holons, false)?;
             }
 
-            state.adopt(context)?;
+            state.adopt(context, complete)?;
             if complete {
                 context.accept_publication()?;
             }
@@ -320,7 +320,7 @@ impl DanceInitiator for TrustChannel {
                 let result = result?.bind(context)?;
                 let state = ReturnedDanceState::bind(context, response.session)?;
                 let complete = state.publication_completed(&result, load, true)?;
-                state.adopt(context)?;
+                state.adopt(context, complete)?;
                 if complete {
                     context.accept_publication()?;
                 }
@@ -336,7 +336,7 @@ impl DanceInitiator for TrustChannel {
         }
         let state = ReturnedDanceState::bind(context, response.session)?;
         // Ordinary dances can return local diagnostic evidence after a failed execution.
-        state.adopt(context)?;
+        state.adopt(context, false)?;
         reconcile_lineage_effects(context, response.lineage_invalidations, delete);
         match response.response {
             DanceEnvelopeResponse::Reference { result } => {

@@ -681,3 +681,41 @@ inverse relationship (HolonType.TypeDescriptor)-[Successor]->(HolonType.TypeDesc
     plural: "SuccessorRelationships"
   }
 }
+
+relationship (SpaceProfile.HolonType)-[ProfileOfSpace]->(HolonSpace.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  extends DeclaredRelationshipType.RelationshipType
+  source SpaceProfile.HolonType
+  target HolonSpace.HolonType
+  TargetBinding enum("Version")
+  MembershipFixedAtFirstCommit true
+  deletion_semantic enum("Block")
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+    HasInverse -> HasSpaceProfile
+  }
+  header {
+    description: "The stable Space described by this profile."
+    display_name: "Profile Of Space"
+    display_plural: "Profile Of Space Relationships"
+    plural: "ProfileOfSpaceRelationships"
+  }
+}
+
+inverse relationship (HolonSpace.HolonType)-[HasSpaceProfile]->(SpaceProfile.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source HolonSpace.HolonType
+  target SpaceProfile.HolonType
+  TargetBinding enum("Lineage")
+  deletion_semantic enum("Allow")
+  relationships {
+    Constraints -> ZeroOrOne.CardinalityConstraint
+  }
+  header {
+    description: "The optional profile lineage describing this Space."
+    display_name: "Has Space Profile"
+    display_plural: "Has Space Profile Relationships"
+    plural: "HasSpaceProfileRelationships"
+  }
+}

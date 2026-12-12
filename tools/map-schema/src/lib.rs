@@ -1436,7 +1436,7 @@ instance EscapedTemplate.FormatRule {
   TypeName "EscapedTemplate"
   TemplateString "{{ }} \\[ \\] \\\\ \\$0 {0}"
   relationships {
-    TemplateParameters -> HolonSpaceName.PropertyType
+    TemplateParameters -> DisplayName.PropertyType
   }
 }
 "#;

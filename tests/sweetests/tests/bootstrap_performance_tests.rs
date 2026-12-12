@@ -23,7 +23,7 @@ async fn measures_generated_core_schema_bootstrap() {
             .get_space_holon_id()
             .expect("Core Schema bootstrap space lookup must succeed")
             .is_some(),
-        "focused measurement must bootstrap the CoreSchemaSpace anchor"
+        "focused measurement must bootstrap the local Space anchor"
     );
 
     runtime

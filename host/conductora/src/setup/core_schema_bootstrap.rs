@@ -19,7 +19,8 @@ use tauri::{AppHandle, Manager};
 use tracing::info;
 
 use crate::{runtime::RuntimeState, setup::application_launcher::ApplicationSessionState};
-use base_types::ToBaseValue;
+use base_types::{BaseValue, ToBaseValue};
+use holons_core::HolonReference;
 
 // Tauri preserves the source `resources/` path below the runtime resource
 // directory (including in dev mode under `target/debug/resources`).
@@ -45,7 +46,6 @@ const REQUIRED_BOOTSTRAP_PACKAGES: [&str; 13] = [
 struct BootstrapManifest {
     release_identity: String,
     core_schema_key: String,
-    core_schema_space_key: String,
     packages: Vec<BootstrapPackage>,
     imports: Vec<BootstrapImport>,
 }
@@ -246,6 +246,7 @@ pub(crate) async fn prepare_core_schema(
     let tx_id = runtime.session().begin_transaction().await?;
     let context = runtime.session().get_transaction(&tx_id)?;
     context.enable_bootstrap_provisioning();
+    context.stage_bootstrap_space()?;
 
     if let Some(application) = application {
         application.mark_loading_core_schema().map_err(anyhow::Error::msg)?;
@@ -262,7 +263,14 @@ pub(crate) async fn prepare_core_schema(
         .await;
     let load_millis = load_started_at.elapsed().as_millis();
     let result = result?;
-    require_complete_load(&result, "Core Schema bootstrap")?;
+    require_complete_load(&result, "Core Schema bootstrap").inspect_err(|error| {
+        if let MapResult::Reference(response) = &result {
+            match bootstrap_diagnostics(response) {
+                Ok(details) => tracing::error!(%error, %details, "Core Schema bootstrap failed"),
+                Err(cause) => tracing::warn!(%error, %cause, "Cannot read bootstrap diagnostics"),
+            }
+        }
+    })?;
     runtime.session().archive_transaction(&tx_id)?;
 
     if let Some(application) = application {
@@ -281,6 +289,67 @@ pub(crate) async fn prepare_core_schema(
         bootstrap_started_at.elapsed().as_millis(),
     );
     Ok(CoreSchemaStartup::Provisioned)
+}
+
+/// Read the returned carriers locally. A rejected bootstrap can include the
+/// keyless Space itself, which has no loader source or filename.
+fn bootstrap_diagnostics(response: &HolonReference) -> Result<String, HolonError> {
+    fn members(reference: &HolonReference, name: &str) -> Result<Vec<HolonReference>, HolonError> {
+        let collection = reference.related_holons(name)?;
+        let guard =
+            collection.read().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+        Ok(guard.get_members().clone())
+    }
+
+    fn field(reference: &HolonReference, name: &str) -> Option<String> {
+        match reference.property_value(name).ok()? {
+            Some(BaseValue::StringValue(value)) => Some(value.0),
+            _ => None,
+        }
+    }
+
+    let mut findings = Vec::new();
+    let mut rejected_count = 0;
+    let commits = members(response, "LoadCommitResponse")?;
+    for commit in &commits {
+        for rejected in members(commit, "RejectedHolons")? {
+            rejected_count += 1;
+            let HolonReference::Staged(staged) = rejected else { continue };
+            let key =
+                staged.key()?.map(|key| key.0).unwrap_or_else(|| staged.reference_id_string());
+            for finding in staged.validation_findings()? {
+                let dependency = matches!(
+                    finding.kind,
+                    core_types::CommitValidationViolationKind::UnresolvedLocalDependency
+                );
+                findings
+                    .push((dependency, format!("{key}: {:?}: {}", finding.kind, finding.message)));
+            }
+        }
+        for carrier in members(commit, "HasValidationFinding")? {
+            let subject = field(&carrier, "HolonIdentity").unwrap_or_else(|| "Commit".into());
+            let kind = field(&carrier, "ViolationKind").unwrap_or_default();
+            let message = field(&carrier, "Message").unwrap_or_default();
+            findings.push((
+                kind == "UnresolvedLocalDependency",
+                format!("{subject}: {kind}: {message}"),
+            ));
+        }
+    }
+    // Loads skipped before Commit carry loader diagnostics only.
+    if commits.is_empty() {
+        for diagnostic in members(response, "HasDiagnostic")? {
+            let source = field(&diagnostic, "Filename").unwrap_or_else(|| "Loader".into());
+            let message = field(&diagnostic, "Message").unwrap_or_default();
+            findings.push((false, format!("{source}: {message}")));
+        }
+    }
+    let summary = field(response, "DanceSummary").unwrap_or_default();
+    let count = findings.len();
+    findings.sort();
+    let details =
+        findings.into_iter().take(20).map(|(_, text)| text).collect::<Vec<_>>().join("; ");
+    Ok(format!("{summary} ({rejected_count} rejected holons, {count} findings): {details}"))
 }
 
 /// Only Complete permits lifecycle advancement. Failed loads retain their ordinary
@@ -308,7 +377,6 @@ pub(crate) fn bootstrap_content_set_from_directory(
 
     if manifest.release_identity.is_empty()
         || manifest.core_schema_key.is_empty()
-        || manifest.core_schema_space_key != "MAP.CoreSchemaSpace"
         || manifest.imports.is_empty()
         || manifest.packages.len() != REQUIRED_BOOTSTRAP_PACKAGES.len()
         || manifest
@@ -491,7 +559,7 @@ mod tests {
         fs::write(
             directory.join(MANIFEST_FILENAME),
             format!(
-                "{{\"release_identity\":\"MAP Core Schema-v0.0.11\",\"core_schema_key\":\"MAP Core Schema-v0.0.11\",\"core_schema_space_key\":\"MAP.CoreSchemaSpace\",\"packages\":[{{\"name\":\"core\",\"import_directory\":\"core\"}},{{\"name\":\"validation\",\"import_directory\":\"validation\"}},{{\"name\":\"dance\",\"import_directory\":\"dance\"}},{{\"name\":\"dancer\",\"import_directory\":\"dancer\"}},{{\"name\":\"commands\",\"import_directory\":\"commands\"}},{{\"name\":\"descriptor-runtime\",\"import_directory\":\"descriptor-runtime\"}},{{\"name\":\"query\",\"import_directory\":\"query\"}},{{\"name\":\"query-dance\",\"import_directory\":\"query-dance\"}},{{\"name\":\"design-tokens\",\"import_directory\":\"design-tokens\"}},{{\"name\":\"meta-design-system\",\"import_directory\":\"meta-design-system\"}},{{\"name\":\"theme\",\"import_directory\":\"theme\"}},{{\"name\":\"agent-spaces\",\"import_directory\":\"agent-spaces\"}},{{\"name\":\"dahn\",\"import_directory\":\"dahn\"}}],\"imports\":[{{\"path\":\"imports/core.json\",\"sha256\":\"{digest}\"}}]}}"
+                "{{\"release_identity\":\"MAP Core Schema-v0.0.11\",\"core_schema_key\":\"MAP Core Schema-v0.0.11\",\"packages\":[{{\"name\":\"core\",\"import_directory\":\"core\"}},{{\"name\":\"validation\",\"import_directory\":\"validation\"}},{{\"name\":\"dance\",\"import_directory\":\"dance\"}},{{\"name\":\"dancer\",\"import_directory\":\"dancer\"}},{{\"name\":\"commands\",\"import_directory\":\"commands\"}},{{\"name\":\"descriptor-runtime\",\"import_directory\":\"descriptor-runtime\"}},{{\"name\":\"query\",\"import_directory\":\"query\"}},{{\"name\":\"query-dance\",\"import_directory\":\"query-dance\"}},{{\"name\":\"design-tokens\",\"import_directory\":\"design-tokens\"}},{{\"name\":\"meta-design-system\",\"import_directory\":\"meta-design-system\"}},{{\"name\":\"theme\",\"import_directory\":\"theme\"}},{{\"name\":\"agent-spaces\",\"import_directory\":\"agent-spaces\"}},{{\"name\":\"dahn\",\"import_directory\":\"dahn\"}}],\"imports\":[{{\"path\":\"imports/core.json\",\"sha256\":\"{digest}\"}}]}}"
             ),
         )?;
 
@@ -511,7 +579,7 @@ mod tests {
         fs::write(imports.join("core.json"), "{\"holons\":[]}")?;
         fs::write(
             directory.join(MANIFEST_FILENAME),
-            "{\"release_identity\":\"MAP Core Schema-v0.0.11\",\"core_schema_key\":\"MAP Core Schema-v0.0.11\",\"core_schema_space_key\":\"MAP.CoreSchemaSpace\",\"packages\":[{\"name\":\"core\",\"import_directory\":\"core\"},{\"name\":\"validation\",\"import_directory\":\"validation\"},{\"name\":\"dance\",\"import_directory\":\"dance\"},{\"name\":\"dancer\",\"import_directory\":\"dancer\"},{\"name\":\"commands\",\"import_directory\":\"commands\"},{\"name\":\"descriptor-runtime\",\"import_directory\":\"descriptor-runtime\"},{\"name\":\"query\",\"import_directory\":\"query\"},{\"name\":\"query-dance\",\"import_directory\":\"query-dance\"},{\"name\":\"design-tokens\",\"import_directory\":\"design-tokens\"},{\"name\":\"meta-design-system\",\"import_directory\":\"meta-design-system\"},{\"name\":\"theme\",\"import_directory\":\"theme\"},{\"name\":\"agent-spaces\",\"import_directory\":\"agent-spaces\"},{\"name\":\"dahn\",\"import_directory\":\"dahn\"}],\"imports\":[{\"path\":\"imports/core.json\",\"sha256\":\"invalid\"}]}",
+            "{\"release_identity\":\"MAP Core Schema-v0.0.11\",\"core_schema_key\":\"MAP Core Schema-v0.0.11\",\"packages\":[{\"name\":\"core\",\"import_directory\":\"core\"},{\"name\":\"validation\",\"import_directory\":\"validation\"},{\"name\":\"dance\",\"import_directory\":\"dance\"},{\"name\":\"dancer\",\"import_directory\":\"dancer\"},{\"name\":\"commands\",\"import_directory\":\"commands\"},{\"name\":\"descriptor-runtime\",\"import_directory\":\"descriptor-runtime\"},{\"name\":\"query\",\"import_directory\":\"query\"},{\"name\":\"query-dance\",\"import_directory\":\"query-dance\"},{\"name\":\"design-tokens\",\"import_directory\":\"design-tokens\"},{\"name\":\"meta-design-system\",\"import_directory\":\"meta-design-system\"},{\"name\":\"theme\",\"import_directory\":\"theme\"},{\"name\":\"agent-spaces\",\"import_directory\":\"agent-spaces\"},{\"name\":\"dahn\",\"import_directory\":\"dahn\"}],\"imports\":[{\"path\":\"imports/core.json\",\"sha256\":\"invalid\"}]}",
         )?;
 
         let error = bootstrap_content_set_from_directory(&directory).expect_err("digest mismatch");

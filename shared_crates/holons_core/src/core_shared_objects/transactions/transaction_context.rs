@@ -56,8 +56,9 @@ pub struct TransactionContext {
     host_commit_in_progress: AtomicBool,
     persistence_in_flight: AtomicBool,
 
-    /// Explicit host-authorized exception for the first CoreSchemaSpace load.
+    /// Explicit host-authorized exception for the first Core Schema load.
     bootstrap_provisioning: AtomicBool,
+    bootstrap_space: Mutex<Option<core_types::TemporaryId>>,
 
     space_manager: Arc<HolonSpaceManager>,
     nursery: Arc<Nursery>,
@@ -94,6 +95,7 @@ impl TransactionContext {
             host_commit_in_progress: AtomicBool::new(false),
             persistence_in_flight: AtomicBool::new(false),
             bootstrap_provisioning: AtomicBool::new(false),
+            bootstrap_space: Mutex::new(None),
             space_manager,
             nursery: Arc::new(Nursery::new(tx_id, weak_ctx.clone())),
             transient_manager: Arc::new(TransientHolonManager::new_empty(tx_id, weak_ctx.clone())),
@@ -151,6 +153,54 @@ impl TransactionContext {
     /// never enable this mode.
     pub fn enable_bootstrap_provisioning(&self) {
         self.bootstrap_provisioning.store(true, Ordering::Release);
+    }
+
+    /// Reserve the empty first-publication candidate before its type is loaded.
+    pub fn stage_bootstrap_space(self: &Arc<Self>) -> Result<StagedReference, HolonError> {
+        let _transfer = self
+            .state_transfer
+            .lock()
+            .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+        self.ensure_staging_allowed()?;
+        if !self.is_bootstrap_provisioning() || self.space_manager.get_space_holon_id()?.is_some() {
+            return Err(HolonError::InvalidState(
+                "Expected an unprovisioned bootstrap transaction".into(),
+            ));
+        }
+        if let Some(HolonReference::Staged(space)) = self.get_space_holon()? {
+            return Ok(space);
+        }
+        let empty = self.mutation().new_holon(None)?;
+        let space = self.mutation().stage_new_holon(empty)?;
+        self.designate_bootstrap_space(&space)?;
+        Ok(space)
+    }
+
+    /// Restore only an empty creation in this Nursery. The loader supplies its
+    /// governing descriptor from the selected imports before publication.
+    pub fn designate_bootstrap_space(
+        self: &Arc<Self>,
+        reference: &StagedReference,
+    ) -> Result<(), HolonError> {
+        self.ensure_staging_allowed()?;
+        let id = reference.temporary_id();
+        let local = self.nursery.to_validated_staged_reference(&id)?;
+        if !self.is_bootstrap_provisioning()
+            || self.space_manager.get_space_holon_id()?.is_some()
+            || reference.tx_id() != self.tx_id
+            || !local.is_empty_creation()?
+        {
+            return Err(HolonError::InvalidState("Invalid bootstrap Space candidate".into()));
+        }
+        let mut slot = self
+            .bootstrap_space
+            .lock()
+            .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+        if slot.is_some() {
+            return Err(HolonError::InvalidState("Bootstrap Space already designated".into()));
+        }
+        *slot = Some(id);
+        Ok(())
     }
 
     /// Returns whether this context is the internal bootstrap transaction.
@@ -485,10 +535,6 @@ impl TransactionContext {
         self.get_holon_service().discover_local_holon_space_internal(self)
     }
 
-    pub fn ensure_local_holon_space(self: &Arc<Self>) -> Result<HolonReference, HolonError> {
-        self.get_holon_service().ensure_local_holon_space_internal(self)
-    }
-
     /// Queries the context-specific implementation backend without materializing code.
     pub fn visualizer_artifact_available(
         self: &Arc<Self>,
@@ -786,7 +832,14 @@ impl TransactionContext {
         let maybe_holon_id = self.space_manager.get_space_holon_id()?;
 
         let Some(holon_id) = maybe_holon_id else {
-            return Ok(None);
+            let id = self
+                .bootstrap_space
+                .lock()
+                .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+            return id
+                .as_ref()
+                .map(|id| self.nursery.to_validated_staged_reference(id).map(Into::into))
+                .transpose();
         };
 
         Ok(Some(HolonReference::Smart(SmartReference::new_from_id(
@@ -1326,68 +1379,23 @@ mod tests {
     }
 
     #[test]
-    fn current_space_follows_renames_and_merges_but_rejects_forks_and_cycles() {
+    fn current_personal_space_keeps_the_designated_identity_after_commit() {
         use crate::core_shared_objects::holon::SavedHolon;
-        use crate::descriptors::test_support::{
-            build_context_with_saved_holons, replace_saved_relationship,
-        };
+        use crate::descriptors::test_support::build_context_with_saved_holons;
         use crate::{agent_spaces::current_personal_space, ReadableHolon};
-        use base_types::{MapInteger, ToBaseValue};
         use core_types::{HolonId, PropertyMap};
-        use std::collections::HashMap;
-        use type_names::ToPropertyName;
-        use type_names::ToRelationshipName;
-        let ids: Vec<_> = (1..=4).map(|n| LocalId(vec![n; 39])).collect();
+        let id = LocalId(vec![1; 39]);
         let context = build_context_with_saved_holons(
-            ids.iter()
-                .enumerate()
-                .map(|(index, id)| {
-                    let mut properties = PropertyMap::new();
-                    properties.insert(
-                        type_names::CorePropertyTypeName::Key.to_property_name(),
-                        format!("space-{index}").to_base_value(),
-                    );
-                    SavedHolon::new(
-                        id.clone(),
-                        properties,
-                        (index != 0).then(|| ids[0].clone()),
-                        MapInteger(index as i64 + 1),
-                    )
-                })
-                .collect(),
-            HashMap::new(),
+            vec![SavedHolon::new(id.clone(), PropertyMap::new(), None, base_types::MapInteger(1))],
+            Default::default(),
         );
-        let holon_ids: Vec<_> = ids.into_iter().map(HolonId::Local).collect();
-        context.set_space_holon_id(holon_ids[0].clone()).unwrap();
-        let successor = type_names::CoreRelationshipTypeName::Successor.to_relationship_name();
-        let set = |source: usize, targets: &[usize]| {
-            replace_saved_relationship(
-                &context,
-                holon_ids[source].clone(),
-                successor.clone(),
-                targets.iter().map(|index| holon_ids[*index].clone()).collect(),
-            )
-        };
-        set(0, &[1]);
-        assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), holon_ids[1]);
-        set(0, &[1, 2]);
-        assert!(current_personal_space(&context).is_err());
-        set(1, &[3]);
-        set(2, &[3]);
-        assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), holon_ids[3]);
-        set(3, &[0]);
-        assert!(current_personal_space(&context).is_err());
-        set(3, &[]);
+        let id = HolonId::Local(id);
+        context.set_space_holon_id(id.clone()).unwrap();
+        assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), id);
         context.transition_to_committed().unwrap();
-        for _ in 0..2 {
-            assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), holon_ids[3]);
-            crate::dahn::PersonalPreferences::for_context(&context).unwrap();
-        }
+        assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), id);
+        crate::dahn::PersonalPreferences::for_context(&context).unwrap();
         assert!(!context.is_open());
-        assert!(matches!(
-            context.lookup().get_saved_holon_by_key(&"space-3".into()),
-            Err(HolonError::TransactionAlreadyCommitted { .. })
-        ));
     }
 
     #[test]

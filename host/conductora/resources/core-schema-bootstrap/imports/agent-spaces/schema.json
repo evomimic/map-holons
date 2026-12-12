@@ -15,14 +15,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -51,14 +43,6 @@
           "target": [
             {
               "$ref": "MAP Agent Spaces Schema-v0.1.4"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -97,14 +81,6 @@
           "target": [
             {
               "$ref": "(BioSocialAgent.Agent)-[HasInterior]->(HolonSpace.HolonType)"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -158,14 +134,6 @@
               "$ref": "LastName.PropertyType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -202,14 +170,6 @@
           "target": [
             {
               "$ref": "MapStringValueType.StringValueType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -250,14 +210,6 @@
               "$ref": "MapStringValueType.StringValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -296,14 +248,6 @@
               "$ref": "MapStringValueType.StringValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -334,14 +278,6 @@
             },
             {
               "$ref": "MiddleName.PropertyType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -415,14 +351,6 @@
               "$ref": "ExactlyOne.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -484,14 +412,6 @@
           "target": [
             {
               "$ref": "ZeroOrOne.CardinalityConstraint"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }

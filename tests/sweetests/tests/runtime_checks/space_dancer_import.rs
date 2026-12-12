@@ -1,6 +1,6 @@
 //! Fresh-state regression coverage for schema-driven Dancer discovery.
 //!
-//! Conductora imports a Dancer package only after CoreSchemaSpace bootstrap.
+//! Conductora imports a Dancer package only after local Space bootstrap.
 //! The package's Dancer-side relationship must therefore be committed before a
 //! later transaction can discover it through the local space's inverse edge.
 

@@ -5,7 +5,7 @@ pub use holons_core::agent_spaces::PersonalName;
 use holons_core::{
     agent_spaces::{current_personal_space, sovereign_agent, stage_personal_agent, SovereignAgent},
     core_shared_objects::transactions::TransactionContext,
-    ReadableHolon, SmartReference, WritableHolon,
+    ReadableHolon,
 };
 use map_commands_contract::{MapCommand, MapResult, TransactionAction, TransactionCommand};
 use std::sync::Arc;
@@ -50,60 +50,14 @@ pub async fn inspect_target(runtime: &Runtime) -> Result<ConstitutionTarget, Hol
     Ok(target)
 }
 
-/// Stage the Agent, personal Space name and offerings in one Commit.
+/// Publish the Agent with its association to the existing Space.
 /// The caller retains non-complete work through the existing command lifecycle.
 pub async fn create_personal_agent(
     runtime: &Runtime,
     context: Arc<TransactionContext>,
     names: PersonalName,
 ) -> Result<MapResult, HolonError> {
-    let previous_space = current_personal_space(&context)?;
-    let space_name = names.space_name()?;
-    let mut person = stage_personal_agent(&context, names)?;
-    let mut named_space = context.mutation().stage_new_version(SmartReference::new_from_id(
-        context.space_read_handle(),
-        previous_space.holon_id()?,
-    ))?;
-    named_space.with_property_value(type_names::CorePropertyTypeName::Key, space_name.clone())?;
-    named_space.with_property_value(
-        type_names::CorePropertyTypeName::HolonSpaceName,
-        space_name.clone(),
-    )?;
-    named_space.with_property_value(type_names::CorePropertyTypeName::DisplayName, space_name)?;
-    named_space.with_property_value(
-        type_names::CorePropertyTypeName::Description,
-        "Your personal Space, including its MAP foundation.",
-    )?;
-    let space = holons_core::HolonReference::from(named_space);
-    person.remove_related_holons(
-        type_names::AgentSpaceRelationshipTypeName::HasInterior,
-        vec![previous_space.clone()],
-    )?;
-    person.add_related_holons(
-        type_names::AgentSpaceRelationshipTypeName::HasInterior,
-        vec![space.clone()],
-    )?;
-    // These are version-bound incoming associations. Author the declared
-    // occurrences on their owning resources; Commit materializes each inverse
-    // on the named Space version while preserving the previous associations.
-    for (inverse, declared) in
-        [("AffordsDancer", "AffordedByHolonSpace"), ("OffersTheme", "OfferedByHolonSpace")]
-    {
-        let resources = previous_space
-            .related_holons_with_hint(inverse, holons_core::RelationshipReadHint::RequireFresh)?;
-        let resources = resources
-            .read()
-            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
-            .get_members()
-            .clone();
-        for resource in resources {
-            let mut staged = context.mutation().stage_new_version(SmartReference::new_from_id(
-                context.space_read_handle(),
-                resource.holon_id()?,
-            ))?;
-            staged.add_related_holons(declared, vec![space.clone()])?;
-        }
-    }
+    stage_personal_agent(&context, names)?;
     runtime
         .execute_command(
             MapCommand::Transaction(TransactionCommand {

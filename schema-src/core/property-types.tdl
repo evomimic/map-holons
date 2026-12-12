@@ -55,7 +55,7 @@ property Description.PropertyType {
   value MapStringValueType.StringValueType
   IsValueRequired true
   header {
-    description: "A human-readable explanation of the purpose or role of this type."
+    description: "A human-readable explanation of the purpose or role of a holon."
     display_name: "description"
     display_plural: "descriptions"
     plural: "Descriptions"
@@ -69,7 +69,7 @@ property DisplayName.PropertyType {
   value MapStringValueType.StringValueType
   IsValueRequired true
   header {
-    description: "The human-readable label used for this property"
+    description: "The human-readable label for a holon."
     display_name: "displayName"
     display_plural: "displayNames"
     plural: "DisplayNames"
@@ -191,20 +191,6 @@ property IsValueRequired.PropertyType {
     display_name: "IsValueRequired"
     display_plural: "IsValueRequired"
     plural: "IsValueRequired"
-  }
-}
-
-
-property HolonSpaceName.PropertyType {
-  type MetaPropertyType.MetaTypeDescriptor
-  extends PropertyType.TypeDescriptor
-  value MapStringValueType.StringValueType
-  IsValueRequired true
-  header {
-    description: "The stable semantic name of a HolonSpace."
-    display_name: "holonSpaceName"
-    display_plural: "holonSpaceNames"
-    plural: "HolonSpaceNames"
   }
 }
 

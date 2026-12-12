@@ -6,8 +6,6 @@ use integrity_core_types::PropertyMap;
 // 📌 Constants
 // ===============================
 pub const LOCAL_HOLON_SPACE_PATH: &str = "local_holon_space";
-pub const LOCAL_HOLON_SPACE_NAME: &str = "LocalHolonSpace";
-pub const LOCAL_HOLON_SPACE_DESCRIPTION: &str = "Default Local Holon Space";
 
 // ===============================
 // 🌳 HolonNode Struct (holochain EntryType)

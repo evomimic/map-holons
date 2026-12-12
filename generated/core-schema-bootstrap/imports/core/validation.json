@@ -71,14 +71,6 @@
               "$ref": "ValidationLevel.MapEnumValueType.Agreement"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -104,14 +96,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -141,14 +125,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -174,14 +150,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -211,14 +179,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -244,14 +204,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -281,14 +233,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -316,14 +260,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -349,14 +285,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -402,14 +330,6 @@
               "$ref": "ValidationSeverity.MapEnumValueType.Error"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -435,14 +355,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -472,14 +384,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -505,14 +409,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -555,14 +451,6 @@
               "$ref": "ValidationDeterminismClass.MapEnumValueType.Contextual"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -590,14 +478,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -623,14 +503,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -671,14 +543,6 @@
               "$ref": "ValidationLevel.MapEnumValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -715,14 +579,6 @@
           "target": [
             {
               "$ref": "ValidationDeterminismClass.MapEnumValueType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -763,14 +619,6 @@
               "$ref": "MapStringValueType.StringValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -809,14 +657,6 @@
               "$ref": "MapStringValueType.StringValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -844,14 +684,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -901,14 +733,6 @@
               "$ref": "ValidationRuleDescription.PropertyType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -936,14 +760,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -975,14 +791,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1010,14 +818,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1049,14 +849,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1084,14 +876,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1123,14 +907,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1158,14 +934,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1197,14 +965,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1232,14 +992,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1271,14 +1023,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1306,14 +1050,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1381,14 +1117,6 @@
               "$ref": "ZeroOrMore.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1445,14 +1173,6 @@
               "$ref": "ZeroOrMore.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1475,14 +1195,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1509,14 +1221,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1539,14 +1243,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1573,14 +1269,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1603,14 +1291,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1637,14 +1317,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1667,14 +1339,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1701,14 +1365,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1731,14 +1387,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1765,14 +1413,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1795,14 +1435,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1829,14 +1461,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1859,14 +1483,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1893,14 +1509,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1923,14 +1531,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1957,14 +1557,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1987,14 +1579,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2021,14 +1605,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2051,14 +1627,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2085,14 +1653,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2115,14 +1675,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2149,14 +1701,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2179,14 +1723,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2213,14 +1749,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2243,14 +1771,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2277,14 +1797,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2307,14 +1819,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2341,14 +1845,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2371,14 +1867,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2405,14 +1893,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2435,14 +1915,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2469,14 +1941,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2499,14 +1963,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2533,14 +1989,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2563,14 +2011,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2597,14 +2037,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2627,14 +2059,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2661,14 +2085,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2691,14 +2107,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2725,14 +2133,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2755,14 +2155,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2789,14 +2181,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2819,14 +2203,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2853,14 +2229,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2883,14 +2251,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -2917,14 +2277,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2947,14 +2299,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }

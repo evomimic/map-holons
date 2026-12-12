@@ -1,7 +1,7 @@
 //! Agent Spaces domain operations through bound references; no execution authority is granted.
 use crate::{
     core_shared_objects::transactions::TransactionContext, descriptors::Descriptor, HolonReference,
-    ReadableHolon, RelationshipReadHint, SmartReference, StagedReference, WritableHolon,
+    ReadableHolon, RelationshipReadHint, StagedReference, WritableHolon,
 };
 use base_types::{MapString, ToBaseValue};
 use core_types::HolonError;
@@ -31,19 +31,6 @@ impl PersonalName {
         ))
     }
 
-    /// The personal Space's actual name and HolonSpaceNameRule key.
-    pub fn space_name(&self) -> Result<MapString, HolonError> {
-        self.require_last_name()?;
-        let full_name =
-            [self.first_name.as_ref(), self.middle_name.as_ref(), Some(&self.last_name)]
-                .into_iter()
-                .flatten()
-                .map(|name| name.0.as_str())
-                .collect::<Vec<_>>()
-                .join(" ");
-        Ok(MapString(format!("{full_name}'s Personal Space")))
-    }
-
     fn require_last_name(&self) -> Result<(), HolonError> {
         if self.last_name.0.trim().is_empty()
             || [self.first_name.as_ref(), self.middle_name.as_ref()]
@@ -59,69 +46,14 @@ impl PersonalName {
     }
 }
 
-/// Resolve the current saved Space version while retaining its adopted root for infrastructure.
-/// Follow persisted Successor references; an old key is historical discovery data,
-/// not an alias for a renamed head. Final lookup verifies the head is currently visible.
+/// Personal constitution always uses the saved Space adopted at startup.
 pub fn current_personal_space(
     context: &Arc<TransactionContext>,
 ) -> Result<HolonReference, HolonError> {
-    let root = context.get_space_holon()?.ok_or_else(|| {
-        HolonError::InvalidState("Startup has not adopted a local HolonSpace".into())
-    })?;
-    let root_reference = SmartReference::new_from_id(context.space_read_handle(), root.holon_id()?);
-    let root_id = root_reference.lineage_root_id()?;
-    let mut visited = std::collections::HashSet::new();
-    let mut active_path = std::collections::HashSet::new();
-    let mut heads = Vec::new();
-    let mut pending = vec![(root_reference, false)];
-    while let Some((current, leaving)) = pending.pop() {
-        if leaving {
-            active_path.remove(&current.holon_id());
-            continue;
-        }
-        if active_path.contains(&current.holon_id()) || current.lineage_root_id()? != root_id {
-            return Err(HolonError::InvalidState("Invalid local Space successor lineage".into()));
-        }
-        if !visited.insert(current.holon_id()) {
-            continue;
-        }
-        active_path.insert(current.holon_id());
-        pending.push((current.clone(), true));
-        let successors = current.related_holons_with_hint(
-            type_names::CoreRelationshipTypeName::Successor,
-            RelationshipReadHint::RequireFresh,
-        )?;
-        let members = successors
-            .read()
-            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
-            .get_members()
-            .clone();
-        if members.is_empty() {
-            heads.push(current);
-        } else {
-            for next in members {
-                pending.push((
-                    SmartReference::new_from_id(context.space_read_handle(), next.holon_id()?),
-                    false,
-                ));
-            }
-        }
+    match context.get_space_holon()? {
+        Some(space @ HolonReference::Smart(_)) => Ok(space),
+        _ => Err(HolonError::InvalidState("Startup has not adopted a local HolonSpace".into())),
     }
-    let [current] = heads.as_slice() else {
-        return Err(HolonError::InvalidState("Local Space has competing successor heads".into()));
-    };
-    if visited.len() == 1 {
-        return Ok(current.clone().into());
-    }
-    let key =
-        current.key()?.ok_or_else(|| HolonError::InvalidState("Local Space has no key".into()))?;
-    // Head verification is a new saved-state query. The Space read capability
-    // owns a separate, operation-bounded read transaction, even when the caller
-    // only retains a completed load's response in its committed transaction.
-    if context.space_read_handle().get_saved_holon_by_key(&key)?.holon_id() != current.holon_id() {
-        return Err(HolonError::InvalidState("Local Space head is not uniquely visible".into()));
-    }
-    Ok(current.clone().into())
 }
 
 /// Current saved sovereign membership, not proof of historical eligibility or authority.
@@ -152,7 +84,6 @@ pub fn sovereign_agent(space: &HolonReference) -> Result<SovereignAgent, HolonEr
 }
 
 /// Stage a named PersonAgent and its association with the existing Space.
-/// Space naming is a separate operation owned by the personal setup workflow.
 /// The caller owns authorization, Commit and retention for remediation/resubmission.
 pub fn stage_personal_agent(
     context: &Arc<TransactionContext>,
@@ -236,16 +167,11 @@ mod tests {
 
     #[test]
     fn personal_identity_names_use_their_declared_orders_and_omit_absent_names() {
-        for (first, middle, person, space) in [
-            (None, None, "Melville", "Melville's Personal Space"),
-            (Some("Steve"), None, "Melville.Steve", "Steve Melville's Personal Space"),
-            (None, Some("James"), "Melville.James", "James Melville's Personal Space"),
-            (
-                Some("Steve"),
-                Some("James"),
-                "Melville.Steve.James",
-                "Steve James Melville's Personal Space",
-            ),
+        for (first, middle, person) in [
+            (None, None, "Melville"),
+            (Some("Steve"), None, "Melville.Steve"),
+            (None, Some("James"), "Melville.James"),
+            (Some("Steve"), Some("James"), "Melville.Steve.James"),
         ] {
             let names = PersonalName {
                 last_name: "Melville".into(),
@@ -253,11 +179,9 @@ mod tests {
                 middle_name: middle.map(MapString::from),
             };
             assert_eq!(names.person_key().unwrap().0, person);
-            assert_eq!(names.space_name().unwrap().0, space);
         }
         let invalid = PersonalName { last_name: " ".into(), first_name: None, middle_name: None };
         assert!(invalid.person_key().is_err());
-        assert!(invalid.space_name().is_err());
     }
 
     #[test]

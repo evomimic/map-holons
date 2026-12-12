@@ -591,6 +591,7 @@ async fn runtime_over(backend: Arc<MockConductorConfig>) -> Runtime {
     let runtime = Runtime::new(session);
     let bootstrap_context = begin_transaction(&runtime).await;
     bootstrap_context.enable_bootstrap_provisioning();
+    bootstrap_context.stage_bootstrap_space().unwrap();
     runtime
         .execute_command(
             MapCommand::Transaction(TransactionCommand {

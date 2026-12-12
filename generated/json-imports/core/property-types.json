@@ -138,7 +138,7 @@
         "TypeNamePlural": "Descriptions",
         "DisplayName": "description",
         "DisplayNamePlural": "descriptions",
-        "Description": "A human-readable explanation of the purpose or role of this type.",
+        "Description": "A human-readable explanation of the purpose or role of a holon.",
         "IsValueRequired": true
       },
       "relationships": [
@@ -176,7 +176,7 @@
         "TypeNamePlural": "DisplayNames",
         "DisplayName": "displayName",
         "DisplayNamePlural": "displayNames",
-        "Description": "The human-readable label used for this property",
+        "Description": "The human-readable label for a holon.",
         "IsValueRequired": true
       },
       "relationships": [
@@ -511,44 +511,6 @@
           "target": [
             {
               "$ref": "MapBooleanValueType.BooleanValueType"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "key": "HolonSpaceName.PropertyType",
-      "type": "MetaPropertyType.MetaTypeDescriptor",
-      "properties": {
-        "TypeName": "HolonSpaceName",
-        "TypeNamePlural": "HolonSpaceNames",
-        "DisplayName": "holonSpaceName",
-        "DisplayNamePlural": "holonSpaceNames",
-        "Description": "The stable semantic name of a HolonSpace.",
-        "IsValueRequired": true
-      },
-      "relationships": [
-        {
-          "name": "Extends",
-          "target": [
-            {
-              "$ref": "PropertyType.TypeDescriptor"
-            }
-          ]
-        },
-        {
-          "name": "ComponentOf",
-          "target": [
-            {
-              "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "ValueType",
-          "target": [
-            {
-              "$ref": "MapStringValueType.StringValueType"
             }
           ]
         }

@@ -729,7 +729,7 @@ pub fn commit(
     }
     let pass_started_at = performance_timestamp_micros();
     let mut smartlink_write_context = SmartLinkWriteContext::new(&publications);
-    let owns_index_space_id = resolve_owns_index_space_id(context, staged_references)?;
+    let owns_index_space_id = resolve_owns_index_space_id(context)?;
     performance_metrics.owns_index_bucket =
         Some((owns_index_space_id.clone(), CoreRelationshipTypeName::Owns.as_relationship_name()));
     let mut key_index_maintenance = KeyIndexMaintenance::default();
@@ -1093,41 +1093,14 @@ fn key_index_entry(
 
 /// Resolves the owning space for keyed `Owns` index maintenance.
 ///
-/// Ordinary commits use the persisted local space. Bootstrap is the sole
-/// exception: its space becomes local only after Commit succeeds, so the
-/// already-committed staged CoreSchemaSpace is used as the anchor source.
-fn resolve_owns_index_space_id(
-    context: &Arc<TransactionContext>,
-    staged_references: &[StagedReference],
-) -> Result<LocalId, HolonError> {
-    if let Some(space) = context.get_space_holon()? {
-        return Ok(holons_core::SmartReference::new_from_id(
-            context.space_read_handle(),
-            space.holon_id()?,
+/// Pass 1 has published the designated creation by the time index maintenance begins.
+fn resolve_owns_index_space_id(context: &Arc<TransactionContext>) -> Result<LocalId, HolonError> {
+    let space = context.get_space_holon()?.ok_or_else(|| {
+        HolonError::InvalidState(
+            "keyed Owns index maintenance requires a designated HolonSpace".into(),
         )
-        .lineage_root_id()?
-        .local_id()
-        .clone());
-    }
-
-    if context.is_bootstrap_provisioning() {
-        return staged_references
-            .iter()
-            .find(|reference| {
-                reference.key().ok().flatten().is_some_and(|key| key.0 == "MAP.CoreSchemaSpace")
-            })
-            .ok_or_else(|| {
-                HolonError::InvalidState(
-                    "Core Schema bootstrap did not commit MAP.CoreSchemaSpace".to_string(),
-                )
-            })?
-            .holon_id()
-            .map(|id| id.local_id().clone());
-    }
-
-    Err(HolonError::InvalidState(
-        "keyed Owns index maintenance requires a persisted HolonSpace".to_string(),
-    ))
+    })?;
+    Ok(space.holon_id()?.local_id().clone())
 }
 
 /// Produces the deterministic occurrence identity of an additional keyed `Owns` index entry.

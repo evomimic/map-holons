@@ -216,7 +216,7 @@ Commands:
       Convert TDL files into generated loader JSON. Compile works over a corpus.
 
   bootstrap-bundle GENERATED_IMPORT_ROOT --manifest <FILE> --out-dir <DIR>
-      Create the manifest-selected operational CoreSchemaSpace bootstrap bundle.
+      Create the manifest-selected operational local Space bootstrap bundle.
 
   check [TDL_FILE_OR_DIR ...]
       Validate TDL syntax and lowering constraints without writing JSON.

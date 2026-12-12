@@ -275,3 +275,73 @@ fn publication_evidence_controls_host_adoption_and_invalidation() {
         }
     }
 }
+
+#[test]
+fn bootstrap_requires_the_designated_candidate_to_match_the_published_anchor() {
+    for same_anchor in [true, false] {
+        let context = open_context();
+        context.enable_bootstrap_provisioning();
+        let original = context.stage_bootstrap_space().unwrap();
+        let guest = open_context();
+        assert_eq!(guest.tx_id(), context.tx_id());
+        guest.enable_bootstrap_provisioning();
+        let candidate = guest.stage_bootstrap_space().unwrap();
+        assert_eq!(original.temporary_id(), candidate.temporary_id());
+        let id = LocalId(vec![1; 39]);
+        let entry = candidate.get_holon_to_commit(&guest).unwrap();
+        {
+            let mut entry = entry.write().unwrap();
+            let Holon::Staged(staged) = &mut *entry else { panic!("expected staged Space") };
+            staged.to_committed(id.clone()).unwrap();
+        }
+        let anchor = HolonId::Local(if same_anchor { id } else { LocalId(vec![2; 39]) });
+        guest.set_space_holon_id(anchor.clone()).unwrap();
+        let mut commit = guest.mutation().new_holon(None).unwrap();
+        commit.with_property_value("CommitRequestStatus", "Complete").unwrap();
+        // Build the returned collection with a known absent key. The pool-only
+        // service has no storage from which to fetch a newly published Space.
+        use holons_core::core_shared_objects::WriteableHolonState;
+        let pool = guest.export_transient_holons().unwrap();
+        pool.get_holon_by_id(&commit.temporary_id())
+            .unwrap()
+            .write()
+            .unwrap()
+            .add_related_holons_with_keys(
+                RelationshipName("SavedHolons".into()),
+                vec![(guest.get_space_holon().unwrap().unwrap(), None)],
+            )
+            .unwrap();
+        let mut result = guest.mutation().new_holon(None).unwrap();
+        result.with_property_value("LoadCommitStatus", "Complete").unwrap();
+        result.add_related_holons("LoadCommitResponse", vec![commit.into()]).unwrap();
+        let trust = TrustChannel::new(Arc::new(Reply(Ok(DanceResponseEnvelope {
+            session: Some(SessionStateWire::from_context(&guest).unwrap()),
+            response: DanceEnvelopeResponse::Legacy(DanceResponseWire {
+                status_code: ResponseStatusCode::OK,
+                description: "bootstrap".into(),
+                error: None,
+                body: ResponseBodyWire::HolonReference(HolonReference::from(result).into()),
+                descriptor: None,
+            }),
+            lineage_invalidations: Some(Vec::new()),
+            descriptor_registry: None,
+            lineage_registry: None,
+            visualizer_evaluations: None,
+        }))));
+        let response = ready(trust.initiate_dance(
+            &context,
+            DanceRequest::new("load_holons".into(), DanceType::Standalone, RequestBody::None),
+        ));
+        if same_anchor {
+            assert!(response.error.is_none(), "{:?}", response.error);
+            assert_eq!(context.lifecycle_state(), TransactionLifecycleState::Committed);
+            assert_eq!(context.get_space_holon().unwrap().unwrap().holon_id().unwrap(), anchor);
+        } else {
+            assert!(matches!(response.error, Some(HolonError::PersistenceOutcomeUnknown(_))));
+            assert_eq!(context.lifecycle_state(), TransactionLifecycleState::OutcomeUnknown);
+            assert_eq!(context.get_space_holon().unwrap(), Some(original.clone().into()));
+            assert!(!original.is_committed().unwrap());
+            assert!(context.stage_bootstrap_space().is_err());
+        }
+    }
+}

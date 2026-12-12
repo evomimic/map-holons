@@ -332,7 +332,7 @@ async fn template_literal_operands(runtime: &Runtime, context: &Arc<TransactionC
     };
     let format_type = saved("FormatRule.KeyRuleType");
     let subject = HolonDescriptor::from_holon(format_type.clone());
-    let rule = saved("HolonSpaceNameRule.FormatRule");
+    let rule = saved("ImplementationName.FormatRule");
     let input = || Some((format_type.clone(), vec![rule.clone()]));
     let template =
         ValueDescriptor::from_holon(saved("PositionalStringTemplateValueType.MapStringValueType"));

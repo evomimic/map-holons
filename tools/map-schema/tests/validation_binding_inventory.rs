@@ -365,6 +365,8 @@ fn inventory_rejects_a_removed_canonical_validation_binding() -> Result<()> {
 fn schema_membership_bindings_preserve_directional_version_ownership() -> Result<()> {
     let documents = canonical_documents()?;
     for (key, binding) in [
+        ("(SpaceProfile.HolonType)-[ProfileOfSpace]->(HolonSpace.HolonType)", "Version"),
+        ("(HolonSpace.HolonType)-[HasSpaceProfile]->(SpaceProfile.HolonType)", "Lineage"),
         ("(Schema.HolonType)-[Components]->(TypeDescriptor)", "Lineage"),
         ("(Schema.HolonType)-[Rules]->(Rule.HolonType)", "Lineage"),
         ("(TypeDescriptor)-[ComponentOf]->(Schema.HolonType)", "Version"),
@@ -766,7 +768,8 @@ fn authored_key_rule_selections_use_instances_and_preserve_configured_selections
     }
     let all: BTreeMap<_, _> = holons(&documents).map(|h| (h["key"].as_str().unwrap(), h)).collect();
     let configured = BTreeMap::from([
-        ("HolonSpace.HolonType", "HolonSpaceNameRule.FormatRule"),
+        ("HolonSpace.HolonType", "Canonical.NoneRule"),
+        ("SpaceProfile.HolonType", "Canonical.NoneRule"),
         ("PersonAgent.BioSocialAgent", "PersonAgentName.FormatRule"),
         ("DanceImplementation.HolonType", "ImplementationName.FormatRule"),
         ("ThemeTokenAssignment.HolonType", "ThemeTokenAssignmentPairRule.RelationshipPairRule"),

@@ -12,6 +12,7 @@ pub(super) fn validate_registry_owner(
 ) -> Result<TxId, HolonError> {
     if !owner.is_restricted_cache_read()
         || owner.is_bootstrap_provisioning()
+        || owner.bootstrap_space().is_some()
         || !owner.get_staged_holons().holons.is_empty()
         || owner
             .get_transient_holons()

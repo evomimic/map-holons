@@ -153,6 +153,7 @@ export type SessionState = {
     transient_holons: SerializableHolonPool,
     staged_holons: SerializableHolonPool,
     local_holon_space?: HolonReference | null,
+    bootstrap_space?: StagedReference | null,
 }
 
 /**

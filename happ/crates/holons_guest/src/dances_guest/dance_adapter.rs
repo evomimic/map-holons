@@ -30,6 +30,17 @@ pub fn dance_adapter(envelope: DanceRequestEnvelope) -> ExternResult<DanceRespon
         visualizer_evaluations,
         lineage_registry,
     } = envelope;
+    if session
+        .as_ref()
+        .is_some_and(|state| state.is_bootstrap_provisioning() || state.bootstrap_space().is_some())
+        && matches!(&request, DanceEnvelopeRequest::Legacy(r) if r.dance_name.0 != "load_holons")
+    {
+        return ingress_error(
+            HolonError::InvalidState("Only the initial LoadHolons may provision a Space".into()),
+            session,
+            atomic,
+        );
+    }
     if lineage_registry.is_some()
         && !matches!(&request, DanceEnvelopeRequest::Legacy(r) if matches!(r.dance_name.0.as_str(), "resolve_lineage" | "refresh_lineage"))
     {
@@ -286,6 +297,9 @@ fn execute_invocation_envelope(
         reference.with_property_value("InvocationSource", "TrustChannel")?;
         let invocation = DanceInvocation::new(reference)?;
         let invocation_name = invocation.dance_name()?.to_string();
+        if context.is_bootstrap_provisioning() && invocation_name != "LoadHolons" {
+            return Err(HolonError::InvalidState("Bootstrap requires LoadHolons".into()));
+        }
         let composition = invocation_name == "ResolveComposition";
         let invocation_is_atomic = matches!(invocation_name.as_str(), "Commit" | "LoadHolons");
         if atomic != invocation_is_atomic {
@@ -456,8 +470,19 @@ fn initialize_context_from_session_state(
             "ordinary transaction is missing its persisted local HolonSpace".to_string(),
         ));
     }
-    if bootstrap_provisioning {
+    if bootstrap_provisioning != session_state.bootstrap_space().is_some()
+        || (bootstrap_provisioning && local_space_holon_id.is_some())
+    {
+        return Err(HolonError::InvalidState(
+            "Expected exactly one authorized bootstrap Space designation".into(),
+        ));
+    }
+    if let Some(space) = session_state.bootstrap_space() {
         context.enable_bootstrap_provisioning();
+        context.designate_bootstrap_space(&space.bind(&context)?)?;
+        if crate::persistence_layer::discover_local_holon_space_id()?.is_some() {
+            return Err(HolonError::InvalidState("A local Space is already provisioned".into()));
+        }
     }
     Ok((context, registry))
 }
@@ -501,5 +526,44 @@ fn space_holon_id_from_wire_reference(
             "Space holon must be a SmartReferenceWire; got {:?}",
             other
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use holons_core::WritableHolon;
+
+    #[test]
+    fn ingress_requires_authorized_existing_empty_bootstrap_candidate() -> Result<(), HolonError> {
+        let manager =
+            holons_core::core_shared_objects::space_manager::HolonSpaceManager::new_with_managers(
+                None,
+                Arc::new(crate::guest_shared_objects::guest_holon_service::GuestHolonService::new()),
+                None,
+                holons_core::ServiceRoutingPolicy::BlockExternal,
+            );
+        let context = manager.get_transaction_manager().open_public_transaction(manager.clone())?;
+        context.enable_bootstrap_provisioning();
+        let restore = |state: &SessionStateWire| {
+            initialize_context_from_session_state(state, None, false, false)
+        };
+        let missing = SessionStateWire::from_context(&context)?;
+        assert!(matches!(restore(&missing), Err(HolonError::InvalidState(_))));
+        let mut space = context.stage_bootstrap_space()?;
+        let mut state = SessionStateWire::from_context(&context)?;
+        assert!(state.get_local_space_holon_wire().is_none());
+        assert_eq!(state.bootstrap_space(), Some((&space).into()));
+        state.set_bootstrap_provisioning(false);
+        assert!(matches!(restore(&state), Err(HolonError::InvalidState(_))));
+        state.set_bootstrap_provisioning(true);
+        state.set_staged_holons(Default::default());
+        assert!(restore(&state).is_err());
+        space.with_property_value("DisplayName", "invalid")?;
+        assert!(matches!(
+            restore(&SessionStateWire::from_context(&context)?),
+            Err(HolonError::InvalidState(_))
+        ));
+        Ok(())
     }
 }

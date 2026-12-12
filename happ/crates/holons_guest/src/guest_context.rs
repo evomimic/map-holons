@@ -21,8 +21,7 @@ use std::sync::Arc;
 ///
 /// This function deliberately does not create a local HolonSpace. Ordinary
 /// transactions must arrive with an existing local space; the dance adapter
-/// permits an explicitly marked bootstrap-provisioning transaction to remain
-/// unbound until the CoreSchemaSpace has been committed.
+/// restores the staged bootstrap designation after binding the Nursery.
 ///
 /// # Arguments
 /// * `transient_holons` - The `SerializableHolonPool` containing transient holons from the session_state state.

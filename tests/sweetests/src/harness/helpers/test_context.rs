@@ -157,7 +157,7 @@ async fn init_runtime_with_bootstrap_selection(
     let runtime = runtime_with_initiator(dance_initiator, None);
 
     // Step 4: Bootstrap the first space through the same internal transaction
-    // shape Conductora uses. The guest writes and returns CoreSchemaSpace as
+    // shape Conductora uses. The guest writes and returns local Space as
     // the LocalHolonSpace anchor when this load commits.
     let result = runtime
         .execute_command(
@@ -175,6 +175,7 @@ async fn init_runtime_with_bootstrap_selection(
         .get_transaction(&bootstrap_tx_id)
         .expect("failed to get bootstrap transaction");
     bootstrap_context.enable_bootstrap_provisioning();
+    bootstrap_context.stage_bootstrap_space().unwrap();
     let bootstrap_content_started = Instant::now();
     let bootstrap_content_set = bootstrap_content_set.unwrap_or_else(|| {
         build_core_schema_bootstrap_content_set()
@@ -245,13 +246,13 @@ async fn init_runtime_with_bootstrap_selection(
             .session()
             .space_manager()
             .get_space_holon_id()
-            .expect("failed to read CoreSchemaSpace anchor")
+            .expect("failed to read local Space anchor")
             .is_some(),
         "Core Schema bootstrap did not inject a LocalHolonSpace anchor"
     );
 
     // Step 5: Begin the fixture's first ordinary transaction only after the
-    // persisted CoreSchemaSpace anchor is available.
+    // persisted local Space anchor is available.
     let result = runtime
         .execute_command(
             MapCommand::Space(SpaceCommand::BeginTransaction),

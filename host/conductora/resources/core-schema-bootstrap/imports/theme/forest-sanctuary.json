@@ -220,15 +220,7 @@
           "name": "OfferedByHolonSpace",
           "target": [
             {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
+              "$context": "loading_space"
             }
           ]
         }
@@ -248,14 +240,6 @@
               "$ref": "CanvasGap.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -271,14 +255,6 @@
           "target": [
             {
               "$ref": "CanvasPadding.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -298,14 +274,6 @@
               "$ref": "CanvasSurfaceBackground.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -321,14 +289,6 @@
           "target": [
             {
               "$ref": "CanvasTextColor.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -348,14 +308,6 @@
               "$ref": "CollectionSurfaceBackground.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -371,14 +323,6 @@
           "target": [
             {
               "$ref": "CollectionTextColor.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -398,14 +342,6 @@
               "$ref": "CollectionHeaderSurfaceBackground.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -421,14 +357,6 @@
           "target": [
             {
               "$ref": "TableHeaderSurfaceBackground.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -448,14 +376,6 @@
               "$ref": "TableHeaderTextColor.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -471,14 +391,6 @@
           "target": [
             {
               "$ref": "TableCellBorderColor.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -498,14 +410,6 @@
               "$ref": "TableCellBorderWidth.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -521,14 +425,6 @@
           "target": [
             {
               "$ref": "TableCellPadding.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -548,14 +444,6 @@
               "$ref": "CanvasFontFamily.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -571,14 +459,6 @@
           "target": [
             {
               "$ref": "CanvasHeadingFontFamily.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -598,14 +478,6 @@
               "$ref": "CanvasFontSize.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -621,14 +493,6 @@
           "target": [
             {
               "$ref": "CanvasFontWeight.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -648,14 +512,6 @@
               "$ref": "CanvasLineHeight.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -671,14 +527,6 @@
           "target": [
             {
               "$ref": "CanvasHeadingFontWeight.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -698,14 +546,6 @@
               "$ref": "CanvasContentMinHeight.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -721,14 +561,6 @@
           "target": [
             {
               "$ref": "SlotBorderColor.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -748,14 +580,6 @@
               "$ref": "SlotBorderWidth.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -771,14 +595,6 @@
           "target": [
             {
               "$ref": "SlotBorderStyle.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -798,14 +614,6 @@
               "$ref": "SlotPadding.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -821,14 +629,6 @@
           "target": [
             {
               "$ref": "InspectorRailWidth.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -848,14 +648,6 @@
               "$ref": "InspectorContentMinHeight.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -871,14 +663,6 @@
           "target": [
             {
               "$ref": "PropertiesHeadingGap.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -898,14 +682,6 @@
               "$ref": "PropertiesRowGap.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -921,14 +697,6 @@
           "target": [
             {
               "$ref": "PropertiesHeadingFontSize.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -948,14 +716,6 @@
               "$ref": "PropertiesHeadingFontWeight.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -971,14 +731,6 @@
           "target": [
             {
               "$ref": "PropertyColumnGap.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -998,14 +750,6 @@
               "$ref": "PropertyNameMinWidth.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1021,14 +765,6 @@
           "target": [
             {
               "$ref": "TableCellBorderStyle.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1048,14 +784,6 @@
               "$ref": "CollectionHeadingFontSize.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1071,14 +799,6 @@
           "target": [
             {
               "$ref": "CollectionHeadingFontWeight.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1098,14 +818,6 @@
               "$ref": "TableHeaderFontWeight.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1121,14 +833,6 @@
           "target": [
             {
               "$ref": "LauncherSurfaceBackground.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1148,14 +852,6 @@
               "$ref": "LauncherTextColor.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1171,14 +867,6 @@
           "target": [
             {
               "$ref": "LauncherPadding.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1198,14 +886,6 @@
               "$ref": "LauncherPhaseGap.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1221,14 +901,6 @@
           "target": [
             {
               "$ref": "LauncherIndicatorSize.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1248,14 +920,6 @@
               "$ref": "LauncherIndicatorColor.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1271,14 +935,6 @@
           "target": [
             {
               "$ref": "LauncherIndicatorWidth.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1298,14 +954,6 @@
               "$ref": "LauncherIndicatorDuration.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1321,14 +969,6 @@
           "target": [
             {
               "$ref": "LauncherDismissDuration.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1348,14 +988,6 @@
               "$ref": "ActionSurfaceBackground.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1371,14 +1003,6 @@
           "target": [
             {
               "$ref": "ActionHoverSurfaceBackground.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1398,14 +1022,6 @@
               "$ref": "ActionTextColor.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1421,14 +1037,6 @@
           "target": [
             {
               "$ref": "ActionPaddingBlock.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1448,14 +1056,6 @@
               "$ref": "ActionPaddingInline.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1471,14 +1071,6 @@
           "target": [
             {
               "$ref": "ActionCornerRadius.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1498,14 +1090,6 @@
               "$ref": "PropertiesDisclosureFocusColor.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1521,14 +1105,6 @@
           "target": [
             {
               "$ref": "PanelSurfaceBackground.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1548,14 +1124,6 @@
               "$ref": "PanelCornerRadius.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1571,14 +1139,6 @@
           "target": [
             {
               "$ref": "MutedTextColor.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1598,14 +1158,6 @@
               "$ref": "NodeHeadingFontSize.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1621,14 +1173,6 @@
           "target": [
             {
               "$ref": "ControlGap.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1648,14 +1192,6 @@
               "$ref": "FocusRingColor.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1671,14 +1207,6 @@
           "target": [
             {
               "$ref": "FocusRingWidth.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1698,14 +1226,6 @@
               "$ref": "CollectionNavigationSurfaceBackground.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1721,14 +1241,6 @@
           "target": [
             {
               "$ref": "CollectionNavigationTextColor.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1748,14 +1260,6 @@
               "$ref": "RelationshipNavigationSurfaceBackground.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1771,14 +1275,6 @@
           "target": [
             {
               "$ref": "RelationshipNavigationTextColor.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1798,14 +1294,6 @@
               "$ref": "ViewControlSurfaceBackground.DesignToken"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1821,14 +1309,6 @@
           "target": [
             {
               "$ref": "ViewControlTextColor.DesignToken"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }

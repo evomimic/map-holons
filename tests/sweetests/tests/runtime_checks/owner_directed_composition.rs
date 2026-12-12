@@ -42,7 +42,7 @@ pub async fn owner_directed_bindings_and_personal_preference_roundtrip(runtime: 
             "BooleanValue.ValueVisualizer",
         ),
         (
-            "HolonSpaceName.PropertyType",
+            "ImplementationName.PropertyType",
             "MapStringValueType.StringValueType",
             "StringValue.ValueVisualizer",
         ),

@@ -163,14 +163,9 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
     let person_id = person.holon_id().unwrap();
     runtime.session().archive_transaction(&constitution.tx_id()).unwrap();
     let verify_space = new_context(&runtime).await;
-    assert_eq!(
-        verify_space
-            .lookup()
-            .get_saved_holon_by_key(&"MAP.CoreSchemaSpace".into())
-            .expect("staging an Agent must preserve the existing Space's key")
-            .holon_id(),
-        existing_space_id.clone(),
-    );
+    let adopted = verify_space.get_space_holon().unwrap().unwrap();
+    assert_eq!(adopted.holon_id().unwrap(), existing_space_id);
+    assert_eq!(adopted.key().unwrap(), None);
     runtime.session().archive_transaction(&verify_space.tx_id()).unwrap();
     // A declared collection target may classify descriptors rather than describe holon instances.
     let columns = new_context(&runtime).await;
@@ -178,7 +173,7 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
         "PropertyType.TypeDescriptor",
         "DeclaredRelationshipType.RelationshipType",
         "RelationshipType.TypeDescriptor",
-        "HolonSpace.HolonType",
+        "SpaceProfile.HolonType",
     ] {
         let target = columns.lookup().get_saved_holon_by_key(&key.into()).unwrap().into();
         let result = runtime
@@ -195,7 +190,7 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
             .await
             .unwrap();
         let MapResult::Collection(properties) = result else { panic!("collection properties") };
-        assert_eq!(properties.get_members().is_empty(), key != "HolonSpace.HolonType");
+        assert_eq!(properties.get_members().is_empty(), key != "SpaceProfile.HolonType");
     }
     runtime.session().archive_transaction(&columns.tx_id()).unwrap();
     let unrelated = runtime.session().get_transaction(&initial_tx).unwrap();

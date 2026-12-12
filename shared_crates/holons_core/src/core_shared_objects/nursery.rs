@@ -88,7 +88,7 @@ impl Nursery {
 
     /// This function converts a TemporaryId into a StagedReference.
     /// Returns HolonError::HolonNotFound if id is not present in the holon pool.
-    fn to_validated_staged_reference(
+    pub(super) fn to_validated_staged_reference(
         &self,
         id: &TemporaryId,
     ) -> Result<StagedReference, HolonError> {

@@ -71,11 +71,10 @@ environment and restarts MAP while keeping the previous environment and its data
 it does not copy the previous identity or content.
 
 Personal setup stores the PersonAgent key in last/first/middle order, separated by
-periods, and names the Space **First Middle Last's Personal Space**, omitting absent
-optional names. The Space's key, `HolonSpaceName`, and `DisplayName` contain that
-name. Setup creates a new version of the existing Space in the same transaction as
-PersonAgent creation. Ownership belongs to the Space lineage, so its foundation
-and other contents remain available through later Space versions.
+periods, omitting absent optional names. It links the PersonAgent to the existing
+keyless Space through `HasInterior`. The same Space retains its foundation and
+ownership relationships across setup and restart. Welcome does not create a
+SpaceProfile.
 
 Packaged MAP defers automatic local-gateway discovery and port mapping. Ordinary
 startup retains peer/relay networking but does not opt into UPnP, PCP or NAT-PMP

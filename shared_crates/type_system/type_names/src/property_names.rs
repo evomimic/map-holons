@@ -139,7 +139,6 @@ pub enum CorePropertyTypeName {
     Filename,
     HolonKey,
     HolonId,
-    HolonSpaceName,
     HolonsStaged,
     InstanceDeletionAllowed,
     InstanceVersioningAllowed,

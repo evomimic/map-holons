@@ -271,25 +271,38 @@ holon Schema.HolonType {
 
 holon HolonSpace.HolonType {
   type MetaHolonType.MetaTypeDescriptor
-  instance_keyrule HolonSpaceNameRule.FormatRule
+  instance_keyrule Canonical.NoneRule
   extends HolonType.TypeDescriptor
   InstanceDeletionAllowed false
+  InstanceVersioningAllowed false
   header {
-    description: "Describes holon spaces as containers for holons and as the boundary that affords transaction and query services over a cohesive schema scope."
+    description: "A stable container for holons and the boundary for transaction and query services over a cohesive schema scope."
     display_name: "Holon Space"
     display_plural: "Holon Spaces"
     plural: "HolonSpaces"
   }
   relationships {
-    InstanceProperties -> [
-      HolonSpaceName.PropertyType,
-      DisplayName.PropertyType,
-      Description.PropertyType
-    ]
     InstanceRelationships -> [
       (HolonSpace.HolonType)-[AffordsTransactionModel]->(Transaction.HolonType),
       (HolonSpace.HolonType)-[AvailableSchemas]->(Schema.HolonType)
     ]
+  }
+}
+
+holon SpaceProfile.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  instance_keyrule Canonical.NoneRule
+  extends HolonType.TypeDescriptor
+  InstanceVersioningAllowed true
+  header {
+    description: "Optional descriptive information that can evolve independently of a HolonSpace."
+    display_name: "Space Profile"
+    display_plural: "Space Profiles"
+    plural: "SpaceProfiles"
+  }
+  relationships {
+    InstanceProperties -> [DisplayName.PropertyType, Description.PropertyType]
+    InstanceRelationships -> (SpaceProfile.HolonType)-[ProfileOfSpace]->(HolonSpace.HolonType)
   }
 }
 

@@ -1,7 +1,6 @@
 {
   "release_identity": "MAP Core Schema-v0.0.12",
   "core_schema_key": "MAP Core Schema-v0.0.12",
-  "core_schema_space_key": "MAP.CoreSchemaSpace",
   "packages": [
     {
       "name": "core",
@@ -59,107 +58,107 @@
   "imports": [
     {
       "path": "imports/core/abstract-value-types.json",
-      "sha256": "3948e56eb33564aa8a549fec62e334423ac3f96606d32b7f0c05000e4bf03a5e"
+      "sha256": "826262c1134400665cc00c09ca5d203b580eafb2da039076c7aba00210ba772f"
     },
     {
       "path": "imports/core/concrete-value-types.json",
-      "sha256": "b8bfdc8790b5d9ca98f0a653b5bea84f424cc0930951b28f7d7c1d61eaeeeebe"
-    },
-    {
-      "path": "imports/core/keyrules.json",
-      "sha256": "eb052e0cb74a5868cd04c75005f54c72dd408bf34a77c9aedcd92c0f555909e0"
-    },
-    {
-      "path": "imports/core/loader-types.json",
-      "sha256": "0783f9b0f8bb3500879914c81accddb92ff46818edab151022cd2a65f0066c1d"
-    },
-    {
-      "path": "imports/core/operator-types.json",
-      "sha256": "91cf009f2b29a6312ffc159bef9e187f97a2c1cc22a97d421278f948e8cbf445"
-    },
-    {
-      "path": "imports/core/property-types.json",
-      "sha256": "10d9c4353c69b5e6177a23ee298bd4270a971901ed3fedf0c7939ce766426c74"
-    },
-    {
-      "path": "imports/core/relationship-types.json",
-      "sha256": "5729d5a9d471006cdae4490b3c5cbf867e4abb10a839705d55874ae3c200fcfe"
-    },
-    {
-      "path": "imports/core/root.json",
-      "sha256": "dfc658c1b8062ca1329be8fd1bf8d2ba3e3a3a111f1200a3ee2a7806e17902b5"
-    },
-    {
-      "path": "imports/core/validation.json",
-      "sha256": "578c8c0797a86cdaf532426dd5b503403313f0e0ffaf744fcef9800bc81f9a7e"
-    },
-    {
-      "path": "imports/core/value-constraint-types.json",
-      "sha256": "9f76a404b186fe0b940692f9493219447e5c2fd80b0ab1e601df665edc020c84"
-    },
-    {
-      "path": "imports/validation/schema.json",
-      "sha256": "afe75d8786ef61980afa3cf323aaf4800b05bf5a0425f9fda3992d1e8cc99209"
-    },
-    {
-      "path": "imports/dance/schema.json",
-      "sha256": "e9f693668130c23ce38bd48be0887c9a2491e0b7dd96bce07a2f493680df0f32"
-    },
-    {
-      "path": "imports/dancer/schema.json",
-      "sha256": "ec89c459d41d99142349a2fe74f8275dfbc4c11b23f9f765dfa0ea446be43973"
-    },
-    {
-      "path": "imports/commands/schema.json",
-      "sha256": "8f68c24cda9749c143532e45f792c381cecb5d60067b7f2ff53fc126f76b5a34"
-    },
-    {
-      "path": "imports/descriptor-runtime/schema.json",
-      "sha256": "86118dd1dddbcaf71ca9663199aeffb7043357c74546883201adc015eba24d6f"
-    },
-    {
-      "path": "imports/query/schema.json",
-      "sha256": "ea75cba3b07b99f8981631a25c4edee18e18ca57d5a9a007c80d301e96720e77"
-    },
-    {
-      "path": "imports/query-dance/schema.json",
-      "sha256": "5c90ed530781bded33a34bacd45b4b78e4191152982c863c3f8b63f551e844b5"
-    },
-    {
-      "path": "imports/design-tokens/schema.json",
-      "sha256": "5159c185bec869b23f5acdc2ff75a5faef7821efe8108b013cda59775419dc64"
-    },
-    {
-      "path": "imports/meta-design-system/schema.json",
-      "sha256": "e6fbc4771b2d660b90cde82be3fb651aa38fbe36a6b927fa7276f314f4a230ce"
-    },
-    {
-      "path": "imports/theme/deep-ocean.json",
-      "sha256": "a9837ccb197bcf21677961a1e5e390524e0c2145b7295a49665ad469b398ab16"
-    },
-    {
-      "path": "imports/theme/forest-sanctuary.json",
-      "sha256": "857e82e14f50fe27b14a64d76aba44d3ff36dc15d7af1f6598cb2858003ba8fa"
-    },
-    {
-      "path": "imports/theme/schema.json",
-      "sha256": "fb9ff831d51474f60ab8cc090960f0b6f3d36fd134475e151ee6c2c4de94c6b2"
-    },
-    {
-      "path": "imports/theme/warm-parchment.json",
-      "sha256": "e1c9a59ae3383c2375056d532fa64e5433c2eae7586374d023ae414a79741965"
-    },
-    {
-      "path": "imports/agent-spaces/schema.json",
-      "sha256": "92388ffc72cd0c4827689916af30bfdb95a9efbbddec5d9712a1a2145705c3e4"
-    },
-    {
-      "path": "imports/dahn/schema.json",
-      "sha256": "47ed157e78027cafb8c93622077d67657c50120401f928c7d648b5904fec4401"
+      "sha256": "bb1bac956cacd1755874be2db39873ee96c7ef5311bbacd32dcd0726864c6834"
     },
     {
       "path": "imports/core/core-schema-bootstrap.json",
-      "sha256": "4d0d36e25ee51fe55b9395dfc0bfd474ed9d287a809b008e0a87d5373a8b6391"
+      "sha256": "23535cd90fc6fdc82e08333178edd916b6eeade1b6845270b96ef0678c03f900"
+    },
+    {
+      "path": "imports/core/keyrules.json",
+      "sha256": "a6b403ea23f7089853dcc7c4e8a0ed48e0aaa1961fc10fd992bdd4488b1c835d"
+    },
+    {
+      "path": "imports/core/loader-types.json",
+      "sha256": "fcf322da890ad494c5eeb40f815c072f2f8cd0337aa58537ac3da3f30381bed9"
+    },
+    {
+      "path": "imports/core/operator-types.json",
+      "sha256": "8ebb571bb9c3c3addd2b921813a6361a90f6ea0ed73f028d7e338566829f8f5a"
+    },
+    {
+      "path": "imports/core/property-types.json",
+      "sha256": "e888ebcadaf75033ff21e7c122b349c026a4a537972d4cc263612dad9e804678"
+    },
+    {
+      "path": "imports/core/relationship-types.json",
+      "sha256": "bf443a3aab3bdefdafd7be7bfa588713b069db31b9a8006d22c7d67858249335"
+    },
+    {
+      "path": "imports/core/root.json",
+      "sha256": "4964b3661ebad12e73e553ae5f2bd92e7978938bf81166d544107a068cdefceb"
+    },
+    {
+      "path": "imports/core/validation.json",
+      "sha256": "9a06ab6fb1dd187528ba5d164842f4338c693983b4ebcba8fe84d5030a62b6bd"
+    },
+    {
+      "path": "imports/core/value-constraint-types.json",
+      "sha256": "ec8b1d12cf50330ecfed2d3d6dc3448dc1ba8be8fcef725eb81242b68c45fb8e"
+    },
+    {
+      "path": "imports/validation/schema.json",
+      "sha256": "c3be0bef5c3966419e3088be63028915fb4cff39af8fa67e4e936ac61344e04f"
+    },
+    {
+      "path": "imports/dance/schema.json",
+      "sha256": "35407cc9df3b8fc0c2f4d83d0509b47b7a0ffc031f7edc2956767ef685e4d0be"
+    },
+    {
+      "path": "imports/dancer/schema.json",
+      "sha256": "5dbb2b4593369837499330e91cde3e608e980b2694f0e302c12358f92465c014"
+    },
+    {
+      "path": "imports/commands/schema.json",
+      "sha256": "a8a6a2c7bec3c25b0d6ab73cf0f455d79f1fc18b35183f300a9f14696f1786b4"
+    },
+    {
+      "path": "imports/descriptor-runtime/schema.json",
+      "sha256": "5969a8726ffaa22d804d825971c387e532954138c6292a7f7ac6a5ca91d4c0df"
+    },
+    {
+      "path": "imports/query/schema.json",
+      "sha256": "8b03b36ebffa386159f181ec3538a39c0d1bd4f78ba6648c98a6b6710a664ed0"
+    },
+    {
+      "path": "imports/query-dance/schema.json",
+      "sha256": "c2ab25f62acb4dbe7f170c6ce10dbe1077d805346b90df7be50114f6b7539546"
+    },
+    {
+      "path": "imports/design-tokens/schema.json",
+      "sha256": "803df9dc571bc88a215ec5dc75773e48672a27072b377347c53a25fe85816958"
+    },
+    {
+      "path": "imports/meta-design-system/schema.json",
+      "sha256": "88ef947abb67883fd1d88f0deb5e13b8334d5a8303734865f0b912410210ee13"
+    },
+    {
+      "path": "imports/theme/deep-ocean.json",
+      "sha256": "3cc62da40136b4e62fae78286f99f98fe76603bb306d3e73477772a2ce01b684"
+    },
+    {
+      "path": "imports/theme/forest-sanctuary.json",
+      "sha256": "9ae7c7449cd6bec7e033870ee8a8c4c28007023a75678200e655db43f26f5f07"
+    },
+    {
+      "path": "imports/theme/schema.json",
+      "sha256": "af4e3a07be96ec714e50e7d9e331b8644dff1945af84fcdb45bc04e9ead7b813"
+    },
+    {
+      "path": "imports/theme/warm-parchment.json",
+      "sha256": "5b0e84e15d7b55808779de713394e8ba4f4e6baf7e933e1d70c2ae2b2ca5bfbc"
+    },
+    {
+      "path": "imports/agent-spaces/schema.json",
+      "sha256": "6eac0f118fcba580c35fb354962c446f512766bd268dd5efdc1b0446c7437658"
+    },
+    {
+      "path": "imports/dahn/schema.json",
+      "sha256": "de2781f1d67514ac28431d59dbf66b22226a903be3b4b1f6eaf80b3c23b01391"
     }
   ],
   "required_holons": [
@@ -613,6 +612,10 @@
     },
     {
       "key": "(HolonSpace.HolonType)-[FocalSpaceFor]->(ExecutionInstance.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(HolonSpace.HolonType)-[HasSpaceProfile]->(SpaceProfile.HolonType)",
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
     {
@@ -1265,6 +1268,10 @@
     },
     {
       "key": "(SeedHolons.HolonType)-[SeedPredicate]->(QueryPredicate.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(SpaceProfile.HolonType)-[ProfileOfSpace]->(HolonSpace.HolonType)",
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
     {
@@ -3792,14 +3799,6 @@
       "type": "MetaHolonType.MetaTypeDescriptor"
     },
     {
-      "key": "HolonSpaceName.PropertyType",
-      "type": "MetaPropertyType.MetaTypeDescriptor"
-    },
-    {
-      "key": "HolonSpaceNameRule.FormatRule",
-      "type": "FormatRule.KeyRuleType"
-    },
-    {
       "key": "HolonType.TypeDescriptor",
       "type": "MetaHolonType.MetaTypeDescriptor"
     },
@@ -4250,10 +4249,6 @@
     {
       "key": "MAP.BootstrapCanvasVisualizer",
       "type": "CanvasVisualizer.HolonType"
-    },
-    {
-      "key": "MAP.CoreSchemaSpace",
-      "type": "HolonSpace.HolonType"
     },
     {
       "key": "MAP.DancerActivator",
@@ -5134,6 +5129,10 @@
     {
       "key": "SourceLine.PropertyType",
       "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
+      "key": "SpaceProfile.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
     },
     {
       "key": "StageNewFromClone.CommandType",

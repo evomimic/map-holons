@@ -374,6 +374,23 @@ impl HolonLoaderController {
         // Retry ordinary default population after Pass-2 relationship resolution.
         // All literals are already native values; completion never changes their kind.
         // ─────────────────────────────────────────────────────────────────────
+        if let Some(HolonReference::Staged(mut space)) = context.get_space_holon()? {
+            // Use only schemas from this manifest-selected load, never other Nursery entries.
+            let space_type =
+                context.lookup().get_staged_holon_by_base_key(&"HolonSpace.HolonType".into())?;
+            let schema_type =
+                context.lookup().get_staged_holon_by_base_key(&"Schema.HolonType".into())?;
+            space.with_descriptor(space_type.into())?;
+            let mut schemas = Vec::new();
+            for (staged, _) in &staged_sources {
+                let source = HolonReference::from(staged);
+                if source.get_descriptor()? == Some(HolonReference::from(&schema_type)) {
+                    schemas.push(source);
+                }
+            }
+            space.add_related_holons_ungoverned("AvailableSchemas", schemas)?;
+        }
+
         let default_population_started_at = performance_timestamp_micros();
         let mut population_errors = Vec::new();
         for mut staged in context.staged_references()? {

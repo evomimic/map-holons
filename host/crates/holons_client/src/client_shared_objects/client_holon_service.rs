@@ -735,6 +735,11 @@ impl HolonServiceApi for ClientHolonService {
         // The adopted identity belongs to this host runtime. Mint a reference
         // bound to the caller's transaction; only a cache miss crosses to guest.
         if let Some(space) = context.get_space_holon()? {
+            if !matches!(space, HolonReference::Smart(_)) {
+                return Err(HolonError::InvalidState(
+                    "Bootstrap Space is not yet published".into(),
+                ));
+            }
             return Ok(Some(space));
         }
         let request = holons_core::dances::DanceRequest::new(
