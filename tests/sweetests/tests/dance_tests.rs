@@ -58,6 +58,7 @@ use fixture_cases::query_f6_string_matching_fixture::*;
 use fixture_cases::query_qry1_scaffold_fixture::*;
 use fixture_cases::query_qry2_seed_expand_fixture::*;
 use fixture_cases::query_qry4a_order_paginate_fixture::*;
+use fixture_cases::query_qry4c_projection_fixture::*;
 use fixture_cases::simple_add_remove_properties_fixture::*;
 use fixture_cases::simple_add_remove_related_holons_fixture::*;
 use fixture_cases::simple_create_holon_fixture::*;
@@ -224,6 +225,7 @@ async fn query_semantic_matrix() {
             query_f4_ordering_fixture().unwrap(),
             query_f6_string_matching_fixture().unwrap(),
             query_c1_bindings_fixture().unwrap(),
+            query_qry4c_projection_fixture().unwrap(),
         ],
     })
     .await;
@@ -241,8 +243,9 @@ async fn query_semantic_matrix() {
 #[case::ordering(query_f4_ordering_fixture)]
 #[case::string_matching(query_f6_string_matching_fixture)]
 #[case::bindings(query_c1_bindings_fixture)]
+#[case::projection(query_qry4c_projection_fixture)]
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "focused extended diagnosis; query_semantic_matrix covers all nine fixtures"]
+#[ignore = "focused extended diagnosis; query_semantic_matrix covers all ten fixtures"]
 async fn query_fixture(
     #[case] build: fn() -> Result<holons_test::DancesTestCase, core_types::HolonError>,
 ) {

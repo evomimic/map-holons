@@ -2,9 +2,9 @@
 //!
 //! These build the canonical holonic representation of a `LiteralOperand`, a
 //! `ComparisonPredicate`, the composites `Not`, `AllOf` and `AnyOf`, a
-//! `Filter`, and the correlated expressions `Bind` and `ExtendBindings`, each
-//! described by its
-//! canonical Query Schema descriptor resolved by key. Construction uses
+//! `Filter`, the correlated expressions `Bind` and `ExtendBindings`, and a
+//! `Project` with its `ProjectionSpecification` and `ProjectionField`s, each
+//! described by its canonical Query Schema descriptor resolved by key. Construction uses
 //! descriptor lookups only to produce that representation; it is not a
 //! substitute for execution-time validation, which revalidates the whole
 //! graph against the input collection's declared `ElementType`.
@@ -15,7 +15,7 @@ use base_types::{BaseValue, MapString};
 use core_types::HolonError;
 use type_names::{
     holon_type_descriptor_key, CoreRelationshipTypeName, QueryHolonTypeName, QueryPropertyTypeName,
-    QueryRelationshipTypeName, ToOperatorName, ToPropertyName,
+    QueryRelationshipTypeName, ToOperatorName, ToPropertyName, ToRelationshipName,
 };
 
 use crate::core_shared_objects::transactions::TransactionContext;
@@ -165,6 +165,71 @@ pub fn new_extend_bindings(
             .add_related_holons(QueryRelationshipTypeName::ExpansionPredicate, vec![predicate])?;
     }
     Ok(extend)
+}
+
+/// Builds a transient `ProjectionField` selecting the source property
+/// `property_name`.
+///
+/// Only supplied overrides are written, so an absent `output_name` or
+/// `output_is_required` stays absent and resolves from the source at execution;
+/// `Some(false)` is an explicit override. Names are stored as written; execution
+/// resolves the source property and checks the output name.
+pub fn new_projection_field(
+    context: &Arc<TransactionContext>,
+    property_name: &str,
+    output_name: Option<&str>,
+    output_is_required: Option<bool>,
+) -> Result<TransientReference, HolonError> {
+    let mut field =
+        new_described(context, "projection-field", QueryHolonTypeName::ProjectionField)?;
+    field.with_property_value(QueryPropertyTypeName::PropertyName, property_name)?;
+    if let Some(output_name) = output_name {
+        field.with_property_value(QueryPropertyTypeName::OutputName, output_name)?;
+    }
+    if let Some(output_is_required) = output_is_required {
+        field.with_property_value(QueryPropertyTypeName::OutputIsRequired, output_is_required)?;
+    }
+    Ok(field)
+}
+
+/// Builds a transient `ProjectionSpecification` over one or more `fields`, kept
+/// in the given order with one occurrence identity per field.
+pub fn new_projection_specification(
+    context: &Arc<TransactionContext>,
+    fields: Vec<HolonReference>,
+) -> Result<TransientReference, HolonError> {
+    if fields.is_empty() {
+        return Err(HolonError::InvalidParameter(format!(
+            "{} requires one or more ProjectionFields",
+            QueryHolonTypeName::ProjectionSpecification.as_holon_name()
+        )));
+    }
+    for field in &fields {
+        require_holon_type(field, &QueryHolonTypeName::ProjectionField.as_holon_name())?;
+    }
+    let mut specification = new_described(
+        context,
+        "projection-specification",
+        QueryHolonTypeName::ProjectionSpecification,
+    )?;
+    specification.prepare_relationship_occurrence_identity(
+        &QueryRelationshipTypeName::ProjectionFields.to_relationship_name(),
+    )?;
+    specification.add_related_holons(QueryRelationshipTypeName::ProjectionFields, fields)?;
+    Ok(specification)
+}
+
+/// Builds a transient `Project` expression materializing `specification`.
+pub fn new_project(
+    context: &Arc<TransactionContext>,
+    specification: HolonReference,
+) -> Result<TransientReference, HolonError> {
+    let mut project = new_described(context, "project", QueryHolonTypeName::Project)?;
+    project.add_related_holons(
+        QueryRelationshipTypeName::ProjectionSpecification,
+        vec![specification],
+    )?;
+    Ok(project)
 }
 
 /// A transient `AllOf` or `AnyOf` group over one or more `predicates`.

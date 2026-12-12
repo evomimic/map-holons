@@ -23,6 +23,7 @@ pub mod query_f6_string_matching_fixture;
 pub mod query_qry1_scaffold_fixture;
 pub mod query_qry2_seed_expand_fixture;
 pub mod query_qry4a_order_paginate_fixture;
+pub mod query_qry4c_projection_fixture;
 pub mod schema_authoring_helpers;
 pub mod setup_book_and_authors_fixture;
 pub mod simple_add_remove_properties_fixture;

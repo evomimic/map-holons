@@ -1,6 +1,6 @@
 //! QueryCore — descriptor-backed Query runtime (QRY1 scaffold, QRY2 navigation,
 //! QRY4a ordering and pagination, QRY4b identity-based Distinct, QRY-F1
-//! predicate filtering, QRY-C1 binding records).
+//! predicate filtering, QRY-C1 binding records, QRY4c projection).
 //!
 //! This module is the internal direct-execution seam for a reusable `Query`
 //! definition. It owns the definition/runtime boundary:
@@ -14,7 +14,7 @@
 //! - `Pending -> Running -> Complete | Failed` status progression;
 //! - execution of the root expression and each `Next` successor in turn —
 //!   `SeedHolons` (root only), `Expand`, `Filter`, `OrderBy`, `Distinct`, `Skip`,
-//!   `Limit`, `Bind`, and `ExtendBindings` (successor only) — with
+//!   `Limit`, `Bind`, `ExtendBindings` (successor only), and `Project` — with
 //!   `HolonError::NotImplemented` for every other concrete kind.
 //!
 //! Type admission and dispatch use descriptor identity through the shared
@@ -37,8 +37,8 @@
 //! source or a transform. The runtime enforces the operator-specific rule in
 //! [`QueryReference::begin_execution`]: a root `SeedHolons` accepts no input (a
 //! supplied collection is a contract error, not an ignored operand); a root
-//! transform (`Expand`, `Filter`, `OrderBy`, `Distinct`, `Skip`, `Limit`, `Bind`)
-//! requires exactly one `HolonCollectionReference`; a root `ExtendBindings` is
+//! transform (`Expand`, `Filter`, `OrderBy`, `Distinct`, `Skip`, `Limit`, `Bind`,
+//! `Project`) requires exactly one `HolonCollectionReference`; a root `ExtendBindings` is
 //! `InvalidParameter` with or without one, because a root has no input binding
 //! scope to extend. When present, the
 //! caller's collection holon is linked as `Input` by identity; it is never copied.
@@ -50,9 +50,17 @@
 //! step's result declares its output type: `SeedHolons` the focal space's
 //! `Owns` target type, `Expand` the target type of the relationship it
 //! navigates, `Filter`, `OrderBy`, `Distinct`, `Skip`, and `Limit` their
-//! input type, and `Bind` and `ExtendBindings` `BindingRecord`.
+//! input type, `Bind` and `ExtendBindings` `BindingRecord`, and `Project` the
+//! output type it reuses or generates (see [`super::projection`]).
 //! The engine trusts member conformance to the declared type; establishing it
 //! belongs to the data lifecycle, not to query execution.
+//!
+//! Generated schemas: a step that generates descriptors for its output contract
+//! (today only `Project`) records their transient `Schema` as `GeneratedSchema`
+//! once construction and preparation complete, before any member is
+//! materialized. A later member failure leaves it recorded on the `Failed`
+//! step, which still has no `Result`; a step reusing an existing contract
+//! records none.
 //!
 //! Read boundary: navigation resolves the requested relationship once, against
 //! the input's declared type (declared or inverse navigation), and then reads
@@ -74,8 +82,8 @@
 //!
 //! Binding scope (see [`super::bindings`]): `Bind` and `ExtendBindings` publish
 //! a new `ResultBindingSchema`; `Filter`, `OrderBy`, `Distinct`, `Skip`, and
-//! `Limit` publish their input schema by identity; every other kind publishes
-//! none, which ends binding scope. A schema is published together with its
+//! `Limit` publish their input schema by identity; every other kind, `Project`
+//! included, publishes none, which ends binding scope. A schema is published together with its
 //! step's `Result`, so a failed step records neither, and it is recorded even
 //! for empty input. Only a predecessor supplies a step's input schema: a root
 //! never has one, so a caller-supplied collection of `BindingRecord`s cannot
@@ -96,7 +104,7 @@ use type_names::{
 
 use super::bindings::{self, BindingSchema};
 use super::predicate::{self, ResolvedPredicate};
-use super::{distinct, element_type, order_by, pagination};
+use super::{distinct, element_type, order_by, pagination, projection};
 use crate::core_shared_objects::transactions::TransactionContext;
 use crate::descriptors::accessor_helpers::{
     optional_single_related, related_members, require_single_related,
@@ -454,6 +462,36 @@ impl QueryExecution {
                     )?;
                     (members, element_type, Some(schema))
                 }
+                // The definition and output contract are resolved before any member
+                // is read. A generated Schema is recorded as soon as it is complete
+                // and stays recorded if materialization then fails; the step still
+                // publishes no Result. No binding schema follows: Project ends scope.
+                ExpressionKind::Project => {
+                    let input = self.step_input(step)?;
+                    let projection = projection::resolve_definition(
+                        &context,
+                        &expression,
+                        &input.element_type()?,
+                    )?;
+                    let contract = projection::build_output_contract(
+                        &context,
+                        &self.executions[step].clone().into(),
+                        &projection,
+                    )?;
+                    if let Some(schema) = contract.generated_schema() {
+                        self.executions[step].add_related_holons(
+                            QueryRelationshipTypeName::GeneratedSchema,
+                            vec![schema.clone()],
+                        )?;
+                    }
+                    let members = projection::materialize(
+                        &context,
+                        &input.members()?,
+                        &projection,
+                        &contract,
+                    )?;
+                    (members, contract.output_type(), None)
+                }
                 ExpressionKind::Unsupported(type_name) => {
                     return Err(HolonError::NotImplemented(format!(
                         "QueryExpression execution: {type_name}"
@@ -542,6 +580,7 @@ enum ExpressionKind {
     Limit,
     Bind,
     ExtendBindings,
+    Project,
     Unsupported(String),
 }
 
@@ -561,6 +600,7 @@ impl ExpressionKind {
             (QueryHolonTypeName::Limit, Self::Limit),
             (QueryHolonTypeName::Bind, Self::Bind),
             (QueryHolonTypeName::ExtendBindings, Self::ExtendBindings),
+            (QueryHolonTypeName::Project, Self::Project),
         ]
         .map(|(type_name, kind)| (type_name.as_holon_name(), kind));
         match classify_holon_type(expression, &supported)? {
@@ -593,7 +633,8 @@ impl ExpressionKind {
                 | Self::Distinct
                 | Self::Skip
                 | Self::Limit
-                | Self::Bind,
+                | Self::Bind
+                | Self::Project,
                 None,
             ) => Err(HolonError::MissingRequiredRelationship {
                 relationship: QueryRelationshipTypeName::Input.to_relationship_name().to_string(),
