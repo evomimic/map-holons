@@ -23,6 +23,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use core_types::{loader_relationship_requires_key, LOADING_SPACE_CONTEXT};
 use holons_prelude::prelude::*;
 
 use crate::errors::ErrorWithContext;
@@ -486,14 +487,13 @@ impl LoaderRefResolver {
     ) -> Result<(HolonReference, Vec<HolonReference>), HolonError> {
         resolver_state.phase_metrics().endpoint_resolution_calls += 1;
         let started_at = performance_timestamp_micros();
-        let result = Self::resolve_endpoints_inner(context, resolver_state, relationship_reference);
+        let result = Self::resolve_endpoints_inner(context, relationship_reference);
         resolver_state.phase_metrics().endpoint_resolution_micros += elapsed_micros(started_at);
         result
     }
 
     fn resolve_endpoints_inner(
         context: &Arc<TransactionContext>,
-        resolver_state: &mut ResolverState,
         relationship_reference: &TransientReference,
     ) -> Result<(HolonReference, Vec<HolonReference>), HolonError> {
         let source_relationship = CoreRelationshipTypeName::ReferenceSource;
@@ -540,38 +540,68 @@ impl LoaderRefResolver {
 
         // Dereference: LoaderHolonReference → actual HolonReference
         let source_holon =
-            Self::resolve_loader_holon_reference(context, resolver_state, &source_loader_refs[0])?;
+            Self::resolve_loader_holon_reference(context, &source_loader_refs[0], false)?;
 
+        let name = Self::extract_relationship_metadata(relationship_reference)?;
+        let allow_context = !loader_relationship_requires_key(name.0 .0.as_str());
         let mut target_holons = Vec::with_capacity(target_loader_refs.len());
         for loader_ref in target_loader_refs.iter() {
             let resolved =
-                Self::resolve_loader_holon_reference(context, resolver_state, loader_ref)?;
+                Self::resolve_loader_holon_reference(context, loader_ref, allow_context)?;
             target_holons.push(resolved);
         }
 
         Ok((source_holon, target_holons))
     }
 
-    /// Dereference a LoaderHolonReference to the actual holon it points to.
-    ///
-    /// Resolution order (per spec):
-    /// 1. `holon_key` → prefer staged holon via Nursery, then fall back to saved by key
-    /// 2. (Future) `holon_id` → saved holon by ID
-    /// 3. (Future) `proxy_key`/`proxy_id` → external holon via proxy
-    ///
+    /// Bind the explicit context or resolve an ordinary key through the transaction lookup.
     fn resolve_loader_holon_reference(
         context: &Arc<TransactionContext>,
-        _resolver_state: &mut ResolverState,
         loader_ref: &HolonReference,
+        allow_context: bool,
     ) -> Result<HolonReference, HolonError> {
-        // Property names from LoaderHolonReference schema
-        let holon_key_property = CorePropertyTypeName::HolonKey.as_property_name();
-        // let holon_id_property = CorePropertyTypeName::HolonId.as_property_name(); // to be used with holon id lookup below
+        let key = loader_ref.property_value(CorePropertyTypeName::HolonKey)?;
+        if let Some(marker) =
+            loader_ref.property_value(CorePropertyTypeName::LoaderReferenceContext)?
+        {
+            if !allow_context {
+                return Err(HolonError::InvalidParameter(
+                    "This loader endpoint requires a keyed reference".into(),
+                ));
+            }
+            if key.is_some() {
+                return Err(HolonError::InvalidParameter(
+                    "Loader reference combines context and key".into(),
+                ));
+            }
+            for identity in [
+                CorePropertyTypeName::HolonId,
+                CorePropertyTypeName::ProxyKey,
+                CorePropertyTypeName::ProxyId,
+            ] {
+                if loader_ref.property_value(identity)?.is_some() {
+                    return Err(HolonError::InvalidParameter(
+                        "Loader reference combines context and another identity".into(),
+                    ));
+                }
+            }
+            if !matches!(marker, BaseValue::StringValue(value) if value.0 == LOADING_SPACE_CONTEXT)
+            {
+                return Err(HolonError::InvalidParameter(
+                    "Unrecognized loader reference context".into(),
+                ));
+            }
+            return context.get_space_holon()?.ok_or_else(|| {
+                HolonError::InvalidState(
+                    "loading_space requires a designated Space for this load".into(),
+                )
+            });
+        }
 
-        // Try holon_key first:
-        //   1) prefer staged holons in the current import
-        //   2) fall back to already-saved local holons by key
-        if let Some(BaseValue::StringValue(key)) = loader_ref.property_value(&holon_key_property)? {
+        if let Some(BaseValue::StringValue(key)) = key {
+            if key.0.trim().is_empty() {
+                return Err(HolonError::EmptyField("LoaderHolonReference.HolonKey".into()));
+            }
             // Use the convenience API for the single expected staged match.
             match context.lookup().get_staged_holon_by_base_key(&key) {
                 Ok(staged) => {
@@ -599,25 +629,8 @@ impl LoaderRefResolver {
             )));
         }
 
-        // TODO: un-comment when saved holon fetch by ID is implemented (we need a MapBytes BaseValue variant)
-        // Try holon_id (saved)
-        // if let Some(BaseValue::BytesValue(id_bytes)) =
-        //     loader_ref.property_value(&holon_id_property)?
-        // {
-        //     // Convert MapBytes to HolonId
-        //     let holon_id = HolonId::try_from(id_bytes.0.as_slice()).map_err(|e| {
-        //         HolonError::InvalidParameter(format!("Invalid holon_id bytes: {}", e))
-        //     })?;
-        //
-        //     // Return a SmartReference (saved holon)
-        //     return Ok(HolonReference::Smart(SmartReference::new_from_id(holon_id)));
-        // }
-
-        // TODO: proxy_key / proxy_id resolution for external references
-
-        Err(HolonError::EmptyField(
-            "LoaderHolonReference has no holon_key(holon_id not yet supported); cannot dereference"
-                .into(),
+        Err(HolonError::InvalidParameter(
+            "LoaderHolonReference requires a key or an explicit context".into(),
         ))
     }
 

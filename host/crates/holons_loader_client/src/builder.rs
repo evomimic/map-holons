@@ -12,6 +12,7 @@
 //! It exposes small, focused functions that the parsing layer can call after
 //! validating and decoding the raw JSON into `RawLoaderHolon` structures.
 
+use core_types::{loader_relationship_requires_key, LOADING_SPACE_CONTEXT};
 use holons_prelude::prelude::*;
 use serde::{de, Deserialize};
 use serde_json::Value;
@@ -65,7 +66,7 @@ pub struct RawLoaderHolon {
     /// Relationships for this holon instance.
     ///
     /// The `name` is the relationship type name (`type_name`), and
-    /// `targets` are the endpoint holon keys. Directionality (declared vs
+    /// `targets` carry unresolved endpoint identities. Directionality (declared vs
     /// inverse) is resolved by the guest from relationship type definitions.
     #[serde(default)]
     pub relationships: Vec<RawRelationshipEndpoints>,
@@ -78,13 +79,21 @@ pub struct RawLoaderHolon {
 /// { "name": "AuthoredBy", "target": ["Person:Alice", "Person:Bob"] }
 /// ```
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RawRelationshipEndpoints {
     /// The loader relationship name (declared or inverse).
     pub name: String,
 
-    /// Ordered list of holon keys that participate as targets.
+    /// Ordered list of authored relationship targets.
     #[serde(rename = "target", deserialize_with = "deserialize_targets")]
-    pub targets: Vec<String>,
+    pub targets: Vec<LoaderTarget>,
+}
+
+/// Unresolved target carried from import JSON into the transient loader graph.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoaderTarget {
+    Key(String),
+    LoadingSpace,
 }
 
 /// Internal unified representation of a loader relationship.
@@ -96,8 +105,8 @@ pub struct RawRelationshipSpec {
     /// Relationship name, as declared in the JSON.
     pub name: String,
 
-    /// Ordered list of holon keys that should be used as targets.
-    pub targets: Vec<String>,
+    /// Ordered list of unresolved targets.
+    pub targets: Vec<LoaderTarget>,
 }
 
 /// Create a `HolonLoaderBundle` holon for a single import file and attach it
@@ -278,7 +287,7 @@ pub fn attach_described_by_relationship(
     }
 
     let mut loader_holon = loader_holon_ref.clone();
-    let targets = vec![type_descriptor_key.to_string()];
+    let targets = [LoaderTarget::Key(type_descriptor_key.to_string())];
     let described_by_name = CoreRelationshipTypeName::DescribedBy.as_relationship_name();
     let described_by_string = described_by_name.to_string();
     create_relationship_reference(
@@ -476,26 +485,35 @@ pub fn normalize_ref_key(raw: &str) -> Result<String, HolonError> {
     }
 }
 
-/// Accepts relationship targets in several forms:
-/// - single string
-/// - array of strings
-/// - single object with `$ref`
-/// - array of `$ref` objects
-fn deserialize_targets<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+/// Reads a scalar or a list of explicit contextual targets and local keys.
+fn deserialize_targets<'de, D>(deserializer: D) -> Result<Vec<LoaderTarget>, D::Error>
 where
     D: de::Deserializer<'de>,
 {
     let value: Value = Deserialize::deserialize(deserializer)?;
 
-    fn convert_target(val: Value) -> Result<String, String> {
+    fn parse_key(key: &str) -> Result<LoaderTarget, String> {
+        let key = normalize_ref_key(key).map_err(|error| error.to_string())?;
+        if key.trim().is_empty() {
+            return Err("empty target key".into());
+        }
+        Ok(LoaderTarget::Key(key))
+    }
+
+    fn convert_target(val: Value) -> Result<LoaderTarget, String> {
         match val {
-            Value::String(s) => normalize_ref_key(&s).map_err(|e| e.to_string()),
-            Value::Object(map) => map
-                .get("$ref")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| format!("target object missing '$ref': {map:?}"))
-                .and_then(|s| normalize_ref_key(s).map_err(|e| e.to_string())),
-            other => Err(format!("unsupported target value: {other}")),
+            Value::String(key) => parse_key(&key),
+            Value::Object(map) if map.len() == 1 => {
+                if let Some(key) = map.get("$ref").and_then(Value::as_str) {
+                    parse_key(key)
+                } else if map.get("$context").and_then(Value::as_str) == Some(LOADING_SPACE_CONTEXT)
+                {
+                    Ok(LoaderTarget::LoadingSpace)
+                } else {
+                    Err(format!("invalid keyed or contextual target: {map:?}"))
+                }
+            }
+            other => Err(format!("expected exactly one target identity: {other}")),
         }
     }
 
@@ -517,7 +535,7 @@ fn create_relationship_reference(
     loader_holon_ref: &mut HolonReference,
     source_holon_key: &str,
     relationship_name: &str,
-    target_keys: &[String],
+    targets: &[LoaderTarget],
 ) -> Result<(), HolonError> {
     if source_holon_key.trim().is_empty() {
         return Err(HolonError::InvalidParameter(
@@ -525,9 +543,9 @@ fn create_relationship_reference(
         ));
     }
 
-    if target_keys.is_empty() {
+    if targets.is_empty() {
         return Err(HolonError::InvalidParameter(format!(
-            "Relationship '{}' for loader holon '{}' requires at least one target key",
+            "Relationship '{}' for loader holon '{}' requires at least one target",
             relationship_name, source_holon_key
         )));
     }
@@ -551,23 +569,29 @@ fn create_relationship_reference(
         BaseValue::StringValue(MapString(source_holon_key.to_string())),
     )?;
 
-    // Target endpoint references.
-    let mut target_references: Vec<HolonReference> = Vec::with_capacity(target_keys.len());
-    for (index, target_key) in target_keys.iter().enumerate() {
-        if target_key.trim().is_empty() {
-            return Err(HolonError::InvalidParameter(format!(
-                "Relationship '{}' for loader holon '{}' contains an empty target key",
-                relationship_name, source_holon_key
-            )));
-        }
-
-        let target_ref_key = format!("LoaderHolonReference.Target{}.{}", index + 1, target_key);
-        let mut target_reference = context.mutation().new_holon(Some(MapString(target_ref_key)))?;
-        target_reference.with_property_value(
-            CorePropertyTypeName::HolonKey,
-            BaseValue::StringValue(MapString(target_key.clone())),
-        )?;
-        target_references.push(HolonReference::Transient(target_reference));
+    // The wrapper key identifies the import occurrence. Its identity property
+    // carries either the opaque key or the explicit context.
+    let mut target_references = Vec::with_capacity(targets.len());
+    for (index, target) in targets.iter().enumerate() {
+        let (property, identity) = match target {
+            LoaderTarget::Key(key) if !key.trim().is_empty() => {
+                (CorePropertyTypeName::HolonKey, key.as_str())
+            }
+            LoaderTarget::Key(_) => return Err(HolonError::EmptyField("target key".into())),
+            LoaderTarget::LoadingSpace if loader_relationship_requires_key(relationship_name) => {
+                return Err(HolonError::InvalidRelationship(
+                    relationship_name.into(),
+                    "expected a keyed target".into(),
+                ));
+            }
+            LoaderTarget::LoadingSpace => {
+                (CorePropertyTypeName::LoaderReferenceContext, LOADING_SPACE_CONTEXT)
+            }
+        };
+        let wrapper_key = format!("LoaderHolonReference.Target{}.{}", index + 1, identity);
+        let mut reference = context.mutation().new_holon(Some(wrapper_key.into()))?;
+        reference.with_property_value(property, identity)?;
+        target_references.push(HolonReference::Transient(reference));
     }
 
     // Wire endpoints to the relationship reference.
@@ -625,10 +649,12 @@ mod tests {
     #[derive(Debug, Deserialize)]
     struct TargetWrapper {
         #[serde(deserialize_with = "deserialize_targets")]
-        target: Vec<String>,
+        target: Vec<LoaderTarget>,
     }
 
-    fn parse_targets(target_json: serde_json::Value) -> Result<Vec<String>, serde_json::Error> {
+    fn parse_targets(
+        target_json: serde_json::Value,
+    ) -> Result<Vec<LoaderTarget>, serde_json::Error> {
         serde_json::from_value::<TargetWrapper>(json!({ "target": target_json }))
             .map(|parsed| parsed.target)
     }
@@ -783,7 +809,10 @@ mod tests {
 
     #[test]
     fn deserialize_targets_accepts_bare_string_target() {
-        assert_eq!(parse_targets(json!("SomeType")).unwrap(), vec!["SomeType"]);
+        assert_eq!(
+            parse_targets(json!("SomeType")).unwrap(),
+            vec![LoaderTarget::Key("SomeType".into())]
+        );
     }
 
     #[test]
@@ -791,7 +820,7 @@ mod tests {
         let bare_ref = parse_targets(json!({ "$ref": "SomeType" })).unwrap();
         let hash_ref = parse_targets(json!({ "$ref": "#SomeType" })).unwrap();
 
-        assert_eq!(bare_ref, vec!["SomeType"]);
+        assert_eq!(bare_ref, vec![LoaderTarget::Key("SomeType".into())]);
         assert_eq!(bare_ref, hash_ref);
     }
 
@@ -804,7 +833,51 @@ mod tests {
         ]))
         .unwrap();
 
-        assert_eq!(normalized, vec!["SomeType", "OtherType", "ThirdType"]);
+        assert_eq!(
+            normalized,
+            ["SomeType", "OtherType", "ThirdType"].map(|key| LoaderTarget::Key(key.into()))
+        );
+    }
+
+    #[test]
+    fn deserialize_loading_space_preserves_ordinary_key_and_list_occurrences() {
+        assert_eq!(
+            parse_targets(json!({"$context":"loading_space"})).unwrap(),
+            [LoaderTarget::LoadingSpace]
+        );
+        assert_eq!(
+            parse_targets(json!([
+                {"$context":"loading_space"},
+                {"$ref":"loading_space"},
+                {"$context":"loading_space"},
+            ]))
+            .unwrap(),
+            [
+                LoaderTarget::LoadingSpace,
+                LoaderTarget::Key("loading_space".into()),
+                LoaderTarget::LoadingSpace
+            ]
+        );
+    }
+
+    #[test]
+    fn contextual_targets_reject_mixed_missing_and_unrecognized_identity() {
+        for malformed in [
+            json!({}),
+            json!({"$context":"somewhere"}),
+            json!({"$context":null}),
+            json!({"$context":"loading_space","$ref":"key"}),
+            json!({"$context":"loading_space","id":"other"}),
+        ] {
+            assert!(parse_targets(malformed.clone()).is_err(), "{malformed}");
+        }
+        for forbidden in [
+            json!({"key":{"$context":"loading_space"},"type":"Type"}),
+            json!({"key":"Instance","type":{"$context":"loading_space"}}),
+            json!({"key":"Instance","relationships":[{"name":{"$context":"loading_space"},"target":"Key"}]}),
+        ] {
+            assert!(serde_json::from_value::<RawLoaderHolon>(forbidden).is_err());
+        }
     }
 
     #[test]

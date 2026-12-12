@@ -350,3 +350,35 @@ fn retained_descriptor_can_type_response_after_successful_commit() -> Result<(),
     assert_eq!(descriptors[0].key()?, Some(key.into()));
     Ok(())
 }
+
+#[test]
+fn contextual_target_without_designation_skips_commit() -> Result<(), HolonError> {
+    let context = context();
+    context.enable_bootstrap_provisioning();
+    // Even a staged holon named after the keyword is an ordinary key.
+    let mut loader = context.mutation().new_holon(Some("loading_space".into()))?;
+    let mut relationship = context.mutation().new_holon(None)?;
+    relationship.with_property_value("RelationshipName", "OfferedByHolonSpace")?;
+    let mut source = context.mutation().new_holon(None)?;
+    source.with_property_value("HolonKey", "loading_space")?;
+    let mut target = context.mutation().new_holon(None)?;
+    target.with_property_value("LoaderReferenceContext", "loading_space")?;
+    relationship.add_related_holons("ReferenceSource", vec![source.into()])?;
+    relationship.add_related_holons("ReferenceTarget", vec![target.into()])?;
+    loader.add_related_holons("HasRelationshipReference", vec![relationship.into()])?;
+    let mut bundle = context.mutation().new_holon(Some("bundle".into()))?;
+    bundle.with_property_value("Filename", "contextual.json")?;
+    bundle.add_related_holons("BundleMembers", vec![loader.into()])?;
+    let mut set = context.mutation().new_holon(Some("load-set".into()))?;
+    set.add_related_holons("Contains", vec![bundle.into()])?;
+
+    // The service panics on any write or Commit.
+    let response = HolonLoaderController::new().load_set(&context, set)?;
+    assert_eq!(response.property_value("LoadCommitStatus")?, Some("Skipped".to_base_value()));
+    let errors = response.related_holons("HasLoadError")?;
+    assert!(errors.read()?.get_members().iter().any(|error| {
+        matches!(error.property_value("ErrorMessage"), Ok(Some(BaseValue::StringValue(message)))
+            if message.0.contains("requires a designated Space"))
+    }));
+    Ok(())
+}

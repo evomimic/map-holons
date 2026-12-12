@@ -20,6 +20,7 @@ dependencies = [
  "holons_boundary",
  "holons_client",
  "holons_core",
+ "holons_loader_client",
  "holons_trust_channel",
  "map_commands_contract",
  "map_commands_runtime",

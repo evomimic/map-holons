@@ -173,6 +173,19 @@ pub fn generate_core_schema_bootstrap_bundle(
             let key = required_string(object, "key", &source_path)?;
             let descriptor_key = required_string(object, "type", &source_path)?;
             add_core_schema_ownership(object);
+            // The keyed bootstrap overlay loads before a saved destination exists.
+            // Remove this projection when bootstrap gains staged Space designation.
+            if let Some(relationships) = object["relationships"].as_array_mut() {
+                for relationship in relationships {
+                    if let Some(targets) = relationship["target"].as_array_mut() {
+                        for target in targets {
+                            if *target == json!({"$context": crate::LOADING_SPACE}) {
+                                *target = json!({"$ref": source_manifest.core_schema_space_key});
+                            }
+                        }
+                    }
+                }
+            }
             if key == source_manifest.core_schema_space_key {
                 let relationships = object["relationships"].as_array_mut().unwrap();
                 relationships.push(json!({
@@ -365,7 +378,7 @@ mod tests {
         fs::create_dir_all(imports.join("extension"))?;
         fs::write(
             imports.join("extension/schema.json"),
-            r#"{"holons":[{"key":"Extension Schema","type":"Schema.HolonType"}]}"#,
+            r#"{"holons":[{"key":"Extension Schema","type":"Schema.HolonType"},{"key":"Example","type":"Example.HolonType","relationships":[{"name":"OfferedByHolonSpace","target":[{"$context":"loading_space"},{"$ref":"loading_space"}]}]}]}"#,
         )?;
         fs::create_dir_all(imports.join("unselected"))?;
         fs::write(
@@ -388,6 +401,18 @@ mod tests {
         assert_eq!(
             root_import["holons"][0]["relationships"][0]["target"][0]["$ref"],
             CORE_SCHEMA_SPACE_KEY
+        );
+        let extension: Value =
+            serde_json::from_slice(&fs::read(output.join("imports/extension/schema.json"))?)?;
+        assert_eq!(
+            extension["holons"][1]["relationships"][0]["target"],
+            json!([{"$ref": CORE_SCHEMA_SPACE_KEY}, {"$ref": "loading_space"}])
+        );
+        let canonical: Value =
+            serde_json::from_slice(&fs::read(imports.join("extension/schema.json"))?)?;
+        assert_eq!(
+            canonical["holons"][1]["relationships"][0]["target"][0],
+            json!({"$context": "loading_space"})
         );
         let space_import: Value = serde_json::from_slice(&fs::read(
             output.join("imports/core").join(CORE_SCHEMA_BOOTSTRAP_FILE),

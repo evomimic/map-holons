@@ -130,7 +130,7 @@
         "TypeNamePlural": "LoaderHolonReferences",
         "DisplayName": "Loader Holon Reference",
         "DisplayNamePlural": "Loader Holon References",
-        "Description": "Represents an unresolved reference to a holon, either local (by key or ID) or external (via proxy + key/ID)."
+        "Description": "Represents an unresolved reference to a holon, either local (by key or ID), external (via proxy + key/ID), or a contextual relationship target."
       },
       "relationships": [
         {
@@ -154,6 +154,9 @@
           "target": [
             {
               "$ref": "HolonKey.PropertyType"
+            },
+            {
+              "$ref": "LoaderReferenceContext.PropertyType"
             },
             {
               "$ref": "HolonId.PropertyType"
@@ -1220,6 +1223,51 @@
         "DisplayName": "holon_key",
         "DisplayNamePlural": "holon_keys",
         "Description": "Local key for the referenced holon."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapStringValueType.StringValueType"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "LoaderReferenceContext.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "LoaderReferenceContext",
+        "TypeNamePlural": "LoaderReferenceContexts",
+        "DisplayName": "Loader reference context",
+        "DisplayNamePlural": "Loader reference contexts",
+        "Description": "Explicit loader target context. The value loading_space resolves to the designated Space and excludes key, ID and proxy identity."
       },
       "relationships": [
         {

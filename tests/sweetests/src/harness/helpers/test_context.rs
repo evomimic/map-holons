@@ -133,6 +133,24 @@ pub async fn init_runtime_with_initiator(
     test_case: &mut DancesTestCase,
     dance_initiator: Arc<dyn DanceInitiator + Send + Sync>,
 ) -> (Runtime, TxId) {
+    init_runtime_with_bootstrap_selection(test_case, dance_initiator, None).await
+}
+
+/// Boots the fixture runtime with an explicit selection of Core bootstrap imports.
+pub async fn init_runtime_with_bootstrap_content(
+    test_case: &mut DancesTestCase,
+    dance_initiator: Arc<dyn DanceInitiator + Send + Sync>,
+    bootstrap_content_set: core_types::ContentSet,
+) -> (Runtime, TxId) {
+    init_runtime_with_bootstrap_selection(test_case, dance_initiator, Some(bootstrap_content_set))
+        .await
+}
+
+async fn init_runtime_with_bootstrap_selection(
+    test_case: &mut DancesTestCase,
+    dance_initiator: Arc<dyn DanceInitiator + Send + Sync>,
+    bootstrap_content_set: Option<core_types::ContentSet>,
+) -> (Runtime, TxId) {
     let initialization_started = Instant::now();
     info!("\n ========== Initializing TEST RUNTIME ============");
 
@@ -158,8 +176,10 @@ pub async fn init_runtime_with_initiator(
         .expect("failed to get bootstrap transaction");
     bootstrap_context.enable_bootstrap_provisioning();
     let bootstrap_content_started = Instant::now();
-    let bootstrap_content_set = build_core_schema_bootstrap_content_set()
-        .expect("failed to build Core Schema bootstrap ContentSet");
+    let bootstrap_content_set = bootstrap_content_set.unwrap_or_else(|| {
+        build_core_schema_bootstrap_content_set()
+            .expect("failed to build Core Schema bootstrap ContentSet")
+    });
     let descriptor_keys = expected_descriptor_keys(&bootstrap_content_set);
     info!(
         "[PERF-688] sweettest_bootstrap: input_and_expectation_ms={}",

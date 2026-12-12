@@ -88,7 +88,7 @@ instance Demo1.DeepOceanTheme {
       Demo1.DeepOceanThemeTableCellBorderWidth,
       Demo1.DeepOceanThemeTableCellPadding
     ]
-    OfferedByHolonSpace -> MAP.CoreSchemaSpace
+    OfferedByHolonSpace -> loading_space
   }
 }
 

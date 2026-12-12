@@ -26,7 +26,7 @@ instance SpaceNavigator.Dancer {
   type SpaceNavigator.HolonType
   relationships {
     OffersDance -> MaterializeVisualizer.DanceType
-    AffordedByHolonSpace -> MAP.CoreSchemaSpace
+    AffordedByHolonSpace -> loading_space
     HasExperienceVisualizerSlot -> [SpaceNavigator.RootedNavigationSlot, SpaceNavigator.VisualizerInformationSlot]
     Requires -> [
       "MAP DAHN Schema-v0.1.5",

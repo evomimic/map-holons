@@ -89,7 +89,7 @@ instance Demo1.WarmParchmentTheme {
       Demo1.WarmParchmentThemeTableCellBorderWidth,
       Demo1.WarmParchmentThemeTableCellPadding
     ]
-    OfferedByHolonSpace -> MAP.CoreSchemaSpace
+    OfferedByHolonSpace -> loading_space
   }
 }
 

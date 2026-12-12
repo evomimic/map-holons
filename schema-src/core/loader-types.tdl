@@ -48,7 +48,7 @@ holon LoaderHolonReference.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
   header {
-    description: "Represents an unresolved reference to a holon, either local (by key or ID) or external (via proxy + key/ID)."
+    description: "Represents an unresolved reference to a holon, either local (by key or ID), external (via proxy + key/ID), or a contextual relationship target."
     display_name: "Loader Holon Reference"
     display_plural: "Loader Holon References"
     plural: "LoaderHolonReferences"
@@ -56,6 +56,7 @@ holon LoaderHolonReference.HolonType {
   relationships {
     InstanceProperties -> [
       HolonKey.PropertyType,
+      LoaderReferenceContext.PropertyType,
       HolonId.PropertyType,
       ProxyKey.PropertyType,
       ProxyId.PropertyType
@@ -362,6 +363,19 @@ property HolonKey.PropertyType {
     display_name: "holon_key"
     display_plural: "holon_keys"
     plural: "HolonKeys"
+  }
+}
+
+
+property LoaderReferenceContext.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapStringValueType.StringValueType
+  header {
+    description: "Explicit loader target context. The value loading_space resolves to the designated Space and excludes key, ID and proxy identity."
+    display_name: "Loader reference context"
+    display_plural: "Loader reference contexts"
+    plural: "LoaderReferenceContexts"
   }
 }
 

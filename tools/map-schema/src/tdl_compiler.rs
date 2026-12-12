@@ -2,7 +2,9 @@ use crate::diagnostics::{format_diagnostics, Diagnostic};
 use crate::source_provenance::{
     ParseProvenance, SourceDiagnostic, SourceEvent, SourcePosition, SourceRange,
 };
+use crate::{LoaderTarget, LOADING_SPACE};
 use anyhow::{anyhow, Context, Result};
+use core_types::loader_relationship_requires_key;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -78,7 +80,7 @@ struct DescriptorHeader {
 #[derive(Debug, Clone)]
 struct LiteralRelationship {
     name: String,
-    targets: Vec<String>,
+    targets: Vec<LoaderTarget>,
 }
 
 #[derive(Debug, Clone)]
@@ -258,13 +260,8 @@ struct R6ImportHolon {
 #[derive(Debug, Clone, Deserialize)]
 struct R6ImportRelationship {
     name: String,
-    target: Vec<R6ImportReference>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct R6ImportReference {
-    #[serde(rename = "$ref")]
-    ref_key: String,
+    #[serde(deserialize_with = "crate::deserialize_relationship_targets")]
+    target: Vec<LoaderTarget>,
 }
 
 fn build_r6_compilation(parsed_files: Vec<ParsedTdlFile>) -> Result<R6Compilation> {
@@ -332,7 +329,7 @@ fn validate_r6_import_json(raw_json: &str) -> Result<()> {
                 ));
             }
             for target in relationship.target {
-                if target.ref_key.trim().is_empty() {
+                if target.key().is_some_and(|key| key.trim().is_empty()) {
                     return Err(anyhow!(
                         "loader holon '{}' relationship '{}' has empty target",
                         holon.key,
@@ -390,7 +387,7 @@ struct R6Holon {
     key: String,
     descriptor_type: String,
     properties: BTreeMap<String, Value>,
-    relationships: BTreeMap<String, Vec<String>>,
+    relationships: BTreeMap<String, Vec<LoaderTarget>>,
 }
 
 impl R6Holon {
@@ -407,13 +404,13 @@ impl R6Holon {
     }
 
     fn relationship(&mut self, name: impl Into<String>, target: impl Into<String>) {
-        self.relationships.entry(name.into()).or_default().push(target.into());
+        self.relationships.entry(name.into()).or_default().push(LoaderTarget::Key(target.into()));
     }
 
     fn relationship_targets(
         &mut self,
         name: impl Into<String>,
-        targets: impl IntoIterator<Item = String>,
+        targets: impl IntoIterator<Item = LoaderTarget>,
     ) {
         self.relationships.entry(name.into()).or_default().extend(targets);
     }
@@ -595,7 +592,10 @@ fn lower_r6_descriptor_holon(descriptor: &TdlDescriptor, schema_name: &str) -> R
         holon.relationship_targets(relationship.name.clone(), relationship.targets.clone());
     }
     if descriptor.kind == DescriptorKind::Enum && !descriptor.variants.is_empty() {
-        holon.relationship_targets("Variants", descriptor.variants.clone());
+        holon.relationship_targets(
+            "Variants",
+            descriptor.variants.iter().cloned().map(LoaderTarget::Key),
+        );
     }
 
     assert_relationship_key_consistency(descriptor)?;
@@ -839,7 +839,7 @@ fn ordered_properties(properties: BTreeMap<String, Value>) -> serde_json::Map<St
     order_map(properties, &preferred)
 }
 
-fn ordered_relationships(relationships: BTreeMap<String, Vec<String>>) -> Vec<Value> {
+fn ordered_relationships(relationships: BTreeMap<String, Vec<LoaderTarget>>) -> Vec<Value> {
     let preferred = [
         "Extends",
         "ComponentOf",
@@ -862,7 +862,7 @@ fn ordered_relationships(relationships: BTreeMap<String, Vec<String>>) -> Vec<Va
         .map(|(name, targets)| {
             json!({
                 "name": name,
-                "target": targets.into_iter().map(|target| json!({ "$ref": target })).collect::<Vec<_>>()
+                "target": targets.into_iter().map(|target| target.canonical_json()).collect::<Vec<_>>()
             })
         })
         .collect()
@@ -1524,41 +1524,65 @@ impl<'a> Parser<'a> {
             let (name, raw_targets) = current
                 .split_once("->")
                 .ok_or_else(|| anyhow!("invalid relationship map entry '{}'", current))?;
-            let name = name.trim().to_string();
+            let name = parse_reference_token(name)?;
             let raw_targets = raw_targets.trim();
             self.record_named_reference(&name);
             let targets = if raw_targets == "[" {
                 self.consume_trimmed();
                 self.parse_relationship_target_list(&name)?
-            } else if raw_targets.starts_with('[') {
-                let targets = parse_inline_target_list(raw_targets)?;
+            } else if let Some(inner) =
+                raw_targets.strip_prefix('[').and_then(|s| s.strip_suffix(']'))
+            {
                 let base = self.lines[self.index].find(raw_targets).unwrap_or(0) + 1;
-                for (offset, token) in split_target_tokens(&raw_targets[1..raw_targets.len() - 1])?
-                {
-                    self.record_reference_span(self.index, base + offset, token, &name)?;
-                }
+                let targets = split_target_tokens(inner)?
+                    .into_iter()
+                    .map(|(offset, token)| {
+                        self.parse_relationship_target(base + offset, token, &name)
+                    })
+                    .collect::<Result<Vec<_>>>()?;
                 self.consume_trimmed();
                 targets
+            } else if raw_targets.starts_with('[') {
+                return Err(anyhow!("invalid inline target list '{raw_targets}'"));
             } else {
-                let target = self.parse_reference(raw_targets, &name)?;
+                let column = self.lines[self.index].rfind(raw_targets).unwrap_or(0);
+                let target = self.parse_relationship_target(column, raw_targets, &name)?;
                 self.consume_trimmed();
                 vec![target]
             };
-
             relationships.push(LiteralRelationship { name, targets });
         }
         Ok(relationships)
     }
 
-    fn parse_relationship_target_list(&mut self, name: &str) -> Result<Vec<String>> {
+    fn parse_relationship_target(
+        &mut self,
+        column: usize,
+        raw: &str,
+        name: &str,
+    ) -> Result<LoaderTarget> {
+        let raw = raw.trim().trim_end_matches(',').trim();
+        if raw == LOADING_SPACE {
+            if loader_relationship_requires_key(name) {
+                return Err(anyhow!("relationship {name} requires a keyed target"));
+            }
+            self.record_context_target(column, raw, name);
+            Ok(LoaderTarget::loading_space())
+        } else {
+            self.record_reference_span(self.index, column, raw, name).map(LoaderTarget::Key)
+        }
+    }
+
+    fn parse_relationship_target_list(&mut self, name: &str) -> Result<Vec<LoaderTarget>> {
         let mut targets = Vec::new();
         while self.block_line()? {
-            let current = self.peek_trimmed().unwrap().trim().to_string();
+            let current = self.peek_trimmed().unwrap().to_string();
             if current == "]" || current == "]," {
                 self.consume_trimmed();
                 break;
             }
-            targets.push(self.parse_reference(&current, name)?);
+            let column = self.lines[self.index].find(&current).unwrap_or(0);
+            targets.push(self.parse_relationship_target(column, &current, name)?);
             self.consume_trimmed();
         }
         Ok(targets)
@@ -1783,8 +1807,17 @@ fn parse_descriptor_header(line: &str) -> Result<ParsedHead> {
     }
     let name = parse_reference_token(after_kind.trim_end_matches('{').trim())?;
     if kind == DescriptorKind::RelationshipType {
+        if !after_kind.starts_with('"') {
+            if let Some((source, target)) = relationship_source_target_from_key(&name) {
+                parse_reference_token(source)?;
+                parse_reference_token(target)?;
+                if let Some(label) = relationship_name_from_key(&name) {
+                    parse_reference_token(label)?;
+                }
+            }
+        }
         if let Some((_, remainder)) = name.split_once(" extends ") {
-            extends = Some(remainder.trim().to_string());
+            extends = Some(parse_reference_token(remainder)?);
         }
     }
 
@@ -1838,19 +1871,14 @@ fn parse_reference_token(raw: &str) -> Result<String> {
     if token.is_empty() {
         return Err(anyhow!("missing reference key"));
     }
+    if token == LOADING_SPACE {
+        return Err(anyhow!("loading_space is reserved for relationship map targets"));
+    }
     if token.starts_with('"') {
         Ok(serde_json::from_str(token)?)
     } else {
         Ok(token.strip_prefix('#').unwrap_or(token).to_string())
     }
-}
-
-fn parse_inline_target_list(raw: &str) -> Result<Vec<String>> {
-    let trimmed = raw.trim().trim_end_matches(',').trim();
-    let Some(inner) = trimmed.strip_prefix('[').and_then(|value| value.strip_suffix(']')) else {
-        return Err(anyhow!("invalid inline target list '{}'", raw));
-    };
-    split_target_tokens(inner)?.into_iter().map(|(_, token)| parse_reference_token(token)).collect()
 }
 
 /// Split authored reference collections without treating commas inside quoted keys as separators.
@@ -2012,47 +2040,55 @@ fn apply_literal_relationships_to_tdl_descriptor(descriptor: &mut TdlDescriptor)
     for relationship in &descriptor.literal_relationships {
         match relationship.name.as_str() {
             "Extends" if descriptor.extends.is_none() => {
-                descriptor.extends = relationship.targets.first().cloned();
+                descriptor.extends =
+                    relationship.targets.first().and_then(LoaderTarget::key).map(str::to_owned);
             }
             "InstanceKeyRule" if descriptor.key_rule.is_none() => {
-                descriptor.key_rule = relationship.targets.first().cloned();
+                descriptor.key_rule =
+                    relationship.targets.first().and_then(LoaderTarget::key).map(str::to_owned);
             }
             "SourceType" if descriptor.source_type.is_none() => {
-                descriptor.source_type = relationship.targets.first().cloned();
+                descriptor.source_type =
+                    relationship.targets.first().and_then(LoaderTarget::key).map(str::to_owned);
             }
             "TargetType" if descriptor.target_type.is_none() => {
-                descriptor.target_type = relationship.targets.first().cloned();
+                descriptor.target_type =
+                    relationship.targets.first().and_then(LoaderTarget::key).map(str::to_owned);
             }
             "InverseOf" if descriptor.inverse_of.is_none() => {
-                descriptor.inverse_of = relationship.targets.first().cloned();
+                descriptor.inverse_of =
+                    relationship.targets.first().and_then(LoaderTarget::key).map(str::to_owned);
             }
             "HasInverse" if descriptor.has_inverse.is_none() => {
-                descriptor.has_inverse = relationship.targets.first().cloned();
+                descriptor.has_inverse =
+                    relationship.targets.first().and_then(LoaderTarget::key).map(str::to_owned);
             }
             "Variants" => {
-                for target in &relationship.targets {
-                    if !descriptor.variants.contains(target) {
-                        descriptor.variants.push(target.clone());
+                for target in relationship.targets.iter().filter_map(LoaderTarget::key) {
+                    if !descriptor.variants.iter().any(|key| key == target) {
+                        descriptor.variants.push(target.to_owned());
                     }
                 }
             }
             "ValueType" if descriptor.value_type.is_none() => {
-                descriptor.value_type = relationship.targets.first().cloned();
+                descriptor.value_type =
+                    relationship.targets.first().and_then(LoaderTarget::key).map(str::to_owned);
             }
             "VariantOf" if descriptor.variant_of.is_none() => {
-                descriptor.variant_of = relationship.targets.first().cloned();
+                descriptor.variant_of =
+                    relationship.targets.first().and_then(LoaderTarget::key).map(str::to_owned);
             }
             "InstanceProperties" => {
-                for target in &relationship.targets {
-                    if !descriptor.instance_properties.contains(target) {
-                        descriptor.instance_properties.push(target.clone());
+                for target in relationship.targets.iter().filter_map(LoaderTarget::key) {
+                    if !descriptor.instance_properties.iter().any(|key| key == target) {
+                        descriptor.instance_properties.push(target.to_owned());
                     }
                 }
             }
             "InstanceRelationships" => {
-                for target in &relationship.targets {
-                    if !descriptor.instance_relationships.contains(target) {
-                        descriptor.instance_relationships.push(target.clone());
+                for target in relationship.targets.iter().filter_map(LoaderTarget::key) {
+                    if !descriptor.instance_relationships.iter().any(|key| key == target) {
+                        descriptor.instance_relationships.push(target.to_owned());
                     }
                 }
             }

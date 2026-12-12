@@ -71,7 +71,7 @@
     },
     {
       "path": "imports/core/loader-types.json",
-      "sha256": "601cdced7104c407d64299df5268650fd2ba12153fd9d46901c4eafe0b619f1c"
+      "sha256": "0783f9b0f8bb3500879914c81accddb92ff46818edab151022cd2a65f0066c1d"
     },
     {
       "path": "imports/core/operator-types.json",
@@ -4166,6 +4166,10 @@
     {
       "key": "LoaderHolonReference.HolonType",
       "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
+      "key": "LoaderReferenceContext.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
     },
     {
       "key": "LoaderRelationshipReference.HolonType",

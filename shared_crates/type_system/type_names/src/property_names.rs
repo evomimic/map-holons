@@ -152,6 +152,7 @@ pub enum CorePropertyTypeName {
     LinksCreated,
     LoadCommitStatus,
     LoaderHolonKey,
+    LoaderReferenceContext,
     MapBoolean,
     MapBytes,
     MapInteger,

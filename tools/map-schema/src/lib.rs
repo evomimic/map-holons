@@ -20,6 +20,7 @@ pub mod source_provenance;
 /// TDL parser, checker, and compiler entry points.
 pub mod tdl_compiler;
 
+use core_types::{loader_relationship_requires_key, LOADING_SPACE_CONTEXT as LOADING_SPACE};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -49,9 +50,78 @@ struct HolonRecord {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RelationshipRecord {
     name: String,
-    target: Value,
+    #[serde(deserialize_with = "deserialize_relationship_targets")]
+    target: Vec<LoaderTarget>,
+}
+
+/// An authored relationship endpoint in the loader fact projection.
+#[derive(Debug, Clone, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum LoaderTarget {
+    Key(String),
+    Context {
+        #[serde(rename = "$context")]
+        context: LoaderContext,
+    },
+}
+
+/// Context available to an authored target during a load.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoaderContext {
+    LoadingSpace,
+}
+
+impl LoaderTarget {
+    fn loading_space() -> Self {
+        Self::Context { context: LoaderContext::LoadingSpace }
+    }
+
+    /// The ordinary key, when this endpoint has a source-level identity.
+    pub fn key(&self) -> Option<&str> {
+        match self {
+            Self::Key(key) => Some(key),
+            Self::Context { .. } => None,
+        }
+    }
+
+    fn canonical_json(&self) -> Value {
+        match self {
+            Self::Key(key) => serde_json::json!({"$ref": key}),
+            Self::Context { context } => serde_json::json!({"$context": context}),
+        }
+    }
+}
+
+fn deserialize_relationship_targets<'de, D>(deserializer: D) -> Result<Vec<LoaderTarget>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let targets = match Value::deserialize(deserializer)? {
+        Value::Array(values) => values,
+        scalar => vec![scalar],
+    };
+    targets
+        .into_iter()
+        .map(|value| match value {
+            Value::String(key) => Ok(LoaderTarget::Key(key)),
+            Value::Object(map) if map.len() == 1 => {
+                if let Some(key) = map.get("$ref").and_then(Value::as_str) {
+                    Ok(LoaderTarget::Key(key.into()))
+                } else if map.get("$context").and_then(Value::as_str) == Some(LOADING_SPACE) {
+                    Ok(LoaderTarget::loading_space())
+                } else {
+                    Err(serde::de::Error::custom(
+                        "expected a keyed target or $context loading_space",
+                    ))
+                }
+            }
+            _ => Err(serde::de::Error::custom("expected exactly one target identity")),
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -232,7 +302,7 @@ pub struct LoaderFactProjectionHolon {
     key: String,
     descriptor_type: String,
     properties: BTreeMap<String, Value>,
-    relationships: BTreeMap<String, Vec<String>>,
+    relationships: BTreeMap<String, Vec<LoaderTarget>>,
 }
 
 impl LoaderFactProjectionHolon {
@@ -254,7 +324,7 @@ impl LoaderFactProjectionHolon {
     pub fn properties(&self) -> &BTreeMap<String, Value> {
         &self.properties
     }
-    pub fn relationships(&self) -> &BTreeMap<String, Vec<String>> {
+    pub fn relationships(&self) -> &BTreeMap<String, Vec<LoaderTarget>> {
         &self.relationships
     }
 }
@@ -356,7 +426,7 @@ fn flattened_loader_facts(project: &LoaderFactProjection) -> BTreeMap<String, Va
             for (name, targets) in &holon.relationships {
                 facts.insert(
                     format!("{holon_path}/relationships/{name}"),
-                    Value::Array(targets.iter().cloned().map(Value::String).collect()),
+                    serde_json::to_value(targets).expect("loader targets serialize"),
                 );
             }
         }
@@ -430,6 +500,19 @@ fn parse_import_file_contents(
 ) -> Result<ParsedFile> {
     let import: ImportFile = serde_json::from_str(raw)
         .with_context(|| format!("parsing JSON import file {}", source_path.display()))?;
+    for holon in &import.holons {
+        for relationship in &holon.relationships {
+            if loader_relationship_requires_key(&relationship.name)
+                && relationship.target.iter().any(|target| target.key().is_none())
+            {
+                return Err(anyhow!(
+                    "{} on {} requires a keyed target",
+                    relationship.name,
+                    holon.key
+                ));
+            }
+        }
+    }
     let schema_name = infer_schema_name(&import)
         .with_context(|| format!("inferring schema name for {}", source_path.display()))?;
     Ok(ParsedFile { relative_path, schema_name, import })
@@ -455,7 +538,7 @@ struct LoaderFactHolon {
     key: String,
     descriptor_type: String,
     properties: BTreeMap<String, Value>,
-    relationships: BTreeMap<String, Vec<String>>,
+    relationships: BTreeMap<String, Vec<LoaderTarget>>,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -475,7 +558,7 @@ struct LoaderFactHolonSignature {
     key: String,
     descriptor_type: String,
     properties: Vec<(String, String)>,
-    relationships: Vec<(String, Vec<String>)>,
+    relationships: Vec<(String, Vec<LoaderTarget>)>,
 }
 
 fn parse_json_inputs_to_loader_fact_project(inputs: &[PathBuf]) -> Result<LoaderFactProject> {
@@ -546,12 +629,9 @@ fn is_preferred_json_schema_owner(candidate: &Path, current: &Path) -> bool {
 }
 
 fn loader_fact_holon_from_record(holon: HolonRecord) -> LoaderFactHolon {
-    let mut relationships = BTreeMap::<String, Vec<String>>::new();
+    let mut relationships = BTreeMap::<String, Vec<LoaderTarget>>::new();
     for relationship in holon.relationships {
-        relationships
-            .entry(relationship.name)
-            .or_default()
-            .extend(target_strings(&relationship.target));
+        relationships.entry(relationship.name).or_default().extend(relationship.target);
     }
 
     LoaderFactHolon {
@@ -665,7 +745,7 @@ fn loader_fact_variant_targets(file: &LoaderFactFile) -> HashSet<String> {
         .iter()
         .filter_map(|holon| holon.relationships.get("Variants"))
         .flatten()
-        .cloned()
+        .filter_map(|target| target.key().map(str::to_owned))
         .collect()
 }
 
@@ -690,8 +770,8 @@ fn render_loader_fact_schema_decl(out: &mut String, file: &LoaderFactFile) -> Re
     }
 
     out.push_str(&format!("schema {} {{\n", render_reference_token(&file.schema_key)));
-    for dependency in depends_on {
-        out.push_str(&format!("{}depends_on {}\n", INDENT, render_reference_token(&dependency)));
+    for dependency in depends_on.iter().filter_map(LoaderTarget::key) {
+        out.push_str(&format!("{}depends_on {}\n", INDENT, render_reference_token(dependency)));
     }
     render_header_lines(out, 1, &header_lines);
     render_properties_block(out, 1, &literal_properties)?;
@@ -806,12 +886,12 @@ fn render_loader_fact_holon(
 }
 
 fn single_relationship_target(
-    relationships: &BTreeMap<String, Vec<String>>,
+    relationships: &BTreeMap<String, Vec<LoaderTarget>>,
     name: &str,
 ) -> Option<String> {
     let targets = relationships.get(name)?;
     if targets.len() == 1 {
-        Some(targets[0].clone())
+        targets[0].key().map(str::to_owned)
     } else {
         None
     }
@@ -870,8 +950,8 @@ fn schema_literal_properties(properties: &BTreeMap<String, Value>) -> Vec<(Strin
 }
 
 fn schema_literal_relationships(
-    relationships: &BTreeMap<String, Vec<String>>,
-) -> Vec<(String, Vec<String>)> {
+    relationships: &BTreeMap<String, Vec<LoaderTarget>>,
+) -> Vec<(String, Vec<LoaderTarget>)> {
     ordered_loader_fact_relationships(relationships)
         .into_iter()
         .filter(|(name, _)| name != "DependsOn")
@@ -913,7 +993,7 @@ fn render_properties_block(
 fn render_relationships_block(
     out: &mut String,
     indent: usize,
-    relationships: &[(String, Vec<String>)],
+    relationships: &[(String, Vec<LoaderTarget>)],
 ) {
     if relationships.is_empty() {
         return;
@@ -923,7 +1003,7 @@ fn render_relationships_block(
         out.push_str(&format!(
             "{}{} -> {}\n",
             INDENT.repeat(indent + 1),
-            name,
+            if name == LOADING_SPACE { render_reference_token(name) } else { name.clone() },
             render_relationship_targets(targets)
         ));
     }
@@ -953,8 +1033,8 @@ fn ordered_loader_fact_properties(properties: &BTreeMap<String, Value>) -> Vec<(
 }
 
 fn ordered_loader_fact_relationships(
-    relationships: &BTreeMap<String, Vec<String>>,
-) -> Vec<(String, Vec<String>)> {
+    relationships: &BTreeMap<String, Vec<LoaderTarget>>,
+) -> Vec<(String, Vec<LoaderTarget>)> {
     let preferred = [
         "Extends",
         "ComponentOf",
@@ -1045,12 +1125,15 @@ fn component_of_schema_name(holon: &HolonRecord) -> Option<String> {
     relationship_targets(holon, "ComponentOf").into_iter().next()
 }
 
-fn render_relationship_targets(targets: &[String]) -> String {
-    if targets.len() == 1 {
-        json_literal(&targets[0])
+fn render_relationship_targets(targets: &[LoaderTarget]) -> String {
+    let render = |target: &LoaderTarget| match target {
+        LoaderTarget::Key(key) => render_reference_token(key),
+        LoaderTarget::Context { context: LoaderContext::LoadingSpace } => LOADING_SPACE.into(),
+    };
+    if let [target] = targets {
+        render(target)
     } else {
-        let rendered = targets.iter().map(|target| json_literal(target)).collect::<Vec<_>>();
-        format!("[{}]", rendered.join(", "))
+        format!("[{}]", targets.iter().map(render).collect::<Vec<_>>().join(", "))
     }
 }
 
@@ -1059,21 +1142,9 @@ fn relationship_targets(holon: &HolonRecord, name: &str) -> Vec<String> {
         .relationships
         .iter()
         .filter(|relationship| relationship.name == name)
-        .flat_map(|relationship| target_strings(&relationship.target))
+        .flat_map(|relationship| relationship.target.iter())
+        .filter_map(|target| target.key().map(str::to_owned))
         .collect()
-}
-
-fn target_strings(value: &Value) -> Vec<String> {
-    match value {
-        Value::Object(map) => map
-            .get("$ref")
-            .and_then(Value::as_str)
-            .map(|value| vec![value.to_string()])
-            .unwrap_or_default(),
-        Value::Array(values) => values.iter().flat_map(target_strings).collect(),
-        Value::String(value) => vec![value.clone()],
-        _ => Vec::new(),
-    }
 }
 
 fn string_property(properties: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
@@ -1258,6 +1329,97 @@ mod tests {
             serde_json::from_str::<Value>(&recompiled)?
         );
         Ok(())
+    }
+
+    #[test]
+    fn loading_space_roundtrips_without_conflating_a_quoted_key() -> Result<()> {
+        let source = r#"
+schema "Contextual examples"
+instance Example {
+  type Example.HolonType
+  relationships {
+    Scalar -> loading_space
+    Single -> [loading_space]
+    Inline -> [loading_space, "loading_space", loading_space]
+    Multiline -> [
+      loading_space,
+      "loading_space",
+      loading_space
+    ]
+    "loading_space" -> "loading_space"
+  }
+}
+"#;
+        let compiled = tdl_compiler::compile_input_string(source, "contextual.tdl")?;
+        let emitted = decompile_input_string(&compiled, "contextual.json")?;
+        let recompiled = tdl_compiler::compile_input_string(&emitted, "contextual.tdl")?;
+        let json: Value = serde_json::from_str(&compiled)?;
+        assert_eq!(json, serde_json::from_str::<Value>(&recompiled)?);
+        let relationships = json["holons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|holon| holon["key"] == "Example")
+            .unwrap()["relationships"]
+            .as_array()
+            .unwrap();
+        let target =
+            |name| &relationships.iter().find(|rel| rel["name"] == name).unwrap()["target"];
+        let contextual = serde_json::json!({"$context":"loading_space"});
+        let keyed = serde_json::json!({"$ref":"loading_space"});
+        assert_eq!(target("Scalar"), &serde_json::json!([contextual]));
+        assert_eq!(target("Single"), &serde_json::json!([contextual]));
+        for name in ["Inline", "Multiline"] {
+            assert_eq!(target(name), &serde_json::json!([contextual, keyed, contextual]));
+        }
+        assert_eq!(target("loading_space"), &serde_json::json!([keyed]));
+        assert!(emitted.contains("Scalar -> loading_space"));
+        assert!(emitted.contains(r#""loading_space" -> "loading_space""#));
+        Ok(())
+    }
+
+    #[test]
+    fn bare_loading_space_is_reserved_outside_relationship_targets() {
+        for body in [
+            "instance loading_space {\n type T\n}",
+            "instance X {\n type loading_space\n}",
+            "holon X {\n type T\n extends loading_space\n}",
+            "relationship R {\n type T\n source loading_space\n target Y\n}",
+            "relationship R {\n type T\n source X\n target loading_space\n}",
+            "relationship (loading_space)-[R]->(Y) {\n type T\n source X\n target Y\n}",
+            "relationship (X)-[R]->(loading_space) {\n type T\n source X\n target Y\n}",
+            "instance X {\n type T\n relationships {\n loading_space -> X\n }\n}",
+            "instance X {\n type T\n relationships {\n InstanceProperties -> loading_space\n }\n}",
+        ] {
+            let error =
+                tdl_compiler::compile_input_string(&format!("schema S\n{body}"), "reserved.tdl")
+                    .unwrap_err();
+            assert!(
+                format!("{error:#}").contains("loading_space")
+                    || format!("{error:#}").contains("requires a keyed target"),
+                "{body}: {error:#}"
+            );
+        }
+        assert!(tdl_compiler::compile_input_string("schema loading_space\n", "schema.tdl").is_err());
+        assert!(tdl_compiler::compile_input_string(
+            "schema S\ninstance \"loading_space\" {\n type \"loading_space\"\n}",
+            "quoted.tdl"
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn decompiler_rejects_malformed_context_and_descriptor_targets() {
+        for (name, target) in [
+            ("Links", serde_json::json!({"$context":"unknown"})),
+            ("Links", serde_json::json!({"$context":"loading_space","$ref":"key"})),
+            ("Links", serde_json::json!({})),
+            ("Extends", serde_json::json!({"$context":"loading_space"})),
+        ] {
+            let input = serde_json::json!({"meta":{"schema":"S"},"holons":[{"key":"S","type":"Schema.HolonType",
+                "relationships":[{"name":name,"target":target}]}]});
+            assert!(decompile_input_string(&input.to_string(), "bad.json").is_err());
+        }
     }
 
     #[test]

@@ -53,12 +53,15 @@ impl EditorWorkspace {
                     .find(|p| p.holon_key == holon.key() && p.fact == LoaderFactIdentity::Holon)
                     .map(|p| SourceLocation { uri: document.uri().into(), range: p.range.clone() });
                 graph.nodes.push(GraphNode { key: holon.key().into(), location });
-                let relationships = std::iter::once(("DescribedBy", vec![holon.descriptor_type()]))
-                    .chain(holon.relationships().iter().map(|(name, keys)| {
-                        (name.as_str(), keys.iter().map(String::as_str).collect())
-                    }));
+                let relationships =
+                    std::iter::once(("DescribedBy", vec![Some(holon.descriptor_type())])).chain(
+                        holon.relationships().iter().map(|(name, keys)| {
+                            (name.as_str(), keys.iter().map(crate::LoaderTarget::key).collect())
+                        }),
+                    );
                 for (name, keys) in relationships {
                     for (occurrence, target) in keys.into_iter().enumerate() {
+                        let Some(target) = target else { continue };
                         targets.insert(target.to_string());
                         let fact =
                             LoaderFactIdentity::Relationship { name: name.into(), occurrence };

@@ -1379,3 +1379,107 @@ async fn assert_scalar_array_loading(runtime: &Runtime) {
     command(&observer, &fresh, TransactionAction::Dispose).await.unwrap();
     command(runtime, &context, TransactionAction::Dispose).await.unwrap();
 }
+
+/// The same generated instance records must bind to two independently saved Spaces.
+#[tokio::test(flavor = "multi_thread")]
+async fn contextual_packages_load_into_the_designated_space() {
+    use holons_test::harness::helpers::{
+        build_core_schema_bootstrap_content_set, init_runtime_with_bootstrap_content,
+        setup_test_conductor,
+    };
+    let theme_files = [
+        (
+            "deep-ocean.json",
+            include_str!("../../../generated/json-imports/theme/deep-ocean.json"),
+            "Demo1.DeepOceanTheme",
+        ),
+        (
+            "forest-sanctuary.json",
+            include_str!("../../../generated/json-imports/theme/forest-sanctuary.json"),
+            "Demo1.ForestSanctuaryTheme",
+        ),
+        (
+            "warm-parchment.json",
+            include_str!("../../../generated/json-imports/theme/warm-parchment.json"),
+            "Demo1.WarmParchmentTheme",
+        ),
+    ];
+    let mut bootstrap = build_core_schema_bootstrap_content_set().unwrap();
+    // Keep the Theme schema record in bootstrap. The compiler emits it in
+    // deep-ocean.json alongside the demo instances.
+    let mut selected_files = 0;
+    bootstrap.files_to_load.retain_mut(|file| {
+        if !theme_files.iter().any(|(name, _, _)| file.filename.ends_with(name)) {
+            return true;
+        }
+        selected_files += 1;
+        let mut document: serde_json::Value = serde_json::from_str(&file.raw_contents).unwrap();
+        let holons = document["holons"].as_array_mut().unwrap();
+        holons.retain(|holon| holon["type"] == "Schema.HolonType");
+        if holons.is_empty() {
+            return false;
+        }
+        file.raw_contents = document.to_string();
+        true
+    });
+    assert_eq!(selected_files, theme_files.len());
+    let themes = ContentSet {
+        files_to_load: theme_files
+            .iter()
+            .map(|(name, json, _)| {
+                let mut document: serde_json::Value = serde_json::from_str(json).unwrap();
+                document["holons"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|holon| holon["type"] != "Schema.HolonType");
+                FileData { filename: format!("theme/{name}"), raw_contents: document.to_string() }
+            })
+            .collect(),
+    };
+    let mut spaces = Vec::new();
+    for _ in 0..2 {
+        let backend = setup_test_conductor().await;
+        let (runtime, initial_tx) = init_runtime_with_bootstrap_content(
+            &mut DancesTestCase::default(),
+            Arc::new(holons_trust_channel::TrustChannel::new(backend.clone())),
+            bootstrap.clone(),
+        )
+        .await;
+        let context = runtime.session().get_transaction(&initial_tx).unwrap();
+        let space = context.get_space_holon().unwrap().unwrap().holon_id().unwrap();
+        let MapResult::Reference(response) = command(
+            &runtime,
+            &context,
+            TransactionAction::LoadHolons { content_set: themes.clone() },
+        )
+        .await
+        .unwrap() else {
+            panic!("expected Theme load response")
+        };
+        assert_eq!(string(&response, "LoadCommitStatus"), "Complete");
+        runtime.session().archive_transaction(&initial_tx).unwrap();
+        let observer = load_navigator_package(&runtime).await;
+        for (key, edge) in theme_files
+            .iter()
+            .map(|(_, _, key)| (*key, "OfferedByHolonSpace"))
+            .chain([("SpaceNavigator.Dancer", "AffordedByHolonSpace")])
+        {
+            let subject = observer.lookup().get_saved_holon_by_key(&key.into()).unwrap();
+            let links = subject
+                .related_holons_with_hint(edge, holons_core::RelationshipReadHint::RequireFresh)
+                .unwrap();
+            let actual: Vec<_> = links
+                .read()
+                .unwrap()
+                .get_members()
+                .iter()
+                .map(|link| link.holon_id().unwrap())
+                .collect();
+            assert_eq!(actual, [space.clone()], "{key} {edge}");
+        }
+        spaces.push(space);
+        drop(runtime);
+        backend.shutdown().await;
+    }
+    assert_ne!(spaces[0], spaces[1]);
+}

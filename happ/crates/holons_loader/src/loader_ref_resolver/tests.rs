@@ -595,3 +595,39 @@ fn promoted_source_undeclared_addition_preserves_lifecycle() {
         &vec![HolonReference::from(target)]
     );
 }
+
+#[test]
+fn loading_space_uses_the_actual_designation_and_checks_marker_identity() -> Result<(), HolonError>
+{
+    let context = context();
+    let mut endpoint = context.mutation().new_holon(None)?;
+    endpoint.with_property_value("LoaderReferenceContext", LOADING_SPACE_CONTEXT)?;
+    let reference = HolonReference::from(&endpoint);
+    let designated = HolonId::Local(LocalId(vec![17]));
+    context.set_space_holon_id(designated.clone())?;
+    assert_eq!(
+        LoaderRefResolver::resolve_loader_holon_reference(&context, &reference, true)?
+            .holon_id()?,
+        designated
+    );
+    assert!(LoaderRefResolver::resolve_loader_holon_reference(&context, &reference, false).is_err());
+
+    let mut keyed = context.mutation().new_holon(None)?;
+    keyed.with_property_value("HolonKey", LOADING_SPACE_CONTEXT)?;
+    let ordinary = node(&context, LOADING_SPACE_CONTEXT);
+    assert_eq!(
+        LoaderRefResolver::resolve_loader_holon_reference(&context, &keyed.into(), true)?,
+        HolonReference::from(&ordinary)
+    );
+
+    endpoint.with_property_value("LoaderReferenceContext", "other")?;
+    assert!(LoaderRefResolver::resolve_loader_holon_reference(&context, &reference, true).is_err());
+    endpoint.with_property_value("LoaderReferenceContext", LOADING_SPACE_CONTEXT)?;
+    endpoint.with_property_value("HolonKey", "some-key")?;
+    assert!(LoaderRefResolver::resolve_loader_holon_reference(&context, &reference, true).is_err());
+    let empty = context.mutation().new_holon(None)?;
+    assert!(
+        LoaderRefResolver::resolve_loader_holon_reference(&context, &empty.into(), true).is_err()
+    );
+    Ok(())
+}
