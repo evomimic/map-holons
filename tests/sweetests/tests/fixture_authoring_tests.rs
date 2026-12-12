@@ -64,6 +64,7 @@ fn all_fixtures_author_without_a_conductor() {
     query_f4_ordering_fixture::query_f4_ordering_fixture().unwrap();
     query_f6_string_matching_fixture::query_f6_string_matching_fixture().unwrap();
     query_c1_bindings_fixture::query_c1_bindings_fixture().unwrap();
+    query_qry4c_projection_fixture::query_qry4c_projection_fixture().unwrap();
     simple_add_remove_properties_fixture::simple_add_remove_properties_fixture().unwrap();
     simple_add_remove_related_holons_fixture::simple_add_remove_related_holons_fixture().unwrap();
     simple_create_holon_fixture::simple_create_holon_fixture().unwrap();
