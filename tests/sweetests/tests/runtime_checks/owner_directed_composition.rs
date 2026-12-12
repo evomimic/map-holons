@@ -1043,7 +1043,8 @@ pub async fn retained_visualizer_successor_preserves_established_version(runtime
         "removal-only updates persist an empty collection"
     );
     // The Usage remains a saved object; only the preference's membership was removed.
-    let usage = HolonReference::smart_from_id(context.space_read_handle(), usage);
+    let usage_id = usage;
+    let usage = HolonReference::smart_from_id(context.space_read_handle(), usage_id.clone());
     assert!(!usage
         .related_holons("PreferredByVisualizerPreference")
         .unwrap()
@@ -1058,16 +1059,15 @@ pub async fn retained_visualizer_successor_preserves_established_version(runtime
     );
     holons_core::dahn::PersonalPreferences::for_context(&context).unwrap();
     context.dispose().unwrap();
-    preference_versions_share_inverse_until_last_removal(runtime, preference_id, successor_id)
-        .await;
+    preference_versions_keep_exact_inverses(runtime, preference_id, successor_id, usage_id).await;
 }
 
-/// Different saved source versions can support one lineage-bound inverse. Removing
-/// one forward edge must retain that inverse until its final supporting edge is gone.
-async fn preference_versions_share_inverse_until_last_removal(
+/// Each saved preference version independently contributes both inverse memberships.
+async fn preference_versions_keep_exact_inverses(
     runtime: &Runtime,
     preference_id: core_types::HolonId,
     replacement_id: core_types::HolonId,
+    usage_id: core_types::HolonId,
 ) {
     use holons_core::WritableHolon;
     let id = runtime.session().begin_transaction().await.unwrap();
@@ -1078,6 +1078,12 @@ async fn preference_versions_share_inverse_until_last_removal(
         .unwrap();
     let mut successor =
         context.mutation().stage_new_version_from_id(preference_id.clone()).unwrap();
+    successor
+        .add_related_holons(
+            "PreferredUsage",
+            vec![HolonReference::smart_from_id(context.space_read_handle(), usage_id.clone())],
+        )
+        .unwrap();
     successor.with_property_value("Key", "Preference.RemovalHistory").unwrap();
     let response = context.commit().unwrap();
     assert_eq!(
@@ -1109,6 +1115,18 @@ async fn preference_versions_share_inverse_until_last_removal(
                 )],
             )
             .unwrap();
+        // First establish two exact inverse rows for the same Usage, then
+        // clear only the successor while retaining the root's evidence.
+        let usage = HolonReference::smart_from_id(context.space_read_handle(), usage_id.clone());
+        if source == successor_id {
+            let mut root =
+                context.mutation().stage_new_version_from_id(preference_id.clone()).unwrap();
+            root.add_related_holons("PreferredUsage", vec![usage]).unwrap();
+        } else {
+            let mut edit =
+                context.mutation().stage_new_version_from_id(successor_id.clone()).unwrap();
+            edit.remove_related_holons("PreferredUsage", vec![usage]).unwrap();
+        }
         let response = context.commit().unwrap();
         assert_eq!(
             response.property_value("CommitRequestStatus").unwrap(),
@@ -1140,23 +1158,34 @@ async fn preference_versions_share_inverse_until_last_removal(
                 vec![expected.clone()]
             );
         }
-        for target in [&old, &replacement_id] {
+        for (target, inverse) in [
+            (&old, "ChosenByVisualizerPreference"),
+            (&replacement_id, "ChosenByVisualizerPreference"),
+            (&usage_id, "PreferredByVisualizerPreference"),
+        ] {
             let target_reference =
                 HolonReference::smart_from_id(context.space_read_handle(), target.clone());
-            let count = target_reference
-                .related_holons("ChosenByVisualizerPreference")
-                .unwrap()
+            let links = target_reference.related_holons(inverse).unwrap();
+            let ids: Vec<_> = links
                 .read()
                 .unwrap()
                 .get_members()
                 .iter()
-                .filter(|member| member.holon_id().unwrap() == preference_id)
-                .count();
-            assert_eq!(
-                count,
-                usize::from(target == &replacement_id || source == successor_id),
-                "shared inverse reflects all supporting exact source versions"
-            );
+                .map(|member| member.holon_id().unwrap())
+                .collect();
+            for version in [&preference_id, &successor_id] {
+                let replaced = version == &successor_id || source == preference_id;
+                let expected = if target == &usage_id {
+                    version == &preference_id || source == successor_id
+                } else {
+                    (target == &replacement_id) == replaced
+                };
+                assert_eq!(
+                    ids.iter().filter(|id| *id == version).count(),
+                    usize::from(expected),
+                    "{inverse} must identify the exact preference version {version:?}"
+                );
+            }
         }
         context.dispose().unwrap();
     }

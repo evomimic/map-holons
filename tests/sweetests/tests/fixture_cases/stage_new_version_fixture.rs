@@ -110,28 +110,20 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
         Some("Commit graph-only Book relationship update".to_string()),
     )?;
 
-    // Replay the already-persisted graph-only edge to prove commit-time SmartLink
-    // idempotency (issue #516). `stage_new_version` clones all persisted
-    // relationships into the staged map, so appending a second ReferencesProperty target
-    // marks the relationship touched; the graph-only commit then re-persists the
-    // whole collection, including a SmartLink equivalent to the already-persisted
-    // Book --ReferencesProperty--> Title.PropertyType edge. The dedicated non-root
-    // lineage fixture verifies duplicate suppression and exact inverse occurrences.
+    // The next delta adds Name beside the cloned Title member. Both pairs
+    // must survive exactly once on the same Book version.
     test_case.add_begin_transaction_step(
         None,
-        Some(
-            "Begin new transaction before replaying the persisted ReferencesProperty edge"
-                .to_string(),
-        ),
+        Some("Begin another transaction to extend ReferencesProperty".to_string()),
     )?;
 
-    let replay_update = test_case.add_stage_new_version_step(
+    let second_graph_update = test_case.add_stage_new_version_step(
         &mut fixture_holons,
         graph_only_update.clone(),
         None,
         staged_versions_with_same_base_key.clone(),
         None,
-        Some("Stage Book as replay graph-only update context".to_string()),
+        Some("Stage Book for a second graph-only update".to_string()),
     )?;
 
     // Fresh saved-key lookup so the target binds to this transaction (issue #515).
@@ -145,9 +137,9 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
         None,
     )?;
 
-    let replay_update = test_case.add_add_related_holons_step(
+    let second_graph_update = test_case.add_add_related_holons_step(
         &mut fixture_holons,
-        replay_update,
+        second_graph_update,
         RelationshipName(MapString("ReferencesProperty".to_string())),
         vec![name_property_token],
         None,
@@ -160,12 +152,12 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
     test_case.add_commit_step_with_dispositions(
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
-        vec![ExpectedCommitCandidate::new(replay_update.clone(), ExpectedDisposition::GraphOnly)],
+        vec![ExpectedCommitCandidate::new(
+            second_graph_update.clone(),
+            ExpectedDisposition::GraphOnly,
+        )],
         None,
-        Some(
-            "Commit replayed graph-only edge --- expecting SmartLink duplicate suppression"
-                .to_string(),
-        ),
+        Some("Commit the additional property without rewriting the Title pair".to_string()),
     )?;
 
     // Begin a fresh transaction before the definitional relationship mutation.

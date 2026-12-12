@@ -79,7 +79,7 @@ pub fn commit_sequential_lineage_fixture() -> Result<DancesTestCase, HolonError>
 pub fn commit_non_root_lineage_fixture() -> Result<DancesTestCase, HolonError> {
     let TestCaseInit { mut test_case, fixture_context, mut fixture_holons, .. } = TestCaseInit::new(
         "Commit non-root lineage and independent clone",
-        "Reuse B without losing B to A, replay graph links once, and clone B into an unrelated root",
+        "Reuse B without losing B to A, retain each graph link once, and clone B into an unrelated root",
     );
     test_case.verify_committed_workset = true;
     test_case.add_load_book_person_inverse_test_schema_step(None)?;
@@ -122,8 +122,7 @@ pub fn commit_non_root_lineage_fixture() -> Result<DancesTestCase, HolonError> {
             None,
             None,
         )?;
-        // The second graph-only attempt re-persists the collection containing Title,
-        // exercising suppression of an already persisted forward/inverse pair.
+        // The second graph-only delta must leave the original Title pair intact.
         commit_candidate(
             &mut test_case,
             &mut fixture_holons,

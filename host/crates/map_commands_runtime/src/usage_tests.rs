@@ -338,13 +338,33 @@ fn setup() -> (Arc<Store>, Arc<HolonSpaceManager>, Arc<TransactionContext>) {
             BaseValue::StringValue(format!("role-{slot}").into()),
         );
     }
+    // Role keys identify the relationship roots for direction and fixed-membership walks.
+    store.property(
+        111,
+        "Key",
+        BaseValue::StringValue("InverseRelationshipType.RelationshipType".into()),
+    );
     store.property(111, "TypeName", BaseValue::StringValue("InverseRelationshipType".into()));
     store.property(112, "TypeName", BaseValue::StringValue("UsedByVisualizerUsage".into()));
     store.edge(112, "Extends", &[111]);
     store.edge(112, "SourceType", &[10]);
     store.edge(112, "TargetType", &[100]);
     // Saved cloning retains only relationships declared by the source descriptor.
+    store.property(
+        110,
+        "Key",
+        BaseValue::StringValue("DeclaredRelationshipType.RelationshipType".into()),
+    );
     store.property(110, "TypeName", BaseValue::StringValue("DeclaredRelationshipType".into()));
+    store.property(110, "MembershipFixedAtFirstCommit", BaseValue::BooleanValue(false.into()));
+    // Lifecycle facts that bootstrap default completion supplies to real descriptors.
+    for descriptor in [100, 101] {
+        store.property(
+            descriptor,
+            "InstanceVersioningAllowed",
+            BaseValue::BooleanValue(true.into()),
+        );
+    }
     for (descriptor, names) in [
         (
             100,
@@ -381,6 +401,11 @@ fn setup() -> (Arc<Store>, Arc<HolonSpaceManager>, Arc<TransactionContext>) {
             store.property(n, "IsDefinitional", BaseValue::BooleanValue(false.into()));
             store.property(n, "AllowsDuplicates", BaseValue::BooleanValue(false.into()));
             store.property(n, "IsOrdered", BaseValue::BooleanValue(false.into()));
+            store.property(
+                n,
+                "MembershipFixedAtFirstCommit",
+                BaseValue::BooleanValue(false.into()),
+            );
             store.edge(n, "Extends", &[110]);
             store.edge(n, "SourceType", &[descriptor]);
             declarations.push(n);

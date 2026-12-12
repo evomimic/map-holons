@@ -1072,10 +1072,9 @@ pub async fn execute_verify_book_person_smartlink_commit_cache_links(
 
 /// Verifies the persisted anchoring rules after the stage-new-version
 /// fixture has exercised both update modes:
-/// - graph-only mutation: Book --Properties--> Title.PropertyType is anchored to
+/// - graph-only mutation: Book --ReferencesProperty--> Title.PropertyType is anchored to
 ///   the existing Book node, with no new Book node created for that commit.
-///   The fixture replays this edge in a second graph-only commit, so exactly one
-///   forward and one inverse link must remain (issue #516 duplicate suppression).
+///   Adding Name in a second graph-only Commit preserves the Title pair exactly once.
 /// - version-producing mutation: Book --AuthoredBy--> Person is anchored to the
 ///   new Book version, and lineage is persisted bidirectionally through
 ///   Predecessor/Successor.
@@ -1126,10 +1125,7 @@ pub async fn execute_verify_relationship_anchoring(state: &mut TestExecutionStat
 
     // Non-definitional graph-only mutation: no new node was created for this
     // commit, so the ReferencesProperty edge and its inverse must be anchored to the
-    // existing Book id. The fixture's second graph-only commit re-persisted the
-    // full cloned ReferencesProperty collection (issue #516), so exactly one link must
-    // exist in each direction: commit-time duplicate suppression absorbed the
-    // equivalent re-write.
+    // existing Book id. Adding Name must preserve both sides of the Title pair.
     assert_related_ids_contain_exactly_once(
         &original_book,
         "ReferencesProperty",
@@ -1137,9 +1133,7 @@ pub async fn execute_verify_relationship_anchoring(state: &mut TestExecutionStat
     );
     assert_related_ids_contain_exactly_once(&title_property, "ReferencedByBook", &original_book_id);
 
-    // The replay commit also appended Name.PropertyType; its links prove that
-    // commit persisted the touched collection, so the single Title link above
-    // reflects duplicate suppression rather than a skipped write.
+    // Verify both directions of the newly added membership as well.
     let name_property = find_holon_by_key(&holons, "Name.PropertyType");
     let name_property_id = local_id(&name_property);
     assert_related_ids_contain_exactly_once(

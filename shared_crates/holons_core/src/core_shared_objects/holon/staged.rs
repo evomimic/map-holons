@@ -23,7 +23,7 @@ use type_names::{CorePropertyTypeName, CoreRelationshipTypeName};
 
 /// Pass-2 relationship persistence scope selected during Commit preparation.
 ///
-/// Graph-only updates persist the touched relationship collections.
+/// Graph-only updates apply net deltas within the touched collections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum RelationshipCommitScope {
     #[default]
@@ -1032,7 +1032,7 @@ mod tests {
     }
 
     #[test]
-    fn graph_only_commit_filter_limits_relationship_replay_to_touched_collections() {
+    fn graph_only_commit_filter_limits_relationship_work_to_touched_collections() {
         let described_by = RelationshipName(MapString("DescribedBy".to_string()));
         let properties = RelationshipName(MapString("Properties".to_string()));
 

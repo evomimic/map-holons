@@ -43,6 +43,10 @@ struct CommitAudit {
     semantic_inverse_attempts: usize,
     successful_removal_effects: usize,
     relationship_write_effects: usize,
+    smartlink_creates: usize,
+    smartlink_deletes: usize,
+    graph_preparation_queries: u64,
+    graph_preparation_node_reads: u64,
     node_creates: usize,
     node_updates: usize,
 }
@@ -191,6 +195,7 @@ async fn pass_2_reuses_commit_facts() {
     check_rollback_resubmission(&mut scenario, &space, &book, head).await;
     let (first_author, other_authors) = check_mixed_bucket_and_removal(&mut scenario, &hub).await;
     check_lineage_targets(&mut scenario, &hub, first_author, other_authors).await;
+    check_shared_removals(&mut scenario, &book, &space).await;
     tokio::time::timeout(Duration::from_millis(100), scenario.audits.recv())
         .await
         .expect_err("unexpected extra CommitAudit signal or collector shutdown");
@@ -226,6 +231,7 @@ async fn create_books(scenario: &mut Scenario, space: &LocalId) -> (LocalId, Loc
         stage_instance(&context, Some("Book.FactReuse.Hub"), BOOK_DESCRIPTOR_KEY, "Title", "Hub");
     let keyless = stage_instance(&context, None, BOOK_DESCRIPTOR_KEY, "Title", "Keyless");
     let audit = scenario.commit(&context, "Complete").await;
+    assert_eq!(audit.graph_preparation_queries + audit.graph_preparation_node_reads, 0);
     assert_eq!(audit.node_creates, 3);
     assert_eq!(audit.owns_bucket_loads, 0, "{audit:?}");
     assert_eq!(audit.owns_key_lookups, 0, "{audit:?}");
@@ -485,11 +491,12 @@ async fn check_lineage_targets(
     )
     .unwrap();
     let audit = scenario.commit(&context, "Complete").await;
+    assert_eq!(audit.graph_preparation_queries + audit.graph_preparation_node_reads, 0);
     assert_eq!(local_id(&edit), version);
     assert_eq!(
         audit.lineage_root_reads,
-        other_authors.len() + 2,
-        "one read per author, including the retained author, plus one for the graph-only source: {audit:?}"
+        other_authors.len() + 1,
+        "one read per added author plus one for the graph-only source: {audit:?}"
     );
     let mut authors = vec![author];
     authors.extend(other_authors.iter().cloned());
@@ -498,5 +505,140 @@ async fn check_lineage_targets(
         scenario
             .assert_targets(&id, PERSON_TO_BOOK_REL_INVERSE, vec![hub.clone(), root.clone()])
             .await;
+    }
+}
+
+fn edit_author(
+    context: &Arc<TransactionContext>,
+    source: &LocalId,
+    author: &LocalId,
+    add: bool,
+) -> StagedReference {
+    let mut edit =
+        context.mutation().stage_new_version_from_id(HolonId::Local(source.clone())).unwrap();
+    let target = vec![saved(context, author)];
+    if add {
+        edit.add_related_holons(BOOK_TO_PERSON_RELATIONSHIP, target).unwrap();
+    } else {
+        edit.remove_related_holons(BOOK_TO_PERSON_RELATIONSHIP, target).unwrap();
+    }
+    edit
+}
+
+/// Use the already rekeyed lineage so the support scan crosses several versions
+/// and both initial and historical discovery rows are exposed to every edit.
+async fn check_shared_removals(scenario: &mut Scenario, root: &LocalId, space: &LocalId) {
+    let successor = scenario
+        .control
+        .live_links(root.clone(), Relationship::Successor.as_relationship_name())
+        .await;
+    assert_eq!(successor.len(), 1);
+    let version = successor[0].target_id.local_id().clone();
+    let context = scenario.begin().await;
+    let author = stage_instance(
+        &context,
+        Some("Person.FactReuse.Support"),
+        PERSON_DESCRIPTOR_KEY,
+        "Name",
+        "Support",
+    );
+    scenario.commit(&context, "Complete").await;
+    let author = local_id(&author);
+    let owned = scenario.owns_rows(space).await;
+    let forward = BOOK_TO_PERSON_RELATIONSHIP.to_relationship_name();
+    let inverse = PERSON_TO_BOOK_REL_INVERSE.to_relationship_name();
+
+    for reverse in [false, true] {
+        let context = scenario.begin().await;
+        edit_author(&context, root, &author, true);
+        scenario.commit(&context, "Complete").await;
+        let initial = scenario.control.live_links(author.clone(), inverse.clone()).await;
+        assert_eq!(initial.len(), 1);
+        assert_eq!(initial[0].target_id, HolonId::Local(root.clone()));
+
+        // Retain a net-empty edit while another transaction moves support.
+        // Committing its stale snapshot must not restore the old forward edge.
+        let stale = scenario.begin().await;
+        edit_author(&stale, root, &author, false);
+        edit_author(&stale, root, &author, true);
+
+        let order = if reverse { [&version, root] } else { [root, &version] };
+        let context = scenario.begin().await;
+        for source in order {
+            edit_author(&context, source, &author, source != root);
+        }
+        let transfer = scenario.commit(&context, "Complete").await;
+        assert_eq!(transfer.successful_removal_effects, 1, "{transfer:?}");
+        let noop = scenario.commit(&stale, "Complete").await;
+        assert_eq!(noop.relationship_write_effects, 0, "{noop:?}");
+        assert_eq!(scenario.control.live_links(author.clone(), inverse.clone()).await, initial);
+        scenario.assert_targets(root, BOOK_TO_PERSON_RELATIONSHIP, vec![]).await;
+        scenario.assert_targets(&version, BOOK_TO_PERSON_RELATIONSHIP, vec![author.clone()]).await;
+
+        let context = scenario.begin().await;
+        edit_author(&context, root, &author, true);
+        scenario.commit(&context, "Complete").await;
+        let context = scenario.begin().await;
+        for source in order {
+            edit_author(&context, source, &author, false);
+        }
+        if !reverse {
+            // Plant a second physical candidate after staging, independently of
+            // any collection deduplication during hydration.
+            let tag = encode_smartlink_tag(&SmartLinkTagInput {
+                target_id: HolonId::Local(author.clone()),
+                relationship_name: forward.clone(),
+                canonical_key: CanonicalKey::new("Person.FactReuse.Support").unwrap(),
+                occurrence_id: Some(core_types::OccurrenceId([7; 16])),
+                relationship_property_values: PropertyMap::new(),
+                target_property_cache_candidates: Vec::new(),
+            })
+            .unwrap();
+            let conflict =
+                scenario.control.plant_stale_link(version.clone(), author.clone(), tag).await;
+            let before = scenario.control.action_counts().await;
+            let refused = scenario.commit(&context, "Rejected").await;
+            assert_eq!(
+                refused.node_creates
+                    + refused.node_updates
+                    + refused.smartlink_creates
+                    + refused.smartlink_deletes,
+                0,
+                "{refused:?}"
+            );
+            assert_eq!(scenario.control.action_counts().await, before);
+            assert_eq!(scenario.control.live_links(author.clone(), inverse.clone()).await, initial);
+            assert_eq!(
+                scenario.control.delete_link(conflict).await,
+                DeleteSmartLinkOutcome::Deleted
+            );
+        }
+        let started = std::time::Instant::now();
+        let removed = scenario.commit(&context, "Complete").await;
+        eprintln!(
+            "shared inverse removal reverse={reverse} elapsed={:?} {removed:?}",
+            started.elapsed()
+        );
+        assert_eq!(removed.successful_removal_effects, 3);
+        assert_eq!(removed.semantic_forward_attempts, 0);
+        for source in order {
+            scenario.assert_targets(source, BOOK_TO_PERSON_RELATIONSHIP, vec![]).await;
+        }
+        scenario.assert_targets(&author, PERSON_TO_BOOK_REL_INVERSE, vec![]).await;
+        let observer = scenario.begin().await;
+        let person = saved(&observer, &author);
+        for links in [
+            person.related_holons(PERSON_TO_BOOK_REL_INVERSE).unwrap(),
+            person
+                .related_holons_with_hint(
+                    PERSON_TO_BOOK_REL_INVERSE,
+                    holons_core::RelationshipReadHint::RequireFresh,
+                )
+                .unwrap(),
+        ] {
+            assert!(links.read().unwrap().get_members().is_empty());
+        }
+        scenario.runtime.session().archive_transaction(&observer.tx_id()).unwrap();
+        assert_eq!(owns_for(&scenario.owns_rows(space).await, root), owns_for(&owned, root));
     }
 }

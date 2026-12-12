@@ -41,6 +41,11 @@ impl<'a> LineageRoots<'a> {
         Self { publications, read_roots: HashMap::new() }
     }
 
+    /// Keep exact saved root reads from preflight when Pass 1 adds publication facts.
+    pub(super) fn with_publications(self, publications: &CommitPublications) -> LineageRoots<'_> {
+        LineageRoots { publications, read_roots: self.read_roots }
+    }
+
     /// Counts avoided lineage reads and memoizes only successfully resolved roots.
     pub(super) fn materialize(
         &mut self,

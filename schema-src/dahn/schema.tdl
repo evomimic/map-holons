@@ -3675,7 +3675,7 @@ inverse relationship (Visualizer.HolonType)-[ChosenByVisualizerPreference]->(Vis
   extends InverseRelationshipType.RelationshipType
   source Visualizer.HolonType
   target VisualizerPreference.HolonType
-  TargetBinding enum("Lineage")
+  TargetBinding enum("Version")
   deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint
@@ -3711,7 +3711,7 @@ inverse relationship (VisualizerUsage.HolonType)-[PreferredByVisualizerPreferenc
   extends InverseRelationshipType.RelationshipType
   source VisualizerUsage.HolonType
   target VisualizerPreference.HolonType
-  TargetBinding enum("Lineage")
+  TargetBinding enum("Version")
   deletion_semantic enum("Block")
   relationships {
     Constraints -> ZeroOrMore.CardinalityConstraint

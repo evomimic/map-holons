@@ -13181,7 +13181,7 @@
           "EnumValue": "Block"
         },
         "TargetBinding": {
-          "EnumValue": "Lineage"
+          "EnumValue": "Version"
         }
       },
       "relationships": [
@@ -13323,7 +13323,7 @@
           "EnumValue": "Block"
         },
         "TargetBinding": {
-          "EnumValue": "Lineage"
+          "EnumValue": "Version"
         }
       },
       "relationships": [

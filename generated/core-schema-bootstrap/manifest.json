@@ -155,7 +155,7 @@
     },
     {
       "path": "imports/dahn/schema.json",
-      "sha256": "d4e8ffceb8b8d8a502112c3da8e3a105140eec12d2f7580e3836a65728c85eee"
+      "sha256": "47ed157e78027cafb8c93622077d67657c50120401f928c7d648b5904fec4401"
     },
     {
       "path": "imports/core/core-schema-bootstrap.json",
