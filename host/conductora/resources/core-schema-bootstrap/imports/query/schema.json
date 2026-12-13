@@ -837,6 +837,9 @@
               "$ref": "(QueryExpressionExecution.HolonType)-[ResultBindingSchema]->(BindingSchema.HolonType)"
             },
             {
+              "$ref": "(QueryExpressionExecution.HolonType)-[GeneratedSchema]->(Schema.HolonType)"
+            },
+            {
               "$ref": "(QueryExpressionExecution.HolonType)-[RuntimeParameters]->(QueryParameterBinding.HolonType)"
             }
           ]
@@ -4662,7 +4665,7 @@
         "TypeNamePlural": "PropertyNames",
         "DisplayName": "Property Name",
         "DisplayNamePlural": "Property Names",
-        "Description": "Name of the property an OrderBySpec sorts by or a ComparisonPredicate selects as its subject, resolved at execution time against the input collection's declared ElementType, inherited declarations included. No default.",
+        "Description": "Name of the property an OrderBySpec sorts by, a ComparisonPredicate selects as its subject, or a ProjectionField selects as its source, resolved at execution time against the input collection's declared ElementType, inherited declarations included. No default.",
         "IsValueRequired": true
       },
       "relationships": [
@@ -5691,8 +5694,7 @@
         "TypeNamePlural": "SourceBindingNames",
         "DisplayName": "Source Binding Name",
         "DisplayNamePlural": "Source Binding Names",
-        "Description": "Name of the in-scope variable an ExtendBindings navigates from. It must name a variable of the input binding schema.",
-        "IsValueRequired": true
+        "Description": "Name of an in-scope binding variable. Optional at the declaration, with no default: ExtendBindings requires it as the variable it navigates from, which must name a variable of the input binding schema; on a ProjectionField it selects the binding-source projection extension."
       },
       "relationships": [
         {
@@ -6379,7 +6381,7 @@
         "TypeNamePlural": "ResultBindingSchemas",
         "DisplayName": "Result Binding Schema",
         "DisplayNamePlural": "Result Binding Schemas",
-        "Description": "Runtime-only. The binding schema of a step's binding-collection Result, published together with Result when the step completes. Bind and ExtendBindings record a new schema; Filter, OrderBy, Skip, Limit, and Distinct record their input schema by identity; every other expression records none, ending binding scope.",
+        "Description": "Runtime-only. The binding schema of a step's binding-collection Result, published together with Result when the step completes. Bind and ExtendBindings record a new schema; Filter, OrderBy, Skip, Limit, and Distinct record their input schema by identity; every other expression, Project included, records none, ending binding scope.",
         "IsDefinitional": true,
         "DeletionSemantic": {
           "EnumValue": "Block"
@@ -6632,6 +6634,652 @@
           "target": [
             {
               "$ref": "ZeroOrMore.CardinalityConstraint"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "Project.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "Project",
+        "TypeNamePlural": "ProjectExpressions",
+        "DisplayName": "Project",
+        "DisplayNamePlural": "Project Expressions",
+        "Description": "Materialization boundary. Selects the properties named by its ProjectionSpecification from each input occurrence and returns one new transient output holon per occurrence, in input order; equal values are never merged. The output contract is determined from the specification and the input's declared ElementType before any member is read, so empty input still has an output type. Source holons and definitions are never modified. As a root it consumes the caller's collection; as a successor, its predecessor's result. It ends binding scope."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "QueryExpression.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "InstanceRelationships",
+          "target": [
+            {
+              "$ref": "(Project.HolonType)-[ProjectionSpecification]->(ProjectionSpecification.HolonType)"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ProjectionSpecification.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ProjectionSpecification",
+        "TypeNamePlural": "ProjectionSpecifications",
+        "DisplayName": "Projection Specification",
+        "DisplayNamePlural": "Projection Specifications",
+        "Description": "The ordered, nonempty fields a Project selects. Several Project definitions may share one specification."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "HolonType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "InstanceRelationships",
+          "target": [
+            {
+              "$ref": "(ProjectionSpecification.HolonType)-[ProjectionFields]->(ProjectionField.HolonType)"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ProjectionField.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ProjectionField",
+        "TypeNamePlural": "ProjectionFields",
+        "DisplayName": "Projection Field",
+        "DisplayNamePlural": "Projection Fields",
+        "Description": "One projected property: the source PropertyName, resolved against the input's declared ElementType, with an optional OutputName and an optional OutputIsRequired override. SourceBindingName belongs to the binding-source extension. Each field belongs to one specification."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "HolonType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "InstanceProperties",
+          "target": [
+            {
+              "$ref": "PropertyName.PropertyType"
+            },
+            {
+              "$ref": "OutputName.PropertyType"
+            },
+            {
+              "$ref": "OutputIsRequired.PropertyType"
+            },
+            {
+              "$ref": "SourceBindingName.PropertyType"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "OutputName.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "OutputName",
+        "TypeNamePlural": "OutputNames",
+        "DisplayName": "Output Name",
+        "DisplayNamePlural": "Output Names",
+        "Description": "Output property name of a ProjectionField. When absent, execution uses the selected source property's member name. An empty value is an error, not absence. No default."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapStringValueType.StringValueType"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "OutputIsRequired.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "OutputIsRequired",
+        "TypeNamePlural": "OutputIsRequiredValues",
+        "DisplayName": "Output Is Required",
+        "DisplayNamePlural": "Output Is Required Values",
+        "Description": "Output requiredness override of a ProjectionField. When absent, execution uses the selected source property's requiredness; an explicit false is an override, not absence. No default."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "MapBooleanValueType.BooleanValueType"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(Project.HolonType)-[ProjectionSpecification]->(ProjectionSpecification.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "ProjectionSpecification",
+        "TypeNamePlural": "ProjectionSpecifications",
+        "DisplayName": "Projection Specification",
+        "DisplayNamePlural": "Projection Specifications",
+        "Description": "The specification a Project materializes.",
+        "IsDefinitional": true,
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "DeclaredRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "Project.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "ProjectionSpecification.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "HasInverse",
+          "target": [
+            {
+              "$ref": "(ProjectionSpecification.HolonType)-[ProjectionSpecificationFor]->(Project.HolonType)"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ExactlyOne.CardinalityConstraint"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(ProjectionSpecification.HolonType)-[ProjectionSpecificationFor]->(Project.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "ProjectionSpecificationFor",
+        "TypeNamePlural": "ProjectionSpecificationFor",
+        "DisplayName": "Projection Specification For",
+        "DisplayNamePlural": "Projection Specification For",
+        "Description": "Inverse of ProjectionSpecification, from a specification to the Project definitions that share it.",
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "InverseRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "ProjectionSpecification.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "Project.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrMore.CardinalityConstraint"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(ProjectionSpecification.HolonType)-[ProjectionFields]->(ProjectionField.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "ProjectionFields",
+        "TypeNamePlural": "ProjectionFields",
+        "DisplayName": "Projection Fields",
+        "DisplayNamePlural": "Projection Fields",
+        "Description": "Ordered fields of a projection specification, in authored order.",
+        "IsDefinitional": true,
+        "IsOrdered": true,
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "DeclaredRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "ProjectionSpecification.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "ProjectionField.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "HasInverse",
+          "target": [
+            {
+              "$ref": "(ProjectionField.HolonType)-[ProjectionFieldOf]->(ProjectionSpecification.HolonType)"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "OneOrMore.CardinalityConstraint"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(ProjectionField.HolonType)-[ProjectionFieldOf]->(ProjectionSpecification.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "ProjectionFieldOf",
+        "TypeNamePlural": "ProjectionFieldOf",
+        "DisplayName": "Projection Field Of",
+        "DisplayNamePlural": "Projection Field Of",
+        "Description": "Inverse of ProjectionFields, from a field to the one specification it belongs to.",
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "InverseRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "ProjectionField.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "ProjectionSpecification.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ExactlyOne.CardinalityConstraint"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(QueryExpressionExecution.HolonType)-[GeneratedSchema]->(Schema.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "GeneratedSchema",
+        "TypeNamePlural": "GeneratedSchemas",
+        "DisplayName": "Generated Schema",
+        "DisplayNamePlural": "Generated Schemas",
+        "Description": "Runtime-only. The transient Schema owning the descriptors this step generated for its output contract, recorded once construction and preparation complete and retained if a later member read fails. Steps that reuse an existing contract record none.",
+        "IsDefinitional": true,
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "DeclaredRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "QueryExpressionExecution.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "Schema.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "HasInverse",
+          "target": [
+            {
+              "$ref": "(Schema.HolonType)-[GeneratedSchemaOf]->(QueryExpressionExecution.HolonType)"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrOne.CardinalityConstraint"
+            }
+          ]
+        },
+        {
+          "name": "OwnedBy",
+          "target": [
+            {
+              "$ref": "MAP.CoreSchemaSpace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(Schema.HolonType)-[GeneratedSchemaOf]->(QueryExpressionExecution.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "GeneratedSchemaOf",
+        "TypeNamePlural": "GeneratedSchemaOf",
+        "DisplayName": "Generated Schema Of",
+        "DisplayNamePlural": "Generated Schema Of",
+        "Description": "Inverse of GeneratedSchema, from a generated Schema to the one execution that generated it. Not populated automatically for transient schemas.",
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "InverseRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "Schema.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "QueryExpressionExecution.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrOne.CardinalityConstraint"
             }
           ]
         },

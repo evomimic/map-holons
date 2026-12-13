@@ -220,6 +220,112 @@ pub(crate) fn build_key_rule_context() -> Result<Arc<TransactionContext>, HolonE
     Ok(context)
 }
 
+/// Projects generated import documents into the in-memory descriptor service as
+/// saved holons, with `DescribedBy` from each record's `type` and every authored
+/// relationship whose targets are among the loaded records. The snapshots also
+/// supply the descriptor defaults the loader normally materializes.
+pub(crate) fn build_context_from_generated_imports(imports: &[&str]) -> Arc<TransactionContext> {
+    use base_types::{BaseValue, MapBoolean, MapInteger};
+    use core_types::{PropertyMap, PropertyName};
+    use serde_json::Value;
+    use type_names::ToRelationshipName;
+
+    let mut records = Vec::new();
+    for source in imports {
+        let doc: Value = serde_json::from_str(source).unwrap();
+        records.extend(
+            doc["holons"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|record| {
+                    // The descriptor test service supplies these two carrier types.
+                    !matches!(
+                        record["key"].as_str(),
+                        Some(
+                            "EffectiveHolonDescriptorRegistry.HolonType"
+                                | "DerivedDescriptor.HolonType"
+                        )
+                    )
+                })
+                .cloned(),
+        );
+    }
+    let ids: HashMap<_, _> = records
+        .iter()
+        .enumerate()
+        .map(|(index, record)| {
+            let mut bytes = vec![0; 39];
+            bytes[..4].copy_from_slice(&(index as u32).to_le_bytes());
+            (record["key"].as_str().unwrap(), HolonId::Local(LocalId(bytes)))
+        })
+        .collect();
+    let mut saved = Vec::new();
+    let mut relationships = HashMap::new();
+    for record in &records {
+        let key = record["key"].as_str().unwrap();
+        let id = &ids[key];
+        let mut props = PropertyMap::from([(
+            CorePropertyTypeName::Key.as_property_name(),
+            BaseValue::StringValue(key.into()),
+        )]);
+        if let Some(properties) = record["properties"].as_object() {
+            for (name, value) in properties {
+                let value = match value {
+                    Value::String(text) => BaseValue::StringValue(text.as_str().into()),
+                    Value::Bool(flag) => BaseValue::BooleanValue(MapBoolean(*flag)),
+                    Value::Number(number) => {
+                        BaseValue::IntegerValue(MapInteger(number.as_i64().unwrap()))
+                    }
+                    Value::Object(_) => serde_json::from_value(value.clone()).unwrap(),
+                    _ => continue,
+                };
+                props.insert(PropertyName(name.as_str().into()), value);
+            }
+        }
+        // Supply the defaults that the loader normally materializes before composition.
+        if key.starts_with('(') {
+            props
+                .entry(CorePropertyTypeName::IsDefinitional.as_property_name())
+                .or_insert_with(|| BaseValue::BooleanValue(MapBoolean(false)));
+            props.entry(CorePropertyTypeName::TargetBinding.as_property_name()).or_insert_with(
+                || BaseValue::EnumValue(base_types::MapEnumValue("Version".into())),
+            );
+        }
+        for field in
+            [CorePropertyTypeName::IsAbstractType, CorePropertyTypeName::DefinesInstanceTypeKind]
+        {
+            props
+                .entry(field.as_property_name())
+                .or_insert_with(|| BaseValue::BooleanValue(MapBoolean(false)));
+        }
+        saved.push(SavedHolon::new(id.local_id().clone(), props, None, MapInteger(1)));
+        if let Some(describing_key) = record["type"].as_str() {
+            if let Some(describing_id) = ids.get(describing_key) {
+                relationships.insert(
+                    (id.clone(), CoreRelationshipTypeName::DescribedBy.as_relationship_name()),
+                    vec![describing_id.clone()],
+                );
+            }
+        }
+        if let Some(edges) = record["relationships"].as_array() {
+            for edge in edges {
+                let name = edge["name"].as_str().unwrap().to_relationship_name();
+                let targets: Vec<_> = edge["target"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|target| ids.get(target["$ref"].as_str()?).cloned())
+                    .collect();
+                if !targets.is_empty() {
+                    relationships.insert((id.clone(), name), targets);
+                }
+            }
+        }
+    }
+    build_context_with_saved_holons(saved, relationships)
+}
+
 /// Supplies persisted snapshots through the service boundary for smart-reference tests.
 /// Production storage and reference-layer cache behavior remain outside this fixture.
 pub(crate) fn build_context_with_saved_holons(
