@@ -120,7 +120,7 @@ instance TableCollectionTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
   VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.table-collection"
-  VisualizerArtifactDigest "sha256:a0aeaf1e6dfa29d921174282f399bb0971982e3b73eafcf295eb1f87ab6944df"
+  VisualizerArtifactDigest "sha256:d0bccd63036a8f6446b73477db87c1208c21a78a12d94869a29917f93af4465f"
   VisualizerModuleFormat "ESModule"
   Entrypoint "default"
 }
@@ -170,7 +170,7 @@ instance VisualizerInspectorTypeScript.VisualizerImplementation {
   type VisualizerImplementation.HolonType
   VisualizerImplementationRuntime enum("TypeScript")
   VisualizerImplementationKey "dahn.visualizer-inspector"
-  VisualizerArtifactDigest "sha256:5c64a4caebb1efd85759b6e0faf15b33978c84fae44537967ac41c82b76be8c1"
+  VisualizerArtifactDigest "sha256:3e54a96172cb44eaf0aa7466cf82aa17feaf01082f292258a10cc38e6a392e01"
   VisualizerModuleFormat "ESModule"
   Entrypoint "default"
 }

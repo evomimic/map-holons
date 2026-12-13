@@ -16,6 +16,7 @@ import { ExplorationTabs, type ExplorationPresentation } from './exploration-tab
 import { MaterializedVisualizerRuntime } from './materialized-visualizer-runtime';
 import { PathNavigator } from './path-navigator';
 import { realizeNode, type RealizedNode } from './realize-node';
+import { holonLabel } from './holon-label';
 import { MaterializedVisualizerCache } from './materialized-visualizer-cache';
 import { SdkVisualizerMaterializer } from '../map-adapter/sdk-visualizer-materializer';
 import { VisualizerInformationRegion } from './visualizer-information-region';
@@ -277,7 +278,7 @@ export class SpaceNavigatorExperience {
       let element: VisualizerElement | undefined;
       try {
         signal.throwIfAborted();
-        const title = (await anchor.key()) ?? await anchor.versionedKey();
+        const title = await holonLabel(anchor);
         signal.throwIfAborted();
         navigation = new PathNavigator(transaction, selectedPath, root, anchor, selectedNode, nodeSlot, () => theme.reference,
           (subject, selected, onStage, usage) => realizeNode(transaction, materialized, subject, selected, theme, canvas, onStage, actionInteractions, transaction, usage),

@@ -80,6 +80,24 @@ it('binds a fresh root through the Dancer slot while sharing execution, material
   for (const method of ['commit', 'stageNewHolon', 'stageNewVersion', 'abandon']) expect(tx[method]).not.toHaveBeenCalled();
 });
 
+it('opens and titles a keyless HolonSpace without requesting its versioned key', async () => {
+  const space = {
+    ...reference('HolonSpace'),
+    key: vi.fn(async () => null),
+    versionedKey: vi.fn(async () => { throw new Error('SavedHolon must have a key'); }),
+    holonDescriptor: async () => ({ displayName: async () => 'Holon Space' }),
+  } as unknown as HolonReference;
+  experience.dispose(); experience.element.remove();
+  binding = { ...binding, holonSpace: space };
+  experience = new SpaceNavigatorExperience(binding); document.body.append(experience.element);
+  await experience.openInitial();
+  expect(experience.element.querySelector('[role="alert"]')).toBeNull();
+  expect(navigations()).toHaveLength(1);
+  expect(navigations()[0].context.title).toBe('Holon Space');
+  expect(navigations()[0].context.target.reference).toBe(space);
+  expect(space.versionedKey).not.toHaveBeenCalled();
+});
+
 it('uses C as the explicit anchor without changing the inherited HolonSpace', async () => {
   await experience.openInitial();
   const c = reference('C');

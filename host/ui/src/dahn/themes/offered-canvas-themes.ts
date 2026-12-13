@@ -9,12 +9,12 @@ export async function offeredCanvasThemes(
   metaDesignSystemVersionedKey: string,
 ): Promise<CanvasThemeChoice[]> {
   const spaces = [activeSpace, ...(await selectedTheme.relatedHolons('OfferedByHolonSpace')).members];
-  const seenSpaces = new Set<string>();
+  // A Space is keyless, so compare reference identity rather than a versioned key.
+  const seenSpaces: HolonReference[] = [];
   const choices = new Map<string, CanvasThemeChoice>();
   for (const space of spaces) {
-    const identity = await space.versionedKey();
-    if (seenSpaces.has(identity)) continue;
-    seenSpaces.add(identity);
+    if (seenSpaces.some(seen => seen.equals(space))) continue;
+    seenSpaces.push(space);
     for (const holon of (await space.relatedHolons('OffersTheme')).members) {
       const systems = (await holon.relatedHolons('ForMetaDesignSystem')).members;
       if (systems.length !== 1 || await systems[0].versionedKey() !== metaDesignSystemVersionedKey) continue;

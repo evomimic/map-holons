@@ -133,7 +133,9 @@ export async function realizeNode(
     setContext(context: VisualizerContext): void;
   };
   const typeDisplayName = await (await subject.holonDescriptor()).displayName();
-  const holonKey = (await subject.key()) ?? await subject.versionedKey();
+  // Keyless holons such as the stable HolonSpace are titled by their type alone.
+  const holonKey = (await subject.key()) ?? undefined;
+  const nodeTitle = holonKey === undefined ? typeDisplayName : `${typeDisplayName}: ${holonKey}`;
   const relationshipDiscovery = new NodeRelationshipDiscovery(transaction, subject, [
     ...affordances.singularRelationships,
     ...affordances.collections.filter((item): item is Extract<typeof item, { kind: 'relationship' }> => item.kind === 'relationship'),
@@ -145,7 +147,7 @@ export async function realizeNode(
     ? await collectionActivation.prepareInitial(initialCollectionBindings[0]) : undefined;
   const titleBinding = rootBinding('titleBar');
   const titleElement = titleBinding && await composeNodeTitle(transaction, materialized, selectedVisualizer, {
-    title: `${typeDisplayName}: ${holonKey}`, holonKey, target: { reference: subject }, holon: view, actions: [], theme, canvas,
+    title: nodeTitle, holonKey, target: { reference: subject }, holon: view, actions: [], theme, canvas,
   }, titleBinding);
   const childVisualizers = new Map<string, HTMLElement>();
   if (titleElement) childVisualizers.set('titleBar', titleElement);
@@ -162,7 +164,7 @@ export async function realizeNode(
           bubbles: true, composed: true, detail: { source: element, affordance },
         }));
       },
-      title: `${typeDisplayName}: ${holonKey}`,
+      title: nodeTitle,
       holonKey,
       target: { reference: subject },
       holon: new DahnHolonView(subject),

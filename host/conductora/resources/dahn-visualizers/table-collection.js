@@ -200,7 +200,9 @@ export default class TableCollectionVisualizerElement extends HTMLElement {
             for (const column of columns) {
                 if (column.id === 'Key') {
                     const key = keys.get(member);
-                    const value = key ?? (identityOnly ? await member.versionedKey() : null);
+                    // Keyless members (such as a HolonSpace) are labeled by their type; a
+                    // versioned key requires a key and is an identity, not a label.
+                    const value = key ?? (identityOnly ? await (await member.holonDescriptor()).displayName() : null);
                     column.values.push(value === null ? null : { StringValue: value });
                 } else column.values.push(await member.propertyValue(column.id));
             }
