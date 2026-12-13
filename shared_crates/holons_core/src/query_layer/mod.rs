@@ -7,6 +7,8 @@ mod pagination;
 mod predicate;
 #[cfg(test)]
 mod predicate_test_support;
+mod projection;
 pub mod query;
 pub mod query_core;
+mod selector;
 pub use query::*;

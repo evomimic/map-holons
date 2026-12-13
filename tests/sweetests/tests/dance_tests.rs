@@ -50,6 +50,7 @@ use fixture_cases::ergonomic_add_remove_related_holons_fixture::*;
 use fixture_cases::load_book_person_inverse_schema_fixture::*;
 use fixture_cases::load_inverse_oriented_book_person_instances_fixture::*;
 use fixture_cases::query_c1_bindings_fixture::*;
+use fixture_cases::query_c2_qualified_selectors_fixture::*;
 use fixture_cases::query_f1_filter_fixture::*;
 use fixture_cases::query_f2_equality_fixture::*;
 use fixture_cases::query_f3_boolean_fixture::*;
@@ -58,6 +59,7 @@ use fixture_cases::query_f6_string_matching_fixture::*;
 use fixture_cases::query_qry1_scaffold_fixture::*;
 use fixture_cases::query_qry2_seed_expand_fixture::*;
 use fixture_cases::query_qry4a_order_paginate_fixture::*;
+use fixture_cases::query_qry4c_projection_fixture::*;
 use fixture_cases::simple_add_remove_properties_fixture::*;
 use fixture_cases::simple_add_remove_related_holons_fixture::*;
 use fixture_cases::simple_create_holon_fixture::*;
@@ -221,6 +223,8 @@ async fn query_semantic_matrix() {
             query_f4_ordering_fixture().unwrap(),
             query_f6_string_matching_fixture().unwrap(),
             query_c1_bindings_fixture().unwrap(),
+            query_qry4c_projection_fixture().unwrap(),
+            query_c2_qualified_selectors_fixture().unwrap(),
         ],
     })
     .await;
@@ -238,8 +242,10 @@ async fn query_semantic_matrix() {
 #[case::ordering(query_f4_ordering_fixture)]
 #[case::string_matching(query_f6_string_matching_fixture)]
 #[case::bindings(query_c1_bindings_fixture)]
+#[case::projection(query_qry4c_projection_fixture)]
+#[case::qualified_selectors(query_c2_qualified_selectors_fixture)]
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "focused extended diagnosis; query_semantic_matrix covers all nine fixtures"]
+#[ignore = "focused extended diagnosis; query_semantic_matrix covers all eleven fixtures"]
 async fn query_fixture(
     #[case] build: fn() -> Result<holons_test::DancesTestCase, core_types::HolonError>,
 ) {

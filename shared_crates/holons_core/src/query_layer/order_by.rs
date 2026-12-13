@@ -16,18 +16,22 @@
 //! Validation precedes any output, and everything but the members' values is
 //! validated even for empty input:
 //! - the spec shape (count, kind, a string `PropertyName`, enum values);
-//! - no spec carries `SourceBindingName`. Variable-qualified ordering is not
-//!   supported, and a qualified spec must never be answered as if it were
-//!   unqualified;
-//! - each `PropertyName` resolves through the input collection's declared
-//!   `ElementType` surface, including inherited declarations, with the shared
-//!   descriptor lookup. That one declaration fixes the key's value type,
-//!   comparison domain, and requiredness for every occurrence; a member
-//!   subtype's own declarations neither add selectable names nor rebind them;
+//! - each selector resolves through the shared [`super::selector`] contract.
+//!   Without `SourceBindingName`, `PropertyName` resolves on the input
+//!   collection's declared `ElementType` surface, including inherited
+//!   declarations. With it, the spec names a variable of the input binding
+//!   schema, which only a predecessor `Bind` or `ExtendBindings` supplies, and
+//!   `PropertyName` resolves on that variable's declared type; without such a
+//!   schema a qualified spec is refused, never answered as if unqualified. The
+//!   one resolved declaration fixes the key's value type, comparison domain,
+//!   and requiredness for every occurrence; a member subtype's own declarations
+//!   neither add selectable names nor rebind them;
 //! - for every input occurrence, including a singleton and keys that do not
 //!   decide the final order, the value must be present when required and have
-//!   the domain's runtime representation. Member conformance to the declared
-//!   type is trusted, not re-checked.
+//!   the domain's runtime representation. A qualified key reads the value on
+//!   the holon each record binds to its variable, after checking the record's
+//!   shape once per occurrence; a malformed record is an error, never a missing
+//!   value. Member conformance to the declared type is trusted, not re-checked.
 //!
 //! Supported domains are descriptor-backed integer and string values whose
 //! descriptor affords `EqualsOperator` and `LessThanOperator`; comparisons go
@@ -50,6 +54,8 @@ use type_names::{
     CoreOperatorTypeName, QueryHolonTypeName, QueryPropertyTypeName, QueryRelationshipTypeName,
 };
 
+use super::bindings::BindingSchema;
+use super::selector::{self, Candidate, ResolvedSelector};
 use crate::descriptors::accessor_helpers::related_members;
 use crate::descriptors::{
     require_holon_type, Descriptor, EffectiveValue, EnumValueDescriptor, HolonDescriptor,
@@ -62,23 +68,29 @@ const MAX_SPECS: usize = 5;
 
 /// Sorts `members`, a collection declared as `element_type`, by the `OrderBy`
 /// definition `expression`. Returns the same occurrences, reordered.
+///
+/// `scope` is the input binding schema a predecessor supplied, if any; only
+/// with it may a spec select a bound variable.
 pub(crate) fn order_by(
     expression: &HolonReference,
     element_type: &HolonDescriptor,
+    scope: Option<&BindingSchema>,
     members: &[HolonReference],
 ) -> Result<Vec<HolonReference>, HolonError> {
     let keys = read_sort_specs(expression)?
         .into_iter()
-        .map(|spec| ResolvedKey::resolve(spec, element_type))
+        .map(|spec| ResolvedKey::resolve(spec, element_type, scope))
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut rows = Vec::with_capacity(members.len());
     for (index, member) in members.iter().enumerate() {
-        let values = keys.iter().map(|key| key.value_of(member)).collect::<Result<Vec<_>, _>>()?;
+        let mut candidate = Candidate::new(member, scope);
+        let values =
+            keys.iter().map(|key| key.value_of(&mut candidate)).collect::<Result<Vec<_>, _>>()?;
         rows.push((index, values));
     }
 
-    let rules: Vec<KeyRule> = keys.iter().map(|key| key.spec.rule).collect();
+    let rules: Vec<KeyRule> = keys.iter().map(|key| key.rule).collect();
     let sorted = stable_sort(rows, |(_, left), (_, right)| {
         compare_keys(&rules, left, right, |position, lhs, rhs| keys[position].compare(lhs, rhs))
     })?;
@@ -126,8 +138,10 @@ struct KeyRule {
     placement: NullPlacement,
 }
 
-/// One validated `OrderBySpec`: the selected property name and its rule.
+/// One validated `OrderBySpec`: its holon, the selector it carries, and its rule.
 struct SortSpec {
+    spec: HolonReference,
+    qualifier: Option<String>,
     property_name: PropertyName,
     rule: KeyRule,
 }
@@ -147,7 +161,7 @@ fn read_sort_specs(expression: &HolonReference) -> Result<Vec<SortSpec>, HolonEr
 
 fn read_sort_spec(spec: &HolonReference) -> Result<SortSpec, HolonError> {
     require_holon_type(spec, &QueryHolonTypeName::OrderBySpec.as_holon_name())?;
-    reject_qualified_selector(spec)?;
+    let qualifier = selector::read_qualifier(spec)?;
     let spec_descriptor = spec.holon_descriptor()?;
 
     let property_name = read_property_name(spec, &spec_descriptor)?;
@@ -158,20 +172,12 @@ fn read_sort_spec(spec: &HolonReference) -> Result<SortSpec, HolonError> {
     let placement = NullPlacement::from_variant(&placement)
         .ok_or_else(|| unrecognized_variant(QueryPropertyTypeName::NullPlacement, &placement))?;
 
-    Ok(SortSpec { property_name, rule: KeyRule { direction, placement } })
-}
-
-/// Refuses a variable-qualified spec. A property read is a plain lookup in every
-/// phase, so an undeclared `SourceBindingName` on a saved spec reads as absent.
-fn reject_qualified_selector(spec: &HolonReference) -> Result<(), HolonError> {
-    match spec.property_value(QueryPropertyTypeName::SourceBindingName)? {
-        None => Ok(()),
-        Some(_) => Err(HolonError::InvalidParameter(format!(
-            "OrderBySpec {} carries {}; variable-qualified selectors are not supported",
-            spec.summarize()?,
-            QueryPropertyTypeName::SourceBindingName.as_property_name()
-        ))),
-    }
+    Ok(SortSpec {
+        spec: spec.clone(),
+        qualifier,
+        property_name,
+        rule: KeyRule { direction, placement },
+    })
 }
 
 /// Resolves the required, default-less `PropertyName` argument of `spec`. It
@@ -279,42 +285,36 @@ impl KeyDomain {
     }
 }
 
-/// One sort key resolved against the collection's declared element type.
+/// One sort key resolved against its selected declared type.
 struct ResolvedKey {
-    spec: SortSpec,
-    required: bool,
+    rule: KeyRule,
+    selector: ResolvedSelector,
     domain: KeyDomain,
 }
 
 impl ResolvedKey {
-    /// Resolves `spec`'s property through `element_type`'s effective property
-    /// surface with the shared descriptor lookup, whose undeclared-name and
-    /// duplicate-declaration errors propagate unchanged. Needs no members, so
-    /// an undeclared name or unsupported domain fails for empty input too.
-    fn resolve(spec: SortSpec, element_type: &HolonDescriptor) -> Result<Self, HolonError> {
-        let property =
-            crate::descriptors::EffectiveHolonDescriptor::acquire(element_type.holon().clone())?
-                .get_property_by_name(spec.property_name.clone())?;
-        Ok(Self {
-            required: property.is_required()?,
-            domain: KeyDomain::resolve(&property.value_type()?)?,
-            spec,
-        })
+    /// Resolves `spec`'s selector through the shared contract, whose
+    /// undeclared-name, duplicate-declaration, and qualification errors
+    /// propagate unchanged. Needs no members, so an undeclared name, an
+    /// out-of-scope variable, or an unsupported domain fails for empty input too.
+    fn resolve(
+        spec: SortSpec,
+        element_type: &HolonDescriptor,
+        scope: Option<&BindingSchema>,
+    ) -> Result<Self, HolonError> {
+        let selector =
+            selector::resolve(&spec.spec, spec.qualifier, spec.property_name, element_type, scope)?;
+        Ok(Self { rule: spec.rule, domain: KeyDomain::resolve(selector.value_type())?, selector })
     }
 
-    /// This key's value on `member`: `Some` when present with the domain's
+    /// This key's value on `candidate`: `Some` when present with the domain's
     /// representation, `None` when absent and the declaration is optional.
-    fn value_of(&self, member: &HolonReference) -> Result<Option<BaseValue>, HolonError> {
-        match member.property_value(&self.spec.property_name)? {
-            Some(value) => {
-                self.domain.validate(&value)?;
-                Ok(Some(value))
-            }
-            None if self.required => {
-                Err(HolonError::EmptyField(self.spec.property_name.to_string()))
-            }
-            None => Ok(None),
+    fn value_of(&self, candidate: &mut Candidate) -> Result<Option<BaseValue>, HolonError> {
+        let value = self.selector.value(candidate)?;
+        if let Some(value) = &value {
+            self.domain.validate(value)?;
         }
+        Ok(value)
     }
 
     /// Orders two present values of this key.

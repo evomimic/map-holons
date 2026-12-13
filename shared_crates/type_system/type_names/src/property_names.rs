@@ -225,6 +225,8 @@ pub enum QueryPropertyTypeName {
     LimitCount,
     NullPlacement,
     OperandValue,
+    OutputIsRequired,
+    OutputName,
     PropertyName,
     SkipCount,
     SortDirection,

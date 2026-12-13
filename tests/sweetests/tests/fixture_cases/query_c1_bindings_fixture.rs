@@ -63,8 +63,7 @@ const SAVED_QUERY_KEY: &str = "Query.QryC1Saved";
 ///
 /// Failures: `Bind` over a binding collection, a root `ExtendBindings`, rebinding,
 /// an unknown source variable, an invalid variable name, `ExtendBindings` after
-/// `Expand`, a mid-chain failure, and an `OrderBySpec` qualified by
-/// `SourceBindingName` are `InvalidParameter`; a relationship the
+/// `Expand`, and a mid-chain failure are `InvalidParameter`; a relationship the
 /// source variable's type lacks, and Filter and OrderBy selectors naming a property
 /// `BindingRecord` does not declare, are `DescriptorDeclarationNotFound`. Definition errors fail on empty input.
 pub fn query_c1_bindings_fixture() -> Result<DancesTestCase, HolonError> {
@@ -370,8 +369,7 @@ pub fn query_c1_bindings_fixture() -> Result<DancesTestCase, HolonError> {
     let unqualified_order_query = bound_then(&mut author, "UnqualifiedOrder", record_order)?;
 
     // Ordering by the inherited `Key`: unqualified it is valid, and keyless records
-    // all tie, so input order holds. Qualified by `book`, it must be refused, not
-    // answered as the unqualified sort.
+    // all tie, so input order holds. Variable-qualified selectors are QRY-C2's.
     let key_spec = author.authoring.spec(
         "OrderBySpec.QryC1RecordKey",
         Some(MapString("Key".to_string()).to_base_value()),
@@ -380,14 +378,6 @@ pub fn query_c1_bindings_fixture() -> Result<DancesTestCase, HolonError> {
     )?;
     let key_order = author.authoring.order_by("OrderBy.QryC1RecordKey", vec![key_spec])?;
     let key_order_query = bound_then(&mut author, "RecordKeyOrder", key_order)?;
-    let mut qualified_key = instance_properties("PropertyName", "Key");
-    qualified_key.extend(instance_properties("SourceBindingName", "book"));
-    let spec_type = author.authoring.spec_type.clone();
-    let qualified_spec =
-        author.authoring.described("OrderBySpec.QryC1QualifiedKey", qualified_key, spec_type)?;
-    let qualified_order =
-        author.authoring.order_by("OrderBy.QryC1QualifiedKey", vec![qualified_spec])?;
-    let qualified_order_query = bound_then(&mut author, "QualifiedOrder", qualified_order)?;
 
     let nobody =
         extend(&mut author, "MidChainNobody", ("nobody", PERSON_TO_CITY_RELATIONSHIP, "city"))?;
@@ -577,18 +567,6 @@ pub fn query_c1_bindings_fixture() -> Result<DancesTestCase, HolonError> {
                 books(&[]),
                 HolonErrorKind::DescriptorDeclarationNotFound,
                 "an OrderBy selector naming a property BindingRecord lacks",
-            ),
-            (
-                &qualified_order_query,
-                books(&[&book_a, &book_b]),
-                HolonErrorKind::InvalidParameter,
-                "a variable-qualified OrderBy spec",
-            ),
-            (
-                &qualified_order_query,
-                books(&[]),
-                HolonErrorKind::InvalidParameter,
-                "a variable-qualified OrderBy spec over empty input",
             ),
             (
                 &mid_chain_query,
