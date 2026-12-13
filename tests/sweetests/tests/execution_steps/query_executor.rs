@@ -25,6 +25,13 @@
 //! match, on both routes; the direct route also checks the final step's
 //! `ResultBindingSchema`. A failed step must publish no schema.
 //!
+//! Projections (QRY4c): a `Projected` expectation checks that every result
+//! member is a new transient holon described by the result's `ElementType` and
+//! holding exactly the expected values, on both routes; the direct route also
+//! checks which steps recorded a `GeneratedSchema` and that a generated output
+//! type is a component of the final step's Schema. A failed step records a
+//! `GeneratedSchema` only under `ErrorAfterGeneratedSchema`.
+//!
 //! Bindings: invocation-level parameter bindings go to `begin_execution` on the
 //! direct route and to `QueryDanceRequest.RequestParameters` on the Dance
 //! route. Their resolution is not implemented, so a nonempty list must be
@@ -38,7 +45,8 @@ use holons_core::query_layer::query_core::{
 };
 use holons_prelude::prelude::*;
 use holons_test::{
-    QueryExpectation, QueryInputSpec, QueryRoute, ResolveBy, TestExecutionState, TestReference,
+    ProjectedType, QueryExpectation, QueryInputSpec, QueryRoute, ResolveBy, TestExecutionState,
+    TestReference,
 };
 use map_commands_contract::{MapCommand, MapResult, TransactionAction, TransactionCommand};
 use map_commands_runtime::{ExecutionPolicy, Runtime};
@@ -121,9 +129,20 @@ pub(crate) enum ResolvedInput {
 /// The step expectation with fixture tokens resolved to references.
 pub(crate) enum ResolvedExpectation {
     Members(Vec<HolonReference>),
-    OwnsOfFocalSpace { must_include: Vec<HolonReference> },
+    OwnsOfFocalSpace {
+        must_include: Vec<HolonReference>,
+    },
     Error(HolonErrorKind),
-    Bindings { variables: Vec<(String, String)>, records: Vec<Vec<HolonReference>> },
+    Bindings {
+        variables: Vec<(String, String)>,
+        records: Vec<Vec<HolonReference>>,
+    },
+    Projected {
+        element_type: ProjectedType,
+        rows: Vec<Vec<(String, BaseValue)>>,
+        generated_schemas: usize,
+    },
+    ErrorAfterGeneratedSchema(HolonErrorKind),
 }
 
 impl ResolvedExpectation {
@@ -145,14 +164,25 @@ impl ResolvedExpectation {
                 variables,
                 records: records.iter().map(|record| resolve(record)).collect(),
             },
+            QueryExpectation::Projected { element_type, rows, generated_schemas } => {
+                Self::Projected { element_type, rows, generated_schemas }
+            }
+            QueryExpectation::ErrorAfterGeneratedSchema(kind) => {
+                Self::ErrorAfterGeneratedSchema(kind)
+            }
         }
     }
 
     fn expected_error(&self) -> Option<HolonErrorKind> {
         match self {
-            Self::Error(kind) => Some(*kind),
+            Self::Error(kind) | Self::ErrorAfterGeneratedSchema(kind) => Some(*kind),
             _ => None,
         }
+    }
+
+    /// How many `GeneratedSchema` relationships the failed step records.
+    fn failed_step_generated_schemas(&self) -> usize {
+        usize::from(matches!(self, Self::ErrorAfterGeneratedSchema(_)))
     }
 }
 
@@ -250,7 +280,10 @@ pub(crate) fn execute_direct(
     let instance: HolonReference = execution.instance().clone().into();
 
     match (execution.run(), expected) {
-        (Ok(result), ResolvedExpectation::Error(kind)) => panic!(
+        (
+            Ok(result),
+            ResolvedExpectation::Error(kind) | ResolvedExpectation::ErrorAfterGeneratedSchema(kind),
+        ) => panic!(
             "query (direct): expected {kind:?}, got a result with {} member(s)",
             collection_members(result.as_holon_reference()).len()
         ),
@@ -258,7 +291,13 @@ pub(crate) fn execute_direct(
             assert_success(context, &instance, result.as_holon_reference(), expected);
         }
         (Err(error), expected) => {
-            assert_failure(&instance, &error, expected.expected_error(), "direct");
+            assert_failure(
+                &instance,
+                &error,
+                expected.expected_error(),
+                expected.failed_step_generated_schemas(),
+                "direct",
+            );
         }
     }
 
@@ -354,9 +393,10 @@ pub(crate) async fn execute_query_dance(
     let result = runtime.execute_command(command, ExecutionPolicy::default()).await;
 
     match (result, expected) {
-        (Ok(other), ResolvedExpectation::Error(kind)) => {
-            panic!("query (QueryDance): expected {kind:?}, got {other:?}")
-        }
+        (
+            Ok(other),
+            ResolvedExpectation::Error(kind) | ResolvedExpectation::ErrorAfterGeneratedSchema(kind),
+        ) => panic!("query (QueryDance): expected {kind:?}, got {other:?}"),
         (Ok(MapResult::Reference(response)), expected) => {
             // The transient runtime records carry fixed keys and are not reachable
             // from the result holon (inverse links materialize only on commit), so
@@ -493,7 +533,40 @@ fn assert_success(
     if let ResolvedExpectation::Bindings { variables, .. } = &expected {
         assert_binding_schema(context, last_step, variables);
     }
+    if let ResolvedExpectation::Projected { element_type, generated_schemas, .. } = &expected {
+        assert_generated_schemas(&steps, result, element_type, *generated_schemas);
+    }
     assert_result_members(context, result, expected);
+}
+
+/// Exactly `expected` steps recorded a `GeneratedSchema`; a generated output type
+/// is a component of the last recorded Schema; and the final step publishes no
+/// binding schema.
+fn assert_generated_schemas(
+    steps: &[HolonReference],
+    result: &HolonReference,
+    element_type: &ProjectedType,
+    expected: usize,
+) {
+    let recording: Vec<&HolonReference> = steps
+        .iter()
+        .filter(|step| {
+            !related_members(step, QueryRelationshipTypeName::GeneratedSchema).is_empty()
+        })
+        .collect();
+    assert_eq!(recording.len(), expected, "steps recording a GeneratedSchema");
+    let last_step = steps.last().expect("a successful execution has steps");
+    assert_related_count(last_step, QueryRelationshipTypeName::ResultBindingSchema, 0);
+    if let ProjectedType::Generated { .. } = element_type {
+        // Expressions after the last generating Project keep its element type.
+        let generating = recording.last().expect("a generated type has a recording step");
+        let output_type = single_related(result, CoreRelationshipTypeName::ElementType);
+        assert!(
+            single_related(&output_type, CoreRelationshipTypeName::ComponentOf)
+                == single_related(generating, QueryRelationshipTypeName::GeneratedSchema),
+            "the generated output type is a component of the last recorded GeneratedSchema"
+        );
+    }
 }
 
 /// The final step publishes a schema whose variables are `variables`, in order,
@@ -577,7 +650,65 @@ fn assert_result_members(
                 assert_eq!(ids_of(&bound), ids_of(expected_bound), "record bindings");
             }
         }
-        ResolvedExpectation::Error(kind) => panic!("expected {kind:?}, got a successful result"),
+        ResolvedExpectation::Projected { element_type, rows, .. } => {
+            let output_type = single_related(result, CoreRelationshipTypeName::ElementType);
+            match &element_type {
+                ProjectedType::Generated { type_name } => {
+                    assert!(
+                        matches!(output_type, HolonReference::Transient(_)),
+                        "a generated output type is transient"
+                    );
+                    assert_eq!(&output_type_name(&output_type), type_name, "output TypeName");
+                }
+                ProjectedType::Existing(key) => assert_eq!(
+                    output_type.holon_id().unwrap(),
+                    resolve_core_descriptor(context, key).unwrap().holon_id().unwrap(),
+                    "the projection reuses {key}"
+                ),
+            }
+            assert_eq!(members.len(), rows.len(), "projected occurrence count");
+            for (position, (member, expected_row)) in members.iter().zip(&rows).enumerate() {
+                assert!(
+                    matches!(member, HolonReference::Transient(_)),
+                    "projected occurrence {position} is a new transient holon"
+                );
+                assert!(
+                    members[..position].iter().all(|earlier| earlier != member),
+                    "projected occurrence {position} has its own identity"
+                );
+                assert!(
+                    single_related(member, CoreRelationshipTypeName::DescribedBy) == output_type,
+                    "projected occurrence {position} is described by the result's ElementType"
+                );
+                assert_eq!(
+                    member.key().unwrap(),
+                    None,
+                    "projected occurrence {position} is keyless"
+                );
+                let mut actual: Vec<(String, BaseValue)> = member
+                    .into_model()
+                    .unwrap()
+                    .property_map
+                    .into_iter()
+                    .map(|(name, value)| (name.to_string(), value))
+                    .collect();
+                actual.sort_by(|left, right| left.0.cmp(&right.0));
+                let mut expected_row = expected_row.clone();
+                expected_row.sort_by(|left, right| left.0.cmp(&right.0));
+                assert_eq!(actual, expected_row, "projected occurrence {position} values");
+            }
+        }
+        ResolvedExpectation::Error(kind) | ResolvedExpectation::ErrorAfterGeneratedSchema(kind) => {
+            panic!("expected {kind:?}, got a successful result")
+        }
+    }
+}
+
+/// The local `TypeName` of a descriptor holon.
+fn output_type_name(descriptor: &HolonReference) -> String {
+    match descriptor.property_value(CorePropertyTypeName::TypeName).unwrap() {
+        Some(BaseValue::StringValue(name)) => name.0,
+        other => panic!("TypeName should be a string, found {other:?}"),
     }
 }
 
@@ -585,6 +716,7 @@ fn assert_failure(
     instance: &HolonReference,
     error: &HolonError,
     expected_kind: Option<HolonErrorKind>,
+    generated_schemas: usize,
     route: &str,
 ) {
     let actual = HolonErrorKind::from(error);
@@ -599,6 +731,11 @@ fn assert_failure(
         assert_status(failed_step.clone(), "Failed");
         assert_related_count(failed_step, QueryRelationshipTypeName::Result, 0);
         assert_related_count(failed_step, QueryRelationshipTypeName::ResultBindingSchema, 0);
+        assert_related_count(
+            failed_step,
+            QueryRelationshipTypeName::GeneratedSchema,
+            generated_schemas,
+        );
     }
 }
 

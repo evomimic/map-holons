@@ -122,7 +122,7 @@
     },
     {
       "path": "imports/query/schema.json",
-      "sha256": "8b03b36ebffa386159f181ec3538a39c0d1bd4f78ba6648c98a6b6710a664ed0"
+      "sha256": "3a1309fc35fcd51df8892c236cdb2bd5466767911b4220613d449b7298c9b353"
     },
     {
       "path": "imports/query-dance/schema.json",
@@ -1023,6 +1023,22 @@
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
     {
+      "key": "(Project.HolonType)-[ProjectionSpecification]->(ProjectionSpecification.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(ProjectionField.HolonType)-[ProjectionFieldOf]->(ProjectionSpecification.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(ProjectionSpecification.HolonType)-[ProjectionFields]->(ProjectionField.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(ProjectionSpecification.HolonType)-[ProjectionSpecificationFor]->(Project.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
       "key": "(PropertySalienceOverride.HolonType)-[OverrideOfUsage]->(VisualizerUsage.HolonType)",
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
@@ -1097,6 +1113,10 @@
     {
       "key": "(QueryExpressionExecution.HolonType)-[ExecutionFor]->(ExecutionInstance.HolonType)",
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(QueryExpressionExecution.HolonType)-[GeneratedSchema]->(Schema.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
     {
       "key": "(QueryExpressionExecution.HolonType)-[Input]->(HolonCollection.HolonType)",
@@ -1261,6 +1281,10 @@
     {
       "key": "(Schema.HolonType)-[DependsOn]->(Schema.HolonType)",
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(Schema.HolonType)-[GeneratedSchemaOf]->(QueryExpressionExecution.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
     {
       "key": "(Schema.HolonType)-[Rules]->(Rule.HolonType)",
@@ -4587,6 +4611,14 @@
       "type": "MetaHolonType.MetaTypeDescriptor"
     },
     {
+      "key": "OutputIsRequired.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
+      "key": "OutputName.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
+    },
+    {
       "key": "PanelCornerRadius.DesignToken",
       "type": "DesignToken.HolonType"
     },
@@ -4687,7 +4719,19 @@
       "type": "MetaPropertyType.MetaTypeDescriptor"
     },
     {
+      "key": "Project.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
       "key": "Projection.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
+      "key": "ProjectionField.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
+      "key": "ProjectionSpecification.HolonType",
       "type": "MetaHolonType.MetaTypeDescriptor"
     },
     {

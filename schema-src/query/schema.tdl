@@ -252,6 +252,7 @@ holon QueryExpressionExecution.HolonType {
       (QueryExpressionExecution.HolonType)-[Input]->(HolonCollection.HolonType),
       (QueryExpressionExecution.HolonType)-[Result]->(HolonCollection.HolonType),
       (QueryExpressionExecution.HolonType)-[ResultBindingSchema]->(BindingSchema.HolonType),
+      (QueryExpressionExecution.HolonType)-[GeneratedSchema]->(Schema.HolonType),
       (QueryExpressionExecution.HolonType)-[RuntimeParameters]->(QueryParameterBinding.HolonType)
     ]
   }
@@ -1250,7 +1251,7 @@ property PropertyName.PropertyType {
   value MapStringValueType.StringValueType
   IsValueRequired true
   header {
-    description: "Name of the property an OrderBySpec sorts by or a ComparisonPredicate selects as its subject, resolved at execution time against the input collection's declared ElementType, inherited declarations included. No default."
+    description: "Name of the property an OrderBySpec sorts by, a ComparisonPredicate selects as its subject, or a ProjectionField selects as its source, resolved at execution time against the input collection's declared ElementType, inherited declarations included. No default."
     display_name: "Property Name"
     display_plural: "Property Names"
     plural: "PropertyNames"
@@ -1529,9 +1530,8 @@ property SourceBindingName.PropertyType {
   type MetaPropertyType.MetaTypeDescriptor
   extends PropertyType.TypeDescriptor
   value MapStringValueType.StringValueType
-  IsValueRequired true
   header {
-    description: "Name of the in-scope variable an ExtendBindings navigates from. It must name a variable of the input binding schema."
+    description: "Name of an in-scope binding variable. Optional at the declaration, with no default: ExtendBindings requires it as the variable it navigates from, which must name a variable of the input binding schema; on a ProjectionField it selects the binding-source projection extension."
     display_name: "Source Binding Name"
     display_plural: "Source Binding Names"
     plural: "SourceBindingNames"
@@ -1717,7 +1717,7 @@ def relationship (QueryExpressionExecution.HolonType)-[ResultBindingSchema]->(Bi
   target BindingSchema.HolonType
   deletion_semantic enum("Block")
   header {
-    description: "Runtime-only. The binding schema of a step's binding-collection Result, published together with Result when the step completes. Bind and ExtendBindings record a new schema; Filter, OrderBy, Skip, Limit, and Distinct record their input schema by identity; every other expression records none, ending binding scope."
+    description: "Runtime-only. The binding schema of a step's binding-collection Result, published together with Result when the step completes. Bind and ExtendBindings record a new schema; Filter, OrderBy, Skip, Limit, and Distinct record their input schema by identity; every other expression, Project included, records none, ending binding scope."
     display_name: "Result Binding Schema"
     display_plural: "Result Binding Schemas"
     plural: "ResultBindingSchemas"
@@ -1773,5 +1773,177 @@ inverse relationship (QueryPredicate.HolonType)-[ExpansionPredicateForExtendBind
     display_name: "Expansion Predicate For Extend Bindings"
     display_plural: "Expansion Predicate For Extend Bindings"
     plural: "ExpansionPredicateForExtendBindings"
+  }
+}
+
+holon Project.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends QueryExpression.HolonType
+  header {
+    description: "Materialization boundary. Selects the properties named by its ProjectionSpecification from each input occurrence and returns one new transient output holon per occurrence, in input order; equal values are never merged. The output contract is determined from the specification and the input's declared ElementType before any member is read, so empty input still has an output type. Source holons and definitions are never modified. As a root it consumes the caller's collection; as a successor, its predecessor's result. It ends binding scope."
+    display_name: "Project"
+    display_plural: "Project Expressions"
+    plural: "ProjectExpressions"
+  }
+  relationships {
+    InstanceRelationships -> (Project.HolonType)-[ProjectionSpecification]->(ProjectionSpecification.HolonType)
+  }
+}
+
+holon ProjectionSpecification.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends HolonType.TypeDescriptor
+  header {
+    description: "The ordered, nonempty fields a Project selects. Several Project definitions may share one specification."
+    display_name: "Projection Specification"
+    display_plural: "Projection Specifications"
+    plural: "ProjectionSpecifications"
+  }
+  relationships {
+    InstanceRelationships -> (ProjectionSpecification.HolonType)-[ProjectionFields]->(ProjectionField.HolonType)
+  }
+}
+
+holon ProjectionField.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends HolonType.TypeDescriptor
+  header {
+    description: "One projected property: the source PropertyName, resolved against the input's declared ElementType, with an optional OutputName and an optional OutputIsRequired override. SourceBindingName belongs to the binding-source extension. Each field belongs to one specification."
+    display_name: "Projection Field"
+    display_plural: "Projection Fields"
+    plural: "ProjectionFields"
+  }
+  relationships {
+    InstanceProperties -> [PropertyName.PropertyType, OutputName.PropertyType, OutputIsRequired.PropertyType, SourceBindingName.PropertyType]
+  }
+}
+
+property OutputName.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapStringValueType.StringValueType
+  header {
+    description: "Output property name of a ProjectionField. When absent, execution uses the selected source property's member name. An empty value is an error, not absence. No default."
+    display_name: "Output Name"
+    display_plural: "Output Names"
+    plural: "OutputNames"
+  }
+}
+
+property OutputIsRequired.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapBooleanValueType.BooleanValueType
+  header {
+    description: "Output requiredness override of a ProjectionField. When absent, execution uses the selected source property's requiredness; an explicit false is an override, not absence. No default."
+    display_name: "Output Is Required"
+    display_plural: "Output Is Required Values"
+    plural: "OutputIsRequiredValues"
+  }
+}
+
+def relationship (Project.HolonType)-[ProjectionSpecification]->(ProjectionSpecification.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+    HasInverse -> ProjectionSpecificationFor
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source Project.HolonType
+  target ProjectionSpecification.HolonType
+  deletion_semantic enum("Block")
+  header {
+    description: "The specification a Project materializes."
+    display_name: "Projection Specification"
+    display_plural: "Projection Specifications"
+    plural: "ProjectionSpecifications"
+  }
+}
+
+inverse relationship (ProjectionSpecification.HolonType)-[ProjectionSpecificationFor]->(Project.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source ProjectionSpecification.HolonType
+  target Project.HolonType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  deletion_semantic enum("Block")
+  header {
+    description: "Inverse of ProjectionSpecification, from a specification to the Project definitions that share it."
+    display_name: "Projection Specification For"
+    display_plural: "Projection Specification For"
+    plural: "ProjectionSpecificationFor"
+  }
+}
+
+def relationship (ProjectionSpecification.HolonType)-[ProjectionFields]->(ProjectionField.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> OneOrMore.CardinalityConstraint
+    HasInverse -> ProjectionFieldOf
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source ProjectionSpecification.HolonType
+  target ProjectionField.HolonType
+  ordered
+  deletion_semantic enum("Block")
+  header {
+    description: "Ordered fields of a projection specification, in authored order."
+    display_name: "Projection Fields"
+    display_plural: "Projection Fields"
+    plural: "ProjectionFields"
+  }
+}
+
+inverse relationship (ProjectionField.HolonType)-[ProjectionFieldOf]->(ProjectionSpecification.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source ProjectionField.HolonType
+  target ProjectionSpecification.HolonType
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+  }
+  deletion_semantic enum("Block")
+  header {
+    description: "Inverse of ProjectionFields, from a field to the one specification it belongs to."
+    display_name: "Projection Field Of"
+    display_plural: "Projection Field Of"
+    plural: "ProjectionFieldOf"
+  }
+}
+
+def relationship (QueryExpressionExecution.HolonType)-[GeneratedSchema]->(Schema.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ZeroOrOne.CardinalityConstraint
+    HasInverse -> GeneratedSchemaOf
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source QueryExpressionExecution.HolonType
+  target Schema.HolonType
+  deletion_semantic enum("Block")
+  header {
+    description: "Runtime-only. The transient Schema owning the descriptors this step generated for its output contract, recorded once construction and preparation complete and retained if a later member read fails. Steps that reuse an existing contract record none."
+    display_name: "Generated Schema"
+    display_plural: "Generated Schemas"
+    plural: "GeneratedSchemas"
+  }
+}
+
+inverse relationship (Schema.HolonType)-[GeneratedSchemaOf]->(QueryExpressionExecution.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source Schema.HolonType
+  target QueryExpressionExecution.HolonType
+  relationships {
+    Constraints -> ZeroOrOne.CardinalityConstraint
+  }
+  deletion_semantic enum("Block")
+  header {
+    description: "Inverse of GeneratedSchema, from a generated Schema to the one execution that generated it. Not populated automatically for transient schemas."
+    display_name: "Generated Schema Of"
+    display_plural: "Generated Schema Of"
+    plural: "GeneratedSchemaOf"
   }
 }

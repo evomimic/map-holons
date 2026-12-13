@@ -1,19 +1,15 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
-use base_types::{MapBoolean, MapInteger};
 use core_types::{HolonId, LocalId, PropertyMap};
-use serde_json::Value;
 
 use super::*;
-use crate::core_shared_objects::{holon::SavedHolon, transactions::TransactionContext};
+use crate::core_shared_objects::transactions::TransactionContext;
 use crate::descriptors::test_support::{
-    build_context_with_saved_holons, new_descriptor_holon, new_test_holon,
+    build_context_from_generated_imports, new_descriptor_holon, new_test_holon,
 };
 use crate::{TransientReference, WritableHolon};
 
 /// Projects the generated declarations into the in-memory descriptor service.
-/// The snapshots supply the descriptor defaults needed by the composer.
 fn corpus() -> Arc<TransactionContext> {
     const IMPORTS: &[&str] = &[
         include_str!("../../../../../generated/json-imports/core/root.json"),
@@ -25,96 +21,7 @@ fn corpus() -> Arc<TransactionContext> {
         include_str!("../../../../../generated/json-imports/descriptor-runtime/schema.json"),
         include_str!("../../../../../generated/json-imports/theme/schema.json"),
     ];
-    let mut records = Vec::new();
-    for source in IMPORTS {
-        let doc: Value = serde_json::from_str(source).unwrap();
-        records.extend(
-            doc["holons"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|record| {
-                    // The descriptor test service supplies these two carrier types.
-                    !matches!(
-                        record["key"].as_str(),
-                        Some(
-                            "EffectiveHolonDescriptorRegistry.HolonType"
-                                | "DerivedDescriptor.HolonType"
-                        )
-                    )
-                })
-                .cloned(),
-        );
-    }
-    let ids: HashMap<_, _> = records
-        .iter()
-        .enumerate()
-        .map(|(index, record)| {
-            let mut bytes = vec![0; 39];
-            bytes[..4].copy_from_slice(&(index as u32).to_le_bytes());
-            (record["key"].as_str().unwrap(), HolonId::Local(LocalId(bytes)))
-        })
-        .collect();
-    let mut saved = Vec::new();
-    let mut relationships = HashMap::new();
-    for record in &records {
-        let key = record["key"].as_str().unwrap();
-        let id = &ids[key];
-        let mut props =
-            PropertyMap::from([(P::Key.as_property_name(), BaseValue::StringValue(key.into()))]);
-        if let Some(properties) = record["properties"].as_object() {
-            for (name, value) in properties {
-                let value = match value {
-                    Value::String(text) => BaseValue::StringValue(text.as_str().into()),
-                    Value::Bool(flag) => BaseValue::BooleanValue(MapBoolean(*flag)),
-                    Value::Number(number) => {
-                        BaseValue::IntegerValue(MapInteger(number.as_i64().unwrap()))
-                    }
-                    Value::Object(_) => serde_json::from_value(value.clone()).unwrap(),
-                    _ => continue,
-                };
-                props.insert(PropertyName(name.as_str().into()), value);
-            }
-        }
-        // Supply the defaults that the loader normally materializes before composition.
-        if key.starts_with('(') {
-            props
-                .entry(P::IsDefinitional.as_property_name())
-                .or_insert_with(|| BaseValue::BooleanValue(MapBoolean(false)));
-            props.entry(P::TargetBinding.as_property_name()).or_insert_with(|| {
-                BaseValue::EnumValue(base_types::MapEnumValue("Version".into()))
-            });
-        }
-        for field in [P::IsAbstractType, P::DefinesInstanceTypeKind] {
-            props
-                .entry(field.as_property_name())
-                .or_insert_with(|| BaseValue::BooleanValue(MapBoolean(false)));
-        }
-        saved.push(SavedHolon::new(id.local_id().clone(), props, None, MapInteger(1)));
-        if let Some(describing_key) = record["type"].as_str() {
-            if let Some(describing_id) = ids.get(describing_key) {
-                relationships.insert(
-                    (id.clone(), R::DescribedBy.as_relationship_name()),
-                    vec![describing_id.clone()],
-                );
-            }
-        }
-        if let Some(edges) = record["relationships"].as_array() {
-            for edge in edges {
-                let name = edge["name"].as_str().unwrap().to_relationship_name();
-                let targets: Vec<_> = edge["target"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .filter_map(|target| ids.get(target["$ref"].as_str()?).cloned())
-                    .collect();
-                if !targets.is_empty() {
-                    relationships.insert((id.clone(), name), targets);
-                }
-            }
-        }
-    }
-    build_context_with_saved_holons(saved, relationships)
+    build_context_from_generated_imports(IMPORTS)
 }
 
 fn saved(context: &Arc<TransactionContext>, key: &str) -> Result<HolonReference, HolonError> {
