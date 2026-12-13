@@ -119,7 +119,7 @@
     },
     {
       "path": "imports/query/schema.json",
-      "sha256": "a9016cfb487da1da8ed55fc79252eb3d574b159ca7b81893af0344d69a1335f2"
+      "sha256": "27edcd80fdb454b985ca901942ee82924aa88cfaf95d3d4da7c33adf9b77cf61"
     },
     {
       "path": "imports/query-dance/schema.json",

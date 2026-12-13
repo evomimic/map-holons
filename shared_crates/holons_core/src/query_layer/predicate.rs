@@ -3,10 +3,10 @@
 //! `Filter`, `SeedHolons.SeedPredicate`, `Expand.ExpansionPredicate` and
 //! `ExtendBindings.ExpansionPredicate` all use this one evaluator. Evaluation has two phases:
 //!
-//! - [`validate`] checks a predicate definition against a collection's
-//!   declared `ElementType` and returns an execution-local
-//!   [`ResolvedPredicate`]. It takes no members, so it never reads a
-//!   candidate, and an invalid definition fails even for empty input.
+//! - [`validate`] or [`validate_in_scope`] checks a predicate definition
+//!   against a collection's declared `ElementType` and returns an
+//!   execution-local [`ResolvedPredicate`]. Neither takes members, so neither
+//!   reads a candidate, and an invalid definition fails even for empty input.
 //! - [`filter`] applies the resolved predicate to each occurrence, reading the
 //!   selected property through ordinary bound reference access.
 //!
@@ -21,13 +21,16 @@
 //! is ever answered with unfiltered members, and neither phase writes to the
 //! definitions.
 //!
-//! Selectors are unqualified: they resolve against the declared `ElementType`'s
-//! effective surface, so on a binding collection they address `BindingRecord`
-//! itself, not a bound variable.
-//! A comparison leaf carrying `SourceBindingName`, at any depth and in every
-//! predicate context, is refused during validation, before any member is read.
-//! Variable-qualified selection is not supported, and a qualified leaf must
-//! never be answered as if it were unqualified.
+//! Selectors (see [`super::selector`]): an unqualified leaf resolves against
+//! the declared `ElementType`'s effective surface, so on a binding collection it
+//! addresses `BindingRecord` itself, never a bound variable. A leaf carrying
+//! `SourceBindingName` selects that variable's property, and is valid only
+//! through [`validate_in_scope`], which `Filter` calls with its predecessor's
+//! binding schema. [`validate`] supplies no scope, so in every other predicate
+//! context — seed, expansion, `ExtendBindings`' target-local predicate, and
+//! any consumer of an ordinary collection — a qualified leaf at any depth is
+//! refused before any member is read, and is never answered as if unqualified.
+//! Leaves under one composite may select different variables, or none.
 //!
 //! Authored literals are checked for declared-type compatibility, runtime
 //! representation, existing value semantics and effective configured constraints
@@ -40,6 +43,8 @@ use type_names::{
     QueryPropertyTypeName, QueryRelationshipTypeName,
 };
 
+use super::bindings::BindingSchema;
+use super::selector::{self, Candidate, ResolvedSelector};
 use crate::descriptors::accessor_helpers::{
     descriptor_label, related_members, require_single_related,
 };
@@ -49,27 +54,35 @@ use crate::descriptors::{
 };
 use crate::reference_layer::{HolonReference, ReadableHolon};
 
-/// A predicate validated against one declared element type.
+/// A predicate validated against one declared element type, together with the
+/// binding schema its qualified leaves were resolved in, if any.
 ///
 /// Execution-local: it borrows nothing from and writes nothing to the
-/// definition it was resolved from.
+/// definition it was resolved from. Carrying the scope here means evaluation
+/// always reads records with the schema validation used.
 #[derive(Debug, Clone)]
-pub(crate) enum ResolvedPredicate {
-    Comparison(ResolvedComparison),
-    Not(Box<ResolvedPredicate>),
-    /// A conjunction of one or more predicates, in authored order.
-    AllOf(Vec<ResolvedPredicate>),
-    /// A disjunction of one or more predicates, in authored order.
-    AnyOf(Vec<ResolvedPredicate>),
+pub(crate) struct ResolvedPredicate {
+    root: PredicateNode,
+    scope: Option<BindingSchema>,
 }
 
-/// One validated `ComparisonPredicate`: the selected property contract, the
-/// operator resolved for that property's ValueType, and the authored operand
-/// values in position order.
+/// One node of a resolved predicate tree.
 #[derive(Debug, Clone)]
-pub(crate) struct ResolvedComparison {
-    property_name: PropertyName,
-    required: bool,
+enum PredicateNode {
+    Comparison(ResolvedComparison),
+    Not(Box<PredicateNode>),
+    /// A conjunction of one or more predicates, in authored order.
+    AllOf(Vec<PredicateNode>),
+    /// A disjunction of one or more predicates, in authored order.
+    AnyOf(Vec<PredicateNode>),
+}
+
+/// One validated `ComparisonPredicate`: the selected property, the operator
+/// resolved for that property's ValueType, and the authored operand values in
+/// position order.
+#[derive(Debug, Clone)]
+struct ResolvedComparison {
+    selector: ResolvedSelector,
     operator: ResolvedOperator,
     operands: Vec<BaseValue>,
 }
@@ -89,7 +102,8 @@ enum Composite {
     AnyOf,
 }
 
-/// Validates `predicate` against `element_type` without reading any candidate.
+/// Validates `predicate` against `element_type` without reading any candidate
+/// and without binding scope: a variable-qualified leaf anywhere is refused.
 ///
 /// Every reachable child is validated, depth-first in authored order, before
 /// anything executes, so an invalid or unsupported branch fails the whole
@@ -98,7 +112,21 @@ pub(crate) fn validate(
     predicate: &HolonReference,
     element_type: &HolonDescriptor,
 ) -> Result<ResolvedPredicate, HolonError> {
-    resolve(predicate, element_type, &mut Vec::new())
+    let root = resolve(predicate, element_type, None, &mut Vec::new())?;
+    Ok(ResolvedPredicate { root, scope: None })
+}
+
+/// Validates `predicate` like [`validate`], for a binding collection whose
+/// variables are `scope`: qualified leaves resolve on their variables'
+/// declared types. Only an execution that received `scope` from its
+/// predecessor may call this.
+pub(crate) fn validate_in_scope(
+    predicate: &HolonReference,
+    element_type: &HolonDescriptor,
+    scope: &BindingSchema,
+) -> Result<ResolvedPredicate, HolonError> {
+    let root = resolve(predicate, element_type, Some(scope), &mut Vec::new())?;
+    Ok(ResolvedPredicate { root, scope: Some(scope.clone()) })
 }
 
 /// Resolves `predicate`, whose ancestors from the root (exclusive) are
@@ -106,11 +134,16 @@ pub(crate) fn validate(
 fn resolve(
     predicate: &HolonReference,
     element_type: &HolonDescriptor,
+    scope: Option<&BindingSchema>,
     ancestors: &mut Vec<HolonReference>,
-) -> Result<ResolvedPredicate, HolonError> {
+) -> Result<PredicateNode, HolonError> {
     let composite = match classify(predicate)? {
         PredicateKind::Comparison => {
-            return Ok(ResolvedPredicate::Comparison(validate_comparison(predicate, element_type)?))
+            return Ok(PredicateNode::Comparison(validate_comparison(
+                predicate,
+                element_type,
+                scope,
+            )?))
         }
         PredicateKind::Composite(composite) => composite,
     };
@@ -136,15 +169,15 @@ fn resolve(
     ancestors.push(predicate.clone());
     let resolved = children
         .iter()
-        .map(|child| resolve_child(predicate, &relationship, child, element_type, ancestors))
+        .map(|child| resolve_child(predicate, &relationship, child, element_type, scope, ancestors))
         .collect::<Result<Vec<_>, _>>();
     ancestors.pop();
     let mut resolved = resolved?;
 
     Ok(match composite {
-        Composite::Not => ResolvedPredicate::Not(Box::new(resolved.remove(0))),
-        Composite::AllOf => ResolvedPredicate::AllOf(resolved),
-        Composite::AnyOf => ResolvedPredicate::AnyOf(resolved),
+        Composite::Not => PredicateNode::Not(Box::new(resolved.remove(0))),
+        Composite::AllOf => PredicateNode::AllOf(resolved),
+        Composite::AnyOf => PredicateNode::AnyOf(resolved),
     })
 }
 
@@ -159,8 +192,9 @@ fn resolve_child(
     relationship: &QueryRelationshipTypeName,
     child: &HolonReference,
     element_type: &HolonDescriptor,
+    scope: Option<&BindingSchema>,
     ancestors: &mut Vec<HolonReference>,
-) -> Result<ResolvedPredicate, HolonError> {
+) -> Result<PredicateNode, HolonError> {
     require_holon_type(child, &QueryHolonTypeName::QueryPredicate.as_holon_name())?;
     if lineage_contains(ancestors.iter(), child)? {
         return Err(HolonError::InvalidParameter(format!(
@@ -170,7 +204,7 @@ fn resolve_child(
             relationship.as_relationship_name()
         )));
     }
-    resolve(child, element_type, ancestors)
+    resolve(child, element_type, scope, ancestors)
 }
 
 /// Retains the occurrences of `members` that `predicate` matches, in input
@@ -190,25 +224,31 @@ pub(crate) fn filter(
 
 impl ResolvedPredicate {
     /// Evaluates this predicate against one candidate.
-    ///
+    pub(crate) fn matches(&self, member: &HolonReference) -> Result<bool, HolonError> {
+        self.root.matches(&mut Candidate::new(member, self.scope.as_ref()))
+    }
+}
+
+impl PredicateNode {
     /// Groups evaluate every child before combining them, with no
     /// short-circuit, so neither a true `AnyOf` branch nor a false `AllOf`
-    /// branch hides another branch's read, presence, or representation error.
-    pub(crate) fn matches(&self, member: &HolonReference) -> Result<bool, HolonError> {
+    /// branch hides another branch's read, presence, representation, or
+    /// record-shape error.
+    fn matches(&self, candidate: &mut Candidate) -> Result<bool, HolonError> {
         match self {
-            Self::Comparison(leaf) => leaf.matches(member),
-            Self::Not(child) => Ok(!child.matches(member)?),
+            Self::Comparison(leaf) => leaf.matches(candidate),
+            Self::Not(child) => Ok(!child.matches(candidate)?),
             Self::AllOf(children) => {
                 let mut matched = true;
                 for child in children {
-                    matched &= child.matches(member)?;
+                    matched &= child.matches(candidate)?;
                 }
                 Ok(matched)
             }
             Self::AnyOf(children) => {
                 let mut matched = false;
                 for child in children {
-                    matched |= child.matches(member)?;
+                    matched |= child.matches(candidate)?;
                 }
                 Ok(matched)
             }
@@ -220,10 +260,9 @@ impl ResolvedComparison {
     /// An absent optional property is false; an absent required property is
     /// an execution error. A present value is applied to the operator, which
     /// checks its runtime representation.
-    fn matches(&self, member: &HolonReference) -> Result<bool, HolonError> {
-        match member.property_value(&self.property_name)? {
+    fn matches(&self, candidate: &mut Candidate) -> Result<bool, HolonError> {
+        match self.selector.value(candidate)? {
             Some(value) => self.operator.invoke(&value, &self.operands),
-            None if self.required => Err(HolonError::EmptyField(self.property_name.to_string())),
             None => Ok(false),
         }
     }
@@ -248,14 +287,15 @@ fn classify(predicate: &HolonReference) -> Result<PredicateKind, HolonError> {
     }
 }
 
-/// Validates one comparison leaf: its shape, its selector on the declared
-/// type, its operator against the selected property's ValueType, and each
-/// authored operand against the type the operator requires at its position.
+/// Validates one comparison leaf: its shape, its selector, its operator
+/// against the selected property's ValueType, and each authored operand
+/// against the type the operator requires at its position.
 fn validate_comparison(
     predicate: &HolonReference,
     element_type: &HolonDescriptor,
+    scope: Option<&BindingSchema>,
 ) -> Result<ResolvedComparison, HolonError> {
-    reject_qualified_selector(predicate)?;
+    let qualifier = selector::read_qualifier(predicate)?;
     let property_name = read_property_name(predicate)?;
     let operator = OperatorDescriptor::from_holon(require_single_related(
         predicate,
@@ -265,13 +305,9 @@ fn validate_comparison(
 
     // Selectors resolve on the declared type only, inherited declarations
     // included; a member subtype's own declarations are not selectable.
-    let property =
-        crate::descriptors::EffectiveHolonDescriptor::acquire(element_type.holon().clone())?
-            .get_property_by_name(property_name.clone())?;
-    let required = property.is_required()?;
-    let subject_type = property.value_type()?;
+    let selector = selector::resolve(predicate, qualifier, property_name, element_type, scope)?;
 
-    let operator = operator.resolve_for_subject(&subject_type)?;
+    let operator = operator.resolve_for_subject(selector.value_type())?;
     match operator.kind() {
         OperatorKind::Matching(..) => require_string_subject(&operator)?,
         // Equals and the ordered comparisons take the subject's own ValueType
@@ -281,20 +317,7 @@ fn validate_comparison(
     }
 
     let operand_values = validate_operands(&operator, &operands)?;
-    Ok(ResolvedComparison { property_name, required, operator, operands: operand_values })
-}
-
-/// Refuses a variable-qualified leaf. A property read is a plain lookup in every
-/// phase, so an undeclared `SourceBindingName` on a saved leaf reads as absent.
-fn reject_qualified_selector(predicate: &HolonReference) -> Result<(), HolonError> {
-    match predicate.property_value(QueryPropertyTypeName::SourceBindingName)? {
-        None => Ok(()),
-        Some(_) => Err(HolonError::InvalidParameter(format!(
-            "ComparisonPredicate {} carries {}; variable-qualified selectors are not supported",
-            predicate.summarize()?,
-            QueryPropertyTypeName::SourceBindingName.as_property_name()
-        ))),
-    }
+    Ok(ResolvedComparison { selector, operator, operands: operand_values })
 }
 
 /// Reads the required, default-less `PropertyName` selector. It must be a
@@ -545,18 +568,14 @@ mod tests {
 
     /// A `Contains` leaf over `Title` that names `source` as its variable.
     fn qualified_leaf(world: &PredicateWorld, source: &str) -> HolonReference {
-        let leaf = world.contains("Title", "x");
-        let HolonReference::Transient(mut transient) = leaf.clone() else {
-            panic!("test leaves are transient");
-        };
-        transient.with_property_value(QueryPropertyTypeName::SourceBindingName, source).unwrap();
-        leaf
+        world.qualified(source, world.contains("Title", "x"))
     }
 
     #[test]
-    fn a_qualified_leaf_is_refused_at_any_depth_before_resolution() {
+    fn a_qualified_leaf_is_refused_at_any_depth_without_binding_scope() {
         let world = world();
         // `Title` resolves on Book, so only the qualification can fail these.
+        // `validate` is the context-free path every attached predicate uses.
         let cases = [
             ("root", qualified_leaf(&world, "book")),
             ("under Not", world.not(vec![qualified_leaf(&world, "book")])),
@@ -576,6 +595,196 @@ mod tests {
                 "{case}: unexpected error: {error:?}"
             );
         }
+    }
+
+    // ---- Variable-qualified leaves ------------------------------------------
+
+    use crate::query_layer::bindings::test_support::{
+        raw_record, record, schema, stage_binding_types,
+    };
+
+    /// A predicate world with the binding scope `[book: Book, novel: Novel]`.
+    struct Scoped {
+        world: PredicateWorld,
+        scope: BindingSchema,
+    }
+
+    fn scoped() -> Scoped {
+        let context = build_context();
+        stage_binding_types(&context);
+        let world = PredicateWorld::new(context);
+        let scope = schema(&world.context, &[("book", &world.book), ("novel", &world.novel)]);
+        Scoped { world, scope }
+    }
+
+    impl Scoped {
+        /// Stands in for the records' element type. Its optional `Narrator`
+        /// gives an unqualified leaf a declared name that records never carry.
+        fn element_type(&self) -> HolonDescriptor {
+            PredicateWorld::descriptor(&self.world.novel)
+        }
+
+        fn record(&self, book: &HolonReference, novel: &HolonReference) -> HolonReference {
+            record(&self.world.context, &self.scope, vec![book.clone(), novel.clone()])
+        }
+
+        fn validate(&self, predicate: &HolonReference) -> Result<ResolvedPredicate, HolonError> {
+            validate_in_scope(predicate, &self.element_type(), &self.scope)
+        }
+
+        fn book(&self, key: &str, title: &str) -> HolonReference {
+            self.world.member(key, &self.world.book, &[("Title", text(title))])
+        }
+
+        fn novel(&self, key: &str, title: &str, narrator: Option<&str>) -> HolonReference {
+            let mut values = vec![("Title", text(title))];
+            values.extend(narrator.map(|narrator| ("Narrator", text(narrator))));
+            self.world.member(key, &self.world.novel, &values)
+        }
+    }
+
+    #[test]
+    fn a_qualified_leaf_reads_each_records_bound_holon_and_keeps_occurrences() {
+        let s = scoped();
+        let (atlas, roads) = (s.book("atlas", "Atlas"), s.book("roads", "Roads"));
+        let (saga, tale) = (s.novel("saga", "Saga", None), s.novel("tale", "Tale", None));
+        let first = s.record(&atlas, &saga);
+        let second = s.record(&roads, &tale);
+        let third = s.record(&atlas, &tale);
+        let predicate =
+            s.validate(&s.world.qualified("book", s.world.contains("Title", "ATLAS"))).unwrap();
+        let retained =
+            filter(&[first.clone(), second, third.clone(), first.clone()], &predicate).unwrap();
+        // The original record references, in order, with the duplicate kept.
+        assert_eq!(retained, vec![first.clone(), third, first]);
+    }
+
+    #[test]
+    fn leaves_on_different_variables_compose_with_unqualified_leaves() {
+        let s = scoped();
+        let w = &s.world;
+        let (atlas, roads) = (s.book("atlas", "Atlas"), s.book("roads", "Roads"));
+        let saga = s.novel("saga", "Saga", Some("Ishmael"));
+        let tale = s.novel("tale", "Tale", None);
+        let records = [s.record(&atlas, &saga), s.record(&roads, &tale), s.record(&atlas, &tale)];
+        // (book Title ~ roads OR novel Narrator ~ ish) AND NOT (record Narrator ~ x)
+        let predicate = w.all_of(vec![
+            w.any_of(vec![
+                w.qualified("book", w.contains("Title", "roads")),
+                w.qualified("novel", w.contains("Narrator", "ish")),
+            ]),
+            w.not(vec![w.contains("Narrator", "x")]),
+        ]);
+        let predicate = s.validate(&predicate).unwrap();
+        // An absent optional Narrator is false, on a bound novel or on a record.
+        assert_eq!(matches_of(&predicate, &records).unwrap(), vec![true, true, false]);
+    }
+
+    #[test]
+    fn a_deciding_branch_hides_no_qualified_presence_or_record_error() {
+        let s = scoped();
+        let w = &s.world;
+        let atlas = s.book("atlas", "Atlas");
+        let untitled = w.member("untitled", &w.novel, &[]);
+        let decided = |other: HolonReference| {
+            s.validate(&w.any_of(vec![w.qualified("book", w.contains("Title", "atlas")), other]))
+                .unwrap()
+        };
+
+        let required = decided(w.qualified("novel", w.contains("Title", "")));
+        let error = required.matches(&s.record(&atlas, &untitled)).unwrap_err();
+        assert!(
+            matches!(&error, HolonError::EmptyField(field) if field == "Title (binding variable \"novel\")"),
+            "unexpected error: {error:?}"
+        );
+
+        // A record whose second entry names the wrong variable fails the
+        // qualified read even though an unqualified branch is already true.
+        let malformed = raw_record(
+            &w.context,
+            vec![("book", vec![atlas.clone()]), ("Novel", vec![untitled.clone()])],
+        );
+        let after_unqualified = s
+            .validate(&w.any_of(vec![
+                w.not(vec![w.contains("Narrator", "x")]),
+                w.qualified("book", w.contains("Title", "atlas")),
+            ]))
+            .unwrap();
+        let error = after_unqualified.matches(&malformed).unwrap_err();
+        assert!(
+            matches!(&error, HolonError::InvalidParameter(m) if m.contains("expects \"novel\"")),
+            "unexpected error: {error:?}"
+        );
+        // Unqualified leaves read the record's own properties and never its shape.
+        let unqualified = s.validate(&w.not(vec![w.contains("Narrator", "x")])).unwrap();
+        assert!(unqualified.matches(&malformed).unwrap());
+    }
+
+    #[test]
+    fn qualified_definition_errors_fail_in_scope_before_any_member_is_read() {
+        let s = scoped();
+        let w = &s.world;
+        let qualified_by = |qualifier: BaseValue, leaf: HolonReference| {
+            let HolonReference::Transient(mut transient) = leaf.clone() else { unreachable!() };
+            transient
+                .with_property_value(QueryPropertyTypeName::SourceBindingName, qualifier)
+                .unwrap();
+            leaf
+        };
+        let cases: Vec<(&str, HolonReference, fn(&HolonError) -> bool)> = vec![
+            (
+                "unknown variable",
+                w.qualified("author", w.contains("Title", "x")),
+                |e| matches!(e, HolonError::InvalidParameter(m) if m.contains("not in scope")),
+            ),
+            (
+                "names compare as written",
+                w.qualified("Book", w.contains("Title", "x")),
+                |e| matches!(e, HolonError::InvalidParameter(m) if m.contains("not in scope")),
+            ),
+            (
+                "empty qualifier",
+                w.qualified("", w.contains("Title", "x")),
+                |e| matches!(e, HolonError::InvalidParameter(m) if m.contains("variable name")),
+            ),
+            (
+                "dotted qualifier",
+                w.qualified("book.Title", w.contains("Title", "x")),
+                |e| matches!(e, HolonError::InvalidParameter(m) if m.contains("variable name")),
+            ),
+            ("non-string qualifier", qualified_by(flag(true), w.contains("Title", "x")), |e| {
+                matches!(e, HolonError::UnexpectedValueType(..))
+            }),
+            (
+                "a subtype-only property on the declared type",
+                w.qualified("book", w.contains("Narrator", "x")),
+                |e| matches!(e, HolonError::DescriptorDeclarationNotFound { name, .. } if name == "Narrator"),
+            ),
+            (
+                "an operator the selected ValueType does not afford",
+                w.qualified("book", w.contains("PageCount", "1")),
+                |e| matches!(e, HolonError::UnsupportedOperator { .. }),
+            ),
+            (
+                "a literal of the wrong type",
+                w.qualified("book", w.equals("Title", &w.integer, number(1))),
+                |e| matches!(e, HolonError::IncompatibleLiteralType { .. }),
+            ),
+            (
+                "deep in a composite",
+                w.not(vec![w.all_of(vec![
+                    w.contains("Narrator", "x"),
+                    w.qualified("novel", w.contains("Missing", "x")),
+                ])]),
+                |e| matches!(e, HolonError::DescriptorDeclarationNotFound { name, .. } if name == "Missing"),
+            ),
+        ];
+        for (case, predicate, expected) in cases {
+            let error = s.validate(&predicate).unwrap_err();
+            assert!(expected(&error), "{case}: unexpected error: {error:?}");
+        }
+        // The variable's declared type decides; the subtype variable has Narrator.
+        s.validate(&w.qualified("novel", w.contains("Narrator", "x"))).unwrap();
     }
 
     // ---- Authored literals --------------------------------------------------
@@ -1502,8 +1711,8 @@ mod tests {
             .add_related_holons(QueryRelationshipTypeName::Operands, vec![world.substring("x")])
             .unwrap();
         assert!(matches!(
-            validate(&predicate.into(), &book(&world)).unwrap(),
-            ResolvedPredicate::Comparison(_)
+            validate(&predicate.into(), &book(&world)).unwrap().root,
+            PredicateNode::Comparison(_)
         ));
     }
 
@@ -1528,8 +1737,8 @@ mod tests {
             )
             .unwrap();
         assert!(matches!(
-            validate(&predicate.into(), &book(&world)).unwrap(),
-            ResolvedPredicate::AllOf(_)
+            validate(&predicate.into(), &book(&world)).unwrap().root,
+            PredicateNode::AllOf(_)
         ));
     }
 

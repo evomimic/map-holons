@@ -785,7 +785,42 @@ impl TransientAuthoring<'_> {
         direction: Option<BaseValue>,
         placement: Option<BaseValue>,
     ) -> Result<TestReference, HolonError> {
+        self.spec_with_qualifier(key, None, property_name, direction, placement)
+    }
+
+    /// Like [`Self::spec`], selecting the property on the binding variable
+    /// `variable` through `SourceBindingName`.
+    pub(super) fn qualified_spec(
+        &mut self,
+        key: &str,
+        variable: &str,
+        property_name: &str,
+        direction: Option<&str>,
+    ) -> Result<TestReference, HolonError> {
+        self.spec_with_qualifier(
+            key,
+            Some(variable),
+            selector(property_name),
+            direction.map(enum_value),
+            None,
+        )
+    }
+
+    fn spec_with_qualifier(
+        &mut self,
+        key: &str,
+        variable: Option<&str>,
+        property_name: Option<BaseValue>,
+        direction: Option<BaseValue>,
+        placement: Option<BaseValue>,
+    ) -> Result<TestReference, HolonError> {
         let mut values = PropertyMap::new();
+        if let Some(variable) = variable {
+            values.insert(
+                "SourceBindingName".to_property_name(),
+                MapString(variable.to_string()).to_base_value(),
+            );
+        }
         if let Some(property_name) = property_name {
             values.insert("PropertyName".to_property_name(), property_name);
         }

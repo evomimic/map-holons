@@ -404,6 +404,16 @@ impl PredicateWorld {
         self.comparison(property, operator, vec![self.literal(value_type, value)])
     }
 
+    /// `leaf`, qualified to select its property on the binding variable
+    /// `variable`. The leaf is changed in place and returned.
+    pub(crate) fn qualified(&self, variable: &str, leaf: HolonReference) -> HolonReference {
+        let HolonReference::Transient(mut transient) = leaf.clone() else {
+            panic!("predicate world leaves are transient");
+        };
+        transient.with_property_value(QueryPropertyTypeName::SourceBindingName, variable).unwrap();
+        leaf
+    }
+
     /// The four ordered comparison operators, in a fixed order: LessThan,
     /// GreaterThan, LessThanOrEqual, GreaterThanOrEqual.
     pub(crate) fn ordering_operators(&self) -> [&HolonReference; 4] {
