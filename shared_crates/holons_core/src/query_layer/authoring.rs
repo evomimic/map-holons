@@ -1,13 +1,14 @@
 //! Narrow transient constructors for predicate-bearing query definitions.
 //!
 //! These build the canonical holonic representation of a `LiteralOperand`, a
-//! `ComparisonPredicate`, the composites `Not`, `AllOf` and `AnyOf`, a
-//! `Filter`, the correlated expressions `Bind` and `ExtendBindings`, and a
-//! `Project` with its `ProjectionSpecification` and `ProjectionField`s, each
-//! described by its canonical Query Schema descriptor resolved by key. Construction uses
-//! descriptor lookups only to produce that representation; it is not a
-//! substitute for execution-time validation, which revalidates the whole
-//! graph against the input collection's declared `ElementType`.
+//! `ComparisonPredicate` (unqualified or variable-qualified), the composites
+//! `Not`, `AllOf` and `AnyOf`, a `Filter`, the correlated expressions `Bind` and
+//! `ExtendBindings`, and a `Project` with its `ProjectionSpecification` and
+//! `ProjectionField`s, each described by its canonical Query Schema descriptor
+//! resolved by key. Construction uses descriptor lookups only to produce that
+//! representation; it is not a substitute for execution-time validation, which
+//! revalidates the whole graph against the input collection's declared
+//! `ElementType`, or a qualified leaf's variable type.
 
 use std::sync::Arc;
 
@@ -57,9 +58,51 @@ pub fn new_comparison_predicate<P: ToPropertyName, O: ToOperatorName>(
     operator: O,
     ordered_authored_operands: Vec<HolonReference>,
 ) -> Result<TransientReference, HolonError> {
+    comparison_predicate(context, None, element_type, property, operator, ordered_authored_operands)
+}
+
+/// Builds a transient variable-qualified `ComparisonPredicate`: it selects
+/// `property` on the holon each binding record binds to the variable
+/// `source_binding_name`, and applies `operator` with `ordered_authored_operands`.
+///
+/// `variable_type` is the declared type the caller expects that variable to
+/// have; the operator is resolved among the operators the selected property's
+/// ValueType affords there, exactly as for [`new_comparison_predicate`]. The
+/// variable name is stored as written; no execution or binding schema is
+/// needed. Execution resolves the variable in its input binding schema and
+/// revalidates the leaf against that variable's declared type, and refuses it
+/// wherever no binding schema is in scope.
+pub fn new_qualified_comparison_predicate<P: ToPropertyName, O: ToOperatorName>(
+    context: &Arc<TransactionContext>,
+    source_binding_name: &str,
+    variable_type: &HolonDescriptor,
+    property: P,
+    operator: O,
+    ordered_authored_operands: Vec<HolonReference>,
+) -> Result<TransientReference, HolonError> {
+    comparison_predicate(
+        context,
+        Some(source_binding_name),
+        variable_type,
+        property,
+        operator,
+        ordered_authored_operands,
+    )
+}
+
+/// A `ComparisonPredicate` selecting `property` on `selected_type`, qualified by
+/// `source_binding_name` when one is given.
+fn comparison_predicate<P: ToPropertyName, O: ToOperatorName>(
+    context: &Arc<TransactionContext>,
+    source_binding_name: Option<&str>,
+    selected_type: &HolonDescriptor,
+    property: P,
+    operator: O,
+    ordered_authored_operands: Vec<HolonReference>,
+) -> Result<TransientReference, HolonError> {
     let property_name = property.to_property_name();
     let operator =
-        crate::descriptors::EffectiveHolonDescriptor::acquire(element_type.holon().clone())?
+        crate::descriptors::EffectiveHolonDescriptor::acquire(selected_type.holon().clone())?
             .get_property_by_name(property_name.clone())?
             .value_type()?
             .get_operator_by_name(operator)?;
@@ -73,6 +116,10 @@ pub fn new_comparison_predicate<P: ToPropertyName, O: ToOperatorName>(
         QueryHolonTypeName::ComparisonPredicate,
     )?;
     predicate.with_property_value(QueryPropertyTypeName::PropertyName, property_name.0)?;
+    if let Some(source_binding_name) = source_binding_name {
+        predicate
+            .with_property_value(QueryPropertyTypeName::SourceBindingName, source_binding_name)?;
+    }
     predicate
         .add_related_holons(QueryRelationshipTypeName::Operator, vec![operator.holon().clone()])?;
     if !ordered_authored_operands.is_empty() {
@@ -342,6 +389,81 @@ mod tests {
             filter(&[by_title.clone(), neither, by_subtitle.clone()], &predicate).unwrap(),
             vec![by_title, by_subtitle]
         );
+    }
+
+    #[test]
+    fn a_qualified_comparison_stores_its_variable_and_validates_only_in_scope() {
+        use crate::query_layer::bindings::test_support::{record, schema, stage_binding_types};
+        use crate::query_layer::predicate::validate_in_scope;
+
+        let context = build_context();
+        stage_binding_types(&context);
+        let world = PredicateWorld::new(context);
+        let novel = PredicateWorld::descriptor(&world.novel);
+        let narrator = |value: &str| -> HolonReference {
+            new_literal_operand(
+                &world.context,
+                &ValueDescriptor::from_holon(world.map_string.clone()),
+                text(value),
+            )
+            .unwrap()
+            .into()
+        };
+        // Narrator is declared on Novel, the type the caller supplies.
+        let leaf: HolonReference = new_qualified_comparison_predicate(
+            &world.context,
+            "story",
+            &novel,
+            "Narrator",
+            CoreOperatorTypeName::ContainsOperator,
+            vec![narrator("ish")],
+        )
+        .unwrap()
+        .into();
+        assert_eq!(
+            leaf.property_value(QueryPropertyTypeName::SourceBindingName).unwrap(),
+            Some(text("story"))
+        );
+        assert!(matches!(
+            new_qualified_comparison_predicate(
+                &world.context,
+                "story",
+                &book(&world),
+                "Narrator",
+                CoreOperatorTypeName::ContainsOperator,
+                vec![narrator("ish")],
+            ),
+            Err(HolonError::DescriptorDeclarationNotFound { .. })
+        ));
+        // The unqualified builder leaves the qualifier absent.
+        let unqualified: HolonReference = new_comparison_predicate(
+            &world.context,
+            &novel,
+            "Narrator",
+            CoreOperatorTypeName::ContainsOperator,
+            vec![narrator("ish")],
+        )
+        .unwrap()
+        .into();
+        assert_eq!(
+            unqualified.property_value(QueryPropertyTypeName::SourceBindingName).unwrap(),
+            None
+        );
+
+        // Execution resolves `story` in its own scope; context-free validation refuses it.
+        assert!(matches!(
+            validate(&leaf, &novel),
+            Err(HolonError::InvalidParameter(m)) if m.contains("SourceBindingName")
+        ));
+        let scope = schema(&world.context, &[("story", &world.novel)]);
+        let predicate = validate_in_scope(&leaf, &book(&world), &scope).unwrap();
+        let told = world.member(
+            "told",
+            &world.novel,
+            &[("Title", text("Whale")), ("Narrator", text("Ishmael"))],
+        );
+        let records = [record(&world.context, &scope, vec![told.clone()])];
+        assert_eq!(filter(&records, &predicate).unwrap(), records.to_vec());
     }
 
     #[test]

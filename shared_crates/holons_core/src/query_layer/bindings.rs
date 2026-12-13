@@ -115,6 +115,14 @@ impl BindingSchema {
     fn position(&self, name: &str) -> Option<usize> {
         self.variables.iter().position(|variable| variable.name == name)
     }
+
+    /// The variable named exactly `name`: its position, which is also its entry
+    /// position in every record of this schema, and its declared type.
+    pub(crate) fn variable(&self, name: &str) -> Option<(usize, HolonDescriptor)> {
+        self.position(name).map(|position| {
+            (position, HolonDescriptor::from_holon(self.variables[position].declared_type.clone()))
+        })
+    }
 }
 
 /// Checks the variable-name rules: nonempty, with neither dots nor whitespace.
@@ -189,6 +197,8 @@ pub(crate) fn extend_bindings(
             expression.summarize()?
         )));
     };
+    // The declaration is optional because it is shared with selector qualifiers;
+    // ExtendBindings requires it, for transient and saved definitions alike.
     let source_name = read_variable_name(expression, QueryPropertyTypeName::SourceBindingName)?;
     let relationship_name = RelationshipName(require_string(
         expression,
@@ -211,6 +221,8 @@ pub(crate) fn extend_bindings(
     let source_type =
         HolonDescriptor::from_holon(input_schema.variables[source_position].declared_type.clone());
     let target_type = element_type::expansion_target_type(&source_type, &relationship_name)?;
+    // The predicate filters ordinary targets, not records, so it gets no binding
+    // scope: a qualified leaf in it is refused even though variables are in scope.
     let predicate =
         optional_single_related(expression, QueryRelationshipTypeName::ExpansionPredicate)?
             .map(|predicate| predicate::validate(&predicate, &target_type))
@@ -346,6 +358,74 @@ fn new_described(
     let mut holon = context.mutation().new_holon(None)?;
     holon.with_descriptor(descriptor.clone())?;
     Ok(holon)
+}
+
+/// Binding schemas and records for unit tests outside this module, built through
+/// the same constructors execution uses.
+#[cfg(test)]
+pub(crate) mod test_support {
+    use super::*;
+    use crate::descriptors::test_support::new_holon_type_descriptor;
+
+    /// Stages the four canonical binding descriptors the runtime resolves by key.
+    pub(crate) fn stage_binding_types(context: &Arc<TransactionContext>) {
+        for type_name in ["BindingRecord", "BindingEntry", "BindingSchema", "BindingVariable"] {
+            let descriptor =
+                new_holon_type_descriptor(context, &format!("{type_name}.HolonType"), type_name)
+                    .unwrap();
+            context.mutation().stage_new_holon(descriptor).unwrap();
+        }
+    }
+
+    /// A schema binding `variables`, in order, each to its declared type.
+    pub(crate) fn schema(
+        context: &Arc<TransactionContext>,
+        variables: &[(&str, &HolonReference)],
+    ) -> BindingSchema {
+        BindingSchema::create(
+            context,
+            variables
+                .iter()
+                .map(|(name, declared_type)| BindingVariable {
+                    name: name.to_string(),
+                    declared_type: (*declared_type).clone(),
+                })
+                .collect(),
+        )
+        .unwrap()
+    }
+
+    /// A well-formed record binding `schema`'s variables, in order, to `bound`.
+    pub(crate) fn record(
+        context: &Arc<TransactionContext>,
+        schema: &BindingSchema,
+        bound: Vec<HolonReference>,
+    ) -> HolonReference {
+        RecordTypes::resolve(context).unwrap().new_record(context, schema, bound).unwrap()
+    }
+
+    /// A record whose entries are `(VariableName, BoundHolons)` exactly as given,
+    /// so its shape can disagree with any schema.
+    pub(crate) fn raw_record(
+        context: &Arc<TransactionContext>,
+        entries: Vec<(&str, Vec<HolonReference>)>,
+    ) -> HolonReference {
+        let types = RecordTypes::resolve(context).unwrap();
+        let mut entry_holons = Vec::new();
+        for (name, bound) in entries {
+            let mut entry = new_described(context, &types.entry).unwrap();
+            entry.with_property_value(QueryPropertyTypeName::VariableName, name).unwrap();
+            if !bound.is_empty() {
+                entry.add_related_holons(QueryRelationshipTypeName::BoundHolon, bound).unwrap();
+            }
+            entry_holons.push(entry.into());
+        }
+        let mut record = new_described(context, &types.record).unwrap();
+        if !entry_holons.is_empty() {
+            record.add_related_holons(QueryRelationshipTypeName::Bindings, entry_holons).unwrap();
+        }
+        record.into()
+    }
 }
 
 #[cfg(test)]

@@ -651,10 +651,44 @@ impl PredicateAuthoring<'_, '_> {
         operator: &TestReference,
         operands: Vec<TestReference>,
     ) -> Result<TestReference, HolonError> {
-        let properties = instance_properties(
+        self.selector_comparison(label, None, property, operator, operands)
+    }
+
+    /// A single-literal comparison selecting `property` on the binding variable
+    /// `variable`, through `operator`, its literal declared as `value_type`.
+    pub(super) fn qualified_compare(
+        &mut self,
+        label: &str,
+        variable: &str,
+        property: &str,
+        operator: &TestReference,
+        value_type: &TestReference,
+        value: BaseValue,
+    ) -> Result<TestReference, HolonError> {
+        let operand = self.literal(label, value_type, value)?;
+        self.selector_comparison(label, Some(variable), property, operator, vec![operand])
+    }
+
+    /// A comparison leaf whose selector is `property`, qualified by `variable`
+    /// when one is given.
+    fn selector_comparison(
+        &mut self,
+        label: &str,
+        variable: Option<&str>,
+        property: &str,
+        operator: &TestReference,
+        operands: Vec<TestReference>,
+    ) -> Result<TestReference, HolonError> {
+        let mut properties = instance_properties(
             &QueryPropertyTypeName::PropertyName.as_property_name().to_string(),
             property,
         );
+        if let Some(variable) = variable {
+            properties.extend(instance_properties(
+                &QueryPropertyTypeName::SourceBindingName.as_property_name().to_string(),
+                variable,
+            ));
+        }
         let predicate = self.authoring.described(
             &format!("ComparisonPredicate.{}{label}", self.prefix),
             properties,

@@ -90,7 +90,11 @@
 //! import a binding scope. Within scope, an unqualified selector or expansion
 //! resolves on `BindingRecord`'s effective declared surface, like any other
 //! element type: inherited `Key` and `DescribedBy` are available, and a name
-//! `BindingRecord` does not declare fails as undeclared.
+//! `BindingRecord` does not declare fails as undeclared. A selector qualified by
+//! `SourceBindingName` (see [`super::selector`]) selects a bound variable's
+//! property, and only `Filter` and `OrderBy` receive the scope that makes it
+//! valid; attached predicates, including `ExtendBindings`' target-local one,
+//! never do.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -400,26 +404,35 @@ impl QueryExecution {
                 }
                 // The predicate is validated against the declared type before
                 // any member is read, so it fails even for an empty collection.
+                // Only the predecessor's binding schema lets a leaf select a
+                // bound variable.
                 ExpressionKind::Filter => {
                     let input = self.step_input(step)?;
                     let element_type = input.element_type()?;
-                    let predicate = predicate::validate(
-                        &require_single_related(&expression, QueryRelationshipTypeName::Predicate)?,
-                        &element_type,
-                    )?;
+                    let definition =
+                        require_single_related(&expression, QueryRelationshipTypeName::Predicate)?;
+                    let predicate = match &input_schema {
+                        Some(scope) => {
+                            predicate::validate_in_scope(&definition, &element_type, scope)?
+                        }
+                        None => predicate::validate(&definition, &element_type)?,
+                    };
                     (predicate::filter(&input.members()?, &predicate)?, element_type, input_schema)
                 }
                 // Specs and their selectors are resolved against the declared
-                // type before any member is read, so an invalid spec fails even
-                // for an empty collection.
+                // type, or a bound variable's declared type within binding
+                // scope, before any member is read, so an invalid spec fails
+                // even for an empty collection.
                 ExpressionKind::OrderBy => {
                     let input = self.step_input(step)?;
                     let element_type = input.element_type()?;
-                    (
-                        order_by::order_by(&expression, &element_type, &input.members()?)?,
-                        element_type,
-                        input_schema,
-                    )
+                    let members = order_by::order_by(
+                        &expression,
+                        &element_type,
+                        input_schema.as_ref(),
+                        &input.members()?,
+                    )?;
+                    (members, element_type, input_schema)
                 }
                 // Parameter-free: no argument to validate before reading input.
                 ExpressionKind::Distinct => {
@@ -720,6 +733,9 @@ fn reject_misplaced_predicates(
 /// Validates the predicate attached over `relationship`, if any, against the
 /// declared type of the members it will filter. Several attachments are a
 /// `MultipleRelatedHolons` error.
+///
+/// Attached predicates filter ordinary candidates, never binding records, so
+/// they are validated without binding scope and refuse qualified leaves.
 fn attached_predicate(
     expression: &HolonReference,
     relationship: QueryRelationshipTypeName,
@@ -4153,10 +4169,14 @@ mod tests {
     impl Fixture {
         /// Stages the canonical binding descriptors the runtime resolves by key.
         fn with_binding_types(self) -> Self {
+            self.stage_binding_types();
+            self
+        }
+
+        fn stage_binding_types(&self) {
             for type_name in ["BindingRecord", "BindingEntry", "BindingSchema", "BindingVariable"] {
                 self.type_descriptor(type_name);
             }
-            self
         }
 
         fn bind(&self, binding_name: &str) -> TransientReference {
@@ -4517,6 +4537,23 @@ mod tests {
                 with_predicate(qualified.clone()),
                 |e| matches!(e, HolonError::InvalidParameter(d) if d.contains("SourceBindingName")),
             ),
+            (
+                // The shared declaration is optional; ExtendBindings still requires it.
+                "missing source",
+                {
+                    let mut extend = fixture.described_as("extend-bindings", Q::ExtendBindings);
+                    extend
+                        .with_property_value(
+                            QueryPropertyTypeName::ExpansionRelationshipName,
+                            "AuthoredBy",
+                        )
+                        .unwrap()
+                        .with_property_value(QueryPropertyTypeName::TargetBindingName, "author")
+                        .unwrap();
+                    extend
+                },
+                |e| matches!(e, HolonError::EmptyField(name) if name == "SourceBindingName"),
+            ),
         ];
         for (case, extend, expected) in cases {
             let mut bind = fixture.bind("book");
@@ -4644,37 +4681,223 @@ mod tests {
     }
 
     #[test]
-    fn a_qualified_order_by_spec_is_refused_even_for_empty_input() {
-        let fixture = binding_fixture();
-        // `Key` is a valid unqualified selector on BindingRecord, so only the
-        // qualification can fail this spec.
+    fn a_qualified_order_by_spec_is_refused_without_a_binding_schema() {
+        let world = SortWorld::new();
+        world.fixture.stage_binding_types();
+        let item = world.member_type("Item", &[("Name", true, &world.string_type)]);
+        let named = world.member("named", &item, &[("Name", text("a"))]);
+        let (_, records) = world.run(&world.fixture.bind("item"), &item, &[named.clone()]);
+        let record_type = world.fixture.type_descriptor("BindingRecord");
         let qualified_order_by = || {
-            let mut spec = fixture.described("spec", "OrderBySpec");
-            spec.with_property_value(QueryPropertyTypeName::SourceBindingName, "book").unwrap();
-            spec.with_property_value(QueryPropertyTypeName::PropertyName, "Key").unwrap();
-            let mut order_by = fixture.described_as("order-by", Q::OrderBy);
-            order_by
-                .add_related_holons(QueryRelationshipTypeName::OrderBySpecs, vec![spec.into()])
+            let spec = world.spec("name", Some(text("Name")), None, None);
+            let HolonReference::Transient(mut transient) = spec.clone() else { unreachable!() };
+            transient
+                .with_property_value(QueryPropertyTypeName::SourceBindingName, "item")
                 .unwrap();
-            order_by
+            world.order_by(vec![spec])
         };
-        for input in
-            [fixture.collection("empty"), fixture.collection_of("books", BOOK, &[20, 28, 27])]
+        // A root has no binding schema, whatever its operand's ElementType.
+        for (element_type, members) in
+            [(&item, vec![]), (&item, vec![named]), (&record_type, records.unwrap())]
         {
-            let mut bind = fixture.bind("book");
-            chain(&mut bind, &qualified_order_by());
-            let (instance, result) = fixture.run_with(&bind, input);
-            let error = result.unwrap_err();
+            let (instance, result) = world.run(&qualified_order_by(), element_type, &members);
             assert!(
-                matches!(&error, HolonError::InvalidParameter(message)
-                    if message.contains("SourceBindingName")),
-                "unexpected error: {error:?}"
+                matches!(&result, Err(HolonError::InvalidParameter(m)) if m.contains("SourceBindingName")),
+                "unexpected result: {result:?}"
             );
+            let steps = step_records(&instance);
+            assert_step(&steps[0], ExecutionStatus::Failed, false);
+            assert!(result_schema(&steps[0]).is_none(), "no schema without a Result");
+        }
+    }
+
+    #[test]
+    fn qualified_attached_predicates_are_refused_at_seed_and_expand() {
+        let fixture = binding_fixture();
+        let qualified = || -> HolonReference {
+            let mut leaf = fixture.described_as("comparison", Q::ComparisonPredicate);
+            leaf.with_property_value(QueryPropertyTypeName::PropertyName, "Title")
+                .unwrap()
+                .with_property_value(QueryPropertyTypeName::SourceBindingName, "book")
+                .unwrap();
+            leaf.add_related_holons(QueryRelationshipTypeName::Operator, vec![fixture.saved(4)])
+                .unwrap();
+            leaf.into()
+        };
+        let mut seed = fixture.described_as("seed", Q::SeedHolons);
+        seed.add_related_holons(QueryRelationshipTypeName::SeedPredicate, vec![qualified()])
+            .unwrap();
+        let execution = fixture
+            .query_with_root(&seed)
+            .begin_execution(&fixture.context, fixture.focal_space(), None, Vec::new())
+            .unwrap();
+        assert_invalid_parameter(execution.run(), "SourceBindingName");
+
+        for input in [fixture.collection("empty"), fixture.collection_of("books", BOOK, &[20])] {
+            let mut expand = fixture.expand("expand", "AuthoredBy");
+            expand
+                .add_related_holons(
+                    QueryRelationshipTypeName::ExpansionPredicate,
+                    vec![qualified()],
+                )
+                .unwrap();
+            let (_, result) = fixture.run_with(&expand, input);
+            assert_invalid_parameter(result, "SourceBindingName");
+        }
+    }
+
+    /// `Bind(book) -> Filter((book, Title) contains "map")` over predicate-world
+    /// books, the `Filter` shared by every run.
+    fn qualified_title_filter(
+        fixture: &Fixture,
+        world: &PredicateWorld,
+    ) -> (TransientReference, TransientReference) {
+        let filter =
+            filter_of(fixture, "filter", world.qualified("book", world.contains("Title", "map")));
+        let mut bind = fixture.bind("book");
+        chain(&mut bind, &filter);
+        (bind, filter)
+    }
+
+    #[test]
+    fn a_qualified_filter_keeps_whole_records_and_the_binding_schema() {
+        let fixture = binding_fixture();
+        let world = predicate_world(&fixture);
+        let atlas = world.member("atlas", &world.book, &[("Title", text("Road Map"))]);
+        let roads = world.member("roads", &world.book, &[("Title", text("Roads"))]);
+        let (bind, filter) = qualified_title_filter(&fixture, &world);
+        let filter_definition = filter.into_model().unwrap();
+
+        let run = |members: Vec<HolonReference>| {
+            let (instance, result) = fixture
+                .run_with(&bind, fixture.typed_collection("books", world.book.clone(), members));
+            (step_records(&instance), members_of(&result.unwrap()))
+        };
+        let (steps, retained) = run(vec![atlas.clone(), roads, atlas.clone()]);
+        let bound = members_of(&HolonCollectionReference(
+            require_single_related(&steps[0], QueryRelationshipTypeName::Result).unwrap(),
+        ));
+        // The original records, in order, with both occurrences of `atlas`.
+        assert_eq!(retained, vec![bound[0].clone(), bound[2].clone()]);
+        let schema = result_schema(&steps[0]).unwrap();
+        assert_eq!(result_schema(&steps[1]).unwrap(), schema, "published by identity");
+        assert_eq!(
+            element_type_of(
+                &require_single_related(&steps[1], QueryRelationshipTypeName::Result).unwrap()
+            ),
+            fixture.type_descriptor("BindingRecord")
+        );
+
+        // A second run resolves the same definition afresh: nothing is shared.
+        let (second_steps, second) = run(vec![atlas]);
+        assert_eq!(second.len(), 1);
+        assert_ne!(result_schema(&second_steps[1]).unwrap(), schema);
+        assert!(!retained.contains(&second[0]), "records are never reused across runs");
+        assert_eq!(filter.into_model().unwrap(), filter_definition, "the definition is unchanged");
+
+        // Empty input still publishes the schema with an empty result.
+        let (empty_steps, empty) = run(Vec::new());
+        assert!(empty.is_empty());
+        assert!(result_schema(&empty_steps[1]).is_some());
+    }
+
+    #[test]
+    fn a_qualified_filter_definition_error_fails_its_step_even_for_empty_input() {
+        let fixture = binding_fixture();
+        let world = predicate_world(&fixture);
+        for (variable, property) in [("author", "Title"), ("book", "Narrator")] {
+            let filter = filter_of(
+                &fixture,
+                "filter",
+                world.qualified(variable, world.contains(property, "x")),
+            );
+            let mut bind = fixture.bind("book");
+            chain(&mut bind, &filter);
+            let (instance, result) = fixture
+                .run_with(&bind, fixture.typed_collection("books", world.book.clone(), vec![]));
+            assert!(result.is_err(), "({variable}, {property}) must fail");
             let steps = step_records(&instance);
             assert_step(&steps[0], ExecutionStatus::Complete, true);
             assert_step(&steps[1], ExecutionStatus::Failed, false);
             assert!(result_schema(&steps[1]).is_none(), "no schema without a Result");
         }
+    }
+
+    #[test]
+    fn a_qualified_order_by_sorts_records_by_their_bound_values() {
+        let world = SortWorld::new();
+        world.fixture.stage_binding_types();
+        let item = world.member_type(
+            "Item",
+            &[
+                ("Name", true, &world.string_type),
+                ("Rank", false, &world.integer_type),
+                ("Flag", false, &world.boolean_type),
+            ],
+        );
+        let a = world.member("a", &item, &[("Name", text("a")), ("Rank", number(1))]);
+        let b = world.member("b", &item, &[("Name", text("a")), ("Rank", number(2))]);
+        let c = world.member("c", &item, &[("Name", text("c"))]);
+        let d = world.member("d", &item, &[("Name", text("a")), ("Rank", number(2))]);
+        let qualify = |spec: HolonReference| {
+            let HolonReference::Transient(mut transient) = spec.clone() else { unreachable!() };
+            transient
+                .with_property_value(QueryPropertyTypeName::SourceBindingName, "item")
+                .unwrap();
+            spec
+        };
+        let sorted_by = |specs: Vec<HolonReference>, members: &[HolonReference]| {
+            let mut bind = world.fixture.bind("item");
+            chain(&mut bind, &world.order_by(specs));
+            world.run(&bind, &item, members)
+        };
+
+        // Rank descending with missing first, then Name: the Rank-2 tie keeps
+        // input order, duplicate occurrences included.
+        let specs = || {
+            vec![
+                qualify(world.spec(
+                    "rank",
+                    Some(text("Rank")),
+                    Some("Descending"),
+                    Some("Missing-First"),
+                )),
+                qualify(world.spec("name", Some(text("Name")), None, None)),
+            ]
+        };
+        let input = [a.clone(), b.clone(), c.clone(), d.clone(), b.clone()];
+        let (instance, sorted) = sorted_by(specs(), &input);
+        let sorted = sorted.unwrap();
+        let steps = step_records(&instance);
+        let bound = members_of(&HolonCollectionReference(
+            require_single_related(&steps[0], QueryRelationshipTypeName::Result).unwrap(),
+        ));
+        assert_eq!(
+            sorted,
+            vec![
+                bound[2].clone(),
+                bound[1].clone(),
+                bound[3].clone(),
+                bound[4].clone(),
+                bound[0].clone()
+            ],
+            "the original records, reordered"
+        );
+        assert_eq!(result_schema(&steps[1]).unwrap(), result_schema(&steps[0]).unwrap());
+
+        // Every key of every occurrence is checked, a singleton included.
+        let unnamed = world.member("unnamed", &item, &[("Rank", number(3))]);
+        let (instance, result) = sorted_by(specs(), &[unnamed]);
+        assert!(
+            matches!(&result, Err(HolonError::EmptyField(field)) if field == "Name (binding variable \"item\")"),
+            "unexpected result: {result:?}"
+        );
+        assert!(result_schema(&step_records(&instance)[1]).is_none());
+
+        // An unsupported domain fails before any member is read.
+        let (_, result) =
+            sorted_by(vec![qualify(world.spec("flag", Some(text("Flag")), None, None))], &[]);
+        assert!(matches!(result, Err(HolonError::UnsupportedOperator { .. })), "{result:?}");
     }
 
     #[test]

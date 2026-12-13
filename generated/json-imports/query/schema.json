@@ -280,7 +280,7 @@
         "TypeNamePlural": "ComparisonPredicates",
         "DisplayName": "Comparison Predicate",
         "DisplayNamePlural": "Comparison Predicates",
-        "Description": "Applies one operator to the value of one named property. PropertyName supplies the subject; the ordered Operands supply exactly Arity minus one authored literals, each typed by the operator's operand specification at its position."
+        "Description": "Applies one operator to the value of one named property. PropertyName supplies the subject, qualified by an optional SourceBindingName that selects it on a bound variable; the ordered Operands supply exactly Arity minus one authored literals, each typed by the operator's operand specification at its position."
       },
       "relationships": [
         {
@@ -304,6 +304,9 @@
           "target": [
             {
               "$ref": "PropertyName.PropertyType"
+            },
+            {
+              "$ref": "SourceBindingName.PropertyType"
             }
           ]
         },
@@ -3895,7 +3898,7 @@
         "TypeNamePlural": "OrderBySpecs",
         "DisplayName": "Order By Spec",
         "DisplayNamePlural": "Order By Specs",
-        "Description": "One sort key of an OrderBy: the name of the property to sort by, its direction, and where members missing that value are placed."
+        "Description": "One sort key of an OrderBy: the name of the property to sort by, optionally qualified by the binding variable that supplies it, its direction, and where members missing that value are placed."
       },
       "relationships": [
         {
@@ -3919,6 +3922,9 @@
           "target": [
             {
               "$ref": "PropertyName.PropertyType"
+            },
+            {
+              "$ref": "SourceBindingName.PropertyType"
             },
             {
               "$ref": "SortDirection.PropertyType"
@@ -4041,7 +4047,7 @@
         "TypeNamePlural": "PropertyNames",
         "DisplayName": "Property Name",
         "DisplayNamePlural": "Property Names",
-        "Description": "Name of the property an OrderBySpec sorts by, a ComparisonPredicate selects as its subject, or a ProjectionField selects as its source, resolved at execution time against the input collection's declared ElementType, inherited declarations included. No default.",
+        "Description": "Name of the property an OrderBySpec sorts by, a ComparisonPredicate selects as its subject, or a ProjectionField selects as its source, resolved at execution time against the input collection's declared ElementType, inherited declarations included. When an OrderBySpec or ComparisonPredicate also carries SourceBindingName, it resolves instead against that binding variable's declared type. No default.",
         "IsValueRequired": true
       },
       "relationships": [
@@ -4894,7 +4900,7 @@
         "TypeNamePlural": "SourceBindingNames",
         "DisplayName": "Source Binding Name",
         "DisplayNamePlural": "Source Binding Names",
-        "Description": "Name of an in-scope binding variable. Optional at the declaration, with no default: ExtendBindings requires it as the variable it navigates from, which must name a variable of the input binding schema; on a ProjectionField it selects the binding-source projection extension."
+        "Description": "Name of an in-scope binding variable. Optional at the declaration, with no default: ExtendBindings requires it as the variable it navigates from, which must name a variable of the input binding schema; on a ComparisonPredicate or OrderBySpec it qualifies PropertyName, which then resolves on that variable's declared type and is read from the holon each record binds to it; on a ProjectionField it selects the binding-source projection extension."
       },
       "relationships": [
         {
