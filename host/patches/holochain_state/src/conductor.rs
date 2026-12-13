@@ -191,7 +191,10 @@ impl ConductorStore<holochain_data::DbWrite<Conductor>> {
         E: From<StateMutationError>,
     {
         let _guard = self.update_lock.lock().await;
-        let mut tx = self.db.begin().await.map_err(StateMutationError::from)?;
+        // Nonce and other conductor-table writes do not take update_lock. Reserve
+        // the database writer before reading to avoid SQLITE_BUSY_SNAPSHOT when
+        // this transaction later saves its modified state.
+        let mut tx = self.db.begin_immediate().await.map_err(StateMutationError::from)?;
         let current = load_rows_in_tx(tx.as_mut())
             .await
             .map_err(StateMutationError::from)?

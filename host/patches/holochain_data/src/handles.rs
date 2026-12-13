@@ -116,7 +116,18 @@ impl<I: DatabaseIdentifier> DbWrite<I> {
     /// [`TxWrite::rollback`] to discard them; dropping without
     /// committing rolls back.
     pub async fn begin(&self) -> sqlx::Result<TxWrite<I>> {
-        let tx = self.pool().begin().await?;
+        self.begin_with("BEGIN").await
+    }
+
+    /// Reserve SQLite's writer before reading a snapshot that will be modified.
+    /// This prevents another writer from invalidating that snapshot before its
+    /// first write, which cannot be recovered by SQLite's busy timeout.
+    pub async fn begin_immediate(&self) -> sqlx::Result<TxWrite<I>> {
+        self.begin_with("BEGIN IMMEDIATE").await
+    }
+
+    async fn begin_with(&self, statement: &'static str) -> sqlx::Result<TxWrite<I>> {
+        let tx = self.pool().begin_with(statement).await?;
         Ok(TxWrite {
             inner: TxRead::new(tx, self.0.identifier.clone()),
             start: std::time::Instant::now(),

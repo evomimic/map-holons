@@ -111,6 +111,8 @@ holochain_receptor = { path = "../../host/crates/holochain_receptor" }
 tokio = { version = "1", features = ["full"] }
 holons_validation = { path = "../../shared_crates/holons_validation" }
 rstest = "0.26.1"
+tempfile = "3"
+sqlx = { version = "0.9", default-features = false, features = ["sqlite"] }
 pretty_assertions = "1.4"
 #futures = { version = "0.3.1", default-features = false }
 #async-std = "1"
