@@ -65,14 +65,6 @@
               "$ref": "StringValueType.ValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -125,14 +117,6 @@
           "target": [
             {
               "$ref": "BytesValueType.ValueType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -189,14 +173,6 @@
               "$ref": "IntegerValueType.ValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -251,14 +227,6 @@
               "$ref": "ValueArrayValueType.ValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -296,14 +264,6 @@
               "$ref": "ValueArrayValueType.ValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -339,14 +299,6 @@
           "target": [
             {
               "$ref": "StringValueType.ValueType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }

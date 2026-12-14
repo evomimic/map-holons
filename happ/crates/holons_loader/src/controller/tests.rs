@@ -99,11 +99,9 @@ pub(crate) fn context() -> Arc<TransactionContext> {
 
 #[test]
 fn commit_status_mapping_preserves_rejection() {
-    for (token, expected) in [
-        ("Complete", LoadCommitStatus::Complete),
-        ("Incomplete", LoadCommitStatus::Incomplete),
-        ("Rejected", LoadCommitStatus::Rejected),
-    ] {
+    for (token, expected) in
+        [("Complete", LoadCommitStatus::Complete), ("Rejected", LoadCommitStatus::Rejected)]
+    {
         assert_eq!(
             LoadCommitStatus::from_commit_status(Some(BaseValue::StringValue(MapString::from(
                 token
@@ -138,7 +136,6 @@ fn rejected_response_counts_findings_without_creating_loader_errors() -> Result<
         message: "Missing descriptor".into(),
     };
     staged.replace_validation_outcome(ValidationState::NoDescriptor, vec![finding.clone()])?;
-    assert!(HolonLoaderController::collect_commit_errors(&context)?.is_empty());
     let response = HolonLoaderController::new().build_response(
         &context,
         crate::response_descriptor::resolve_response_descriptor(
@@ -147,7 +144,6 @@ fn rejected_response_counts_findings_without_creating_loader_errors() -> Result<
         )?,
         1,
         1,
-        0,
         0,
         0,
         1,
@@ -187,9 +183,7 @@ fn rejected_response_counts_findings_without_creating_loader_errors() -> Result<
 
 #[test]
 fn nonrejected_responses_expose_zero_validation_count() -> Result<(), HolonError> {
-    for status in
-        [LoadCommitStatus::Complete, LoadCommitStatus::Incomplete, LoadCommitStatus::Skipped]
-    {
+    for status in [LoadCommitStatus::Complete, LoadCommitStatus::Skipped] {
         let context = context();
         context.enable_bootstrap_provisioning();
         let response = HolonLoaderController::new().build_response(
@@ -199,7 +193,6 @@ fn nonrejected_responses_expose_zero_validation_count() -> Result<(), HolonError
                 "HolonLoadResponse.DanceResponseType",
             )?,
             1,
-            0,
             0,
             0,
             0,
@@ -249,7 +242,6 @@ fn loader_responses_and_errors_use_canonical_descriptors() -> Result<(), HolonEr
         0,
         0,
         0,
-        1,
         0,
         0,
         0,
@@ -350,12 +342,43 @@ fn retained_descriptor_can_type_response_after_successful_commit() -> Result<(),
         0,
         0,
         0,
-        0,
         LoadCommitStatus::Complete,
         "complete".into(),
         vec![],
     )?;
     let descriptors = response.related_holons("DescribedBy")?.read().unwrap().get_members().clone();
     assert_eq!(descriptors[0].key()?, Some(key.into()));
+    Ok(())
+}
+
+#[test]
+fn contextual_target_without_designation_skips_commit() -> Result<(), HolonError> {
+    let context = context();
+    context.enable_bootstrap_provisioning();
+    // Even a staged holon named after the keyword is an ordinary key.
+    let mut loader = context.mutation().new_holon(Some("loading_space".into()))?;
+    let mut relationship = context.mutation().new_holon(None)?;
+    relationship.with_property_value("RelationshipName", "OfferedByHolonSpace")?;
+    let mut source = context.mutation().new_holon(None)?;
+    source.with_property_value("HolonKey", "loading_space")?;
+    let mut target = context.mutation().new_holon(None)?;
+    target.with_property_value("LoaderReferenceContext", "loading_space")?;
+    relationship.add_related_holons("ReferenceSource", vec![source.into()])?;
+    relationship.add_related_holons("ReferenceTarget", vec![target.into()])?;
+    loader.add_related_holons("HasRelationshipReference", vec![relationship.into()])?;
+    let mut bundle = context.mutation().new_holon(Some("bundle".into()))?;
+    bundle.with_property_value("Filename", "contextual.json")?;
+    bundle.add_related_holons("BundleMembers", vec![loader.into()])?;
+    let mut set = context.mutation().new_holon(Some("load-set".into()))?;
+    set.add_related_holons("Contains", vec![bundle.into()])?;
+
+    // The service panics on any write or Commit.
+    let response = HolonLoaderController::new().load_set(&context, set)?;
+    assert_eq!(response.property_value("LoadCommitStatus")?, Some("Skipped".to_base_value()));
+    let errors = response.related_holons("HasLoadError")?;
+    assert!(errors.read()?.get_members().iter().any(|error| {
+        matches!(error.property_value("ErrorMessage"), Ok(Some(BaseValue::StringValue(message)))
+            if message.0.contains("requires a designated Space"))
+    }));
     Ok(())
 }

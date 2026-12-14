@@ -201,7 +201,10 @@ impl From<HolonError> for ResponseStatusCode {
             HolonError::ObsoleteSession => ResponseStatusCode::Conflict,
             HolonError::CacheError(_) => ResponseStatusCode::ServerError,
             HolonError::CommitFailure(_) => ResponseStatusCode::ServerError,
-            HolonError::ConductorError(_) => ResponseStatusCode::ServerError,
+            HolonError::ConductorError(_)
+            | HolonError::CommitAborted { .. }
+            | HolonError::PersistenceOutcomeUnknown(_) => ResponseStatusCode::ServerError,
+            HolonError::PersistenceNotExecuted(cause) => ResponseStatusCode::from(*cause),
             HolonError::DowncastFailure(_) => ResponseStatusCode::ServerError,
             HolonError::FailedToBorrow(_) => ResponseStatusCode::ServerError,
             HolonError::FailedToAcquireLock(_) => ResponseStatusCode::ServerError,

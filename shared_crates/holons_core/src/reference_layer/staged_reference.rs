@@ -2,7 +2,7 @@ use derive_new::new;
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use std::{fmt, sync::Arc};
-use tracing::{info, warn};
+use tracing::info;
 use type_names::relationship_names::{CoreRelationshipTypeName, ToRelationshipName};
 
 use crate::core_shared_objects::holon::{StagedState, ValidationState};
@@ -11,7 +11,7 @@ use crate::core_shared_objects::transactions::{
 };
 use crate::descriptors::{
     effective_relationships::relationship_declaration_for_assembly,
-    inheritance::described_by_descriptor, Descriptor,
+    inheritance::described_by_descriptor, Descriptor, RelationshipDescriptor, TargetBinding,
 };
 use crate::reference_layer::readable_impl::ReadableHolonImpl;
 use crate::reference_layer::writable_impl::WritableHolonImpl;
@@ -83,6 +83,7 @@ struct RelationshipMutationPolicy {
     effect: RelationshipMutationEffect,
     duplicate_policy: DuplicatePolicy,
     requires_occurrence_ids: bool,
+    fixed_binding: Option<TargetBinding>,
 }
 
 #[derive(new, Debug, Clone)]
@@ -101,19 +102,13 @@ impl StagedRefAccessKey {
 }
 
 impl StagedReference {
-    /// Sets a described staged holon's sole `OwnedBy` target to the current HolonSpace.
-    /// Called during create/clone staging and descriptor attachment.
-    ///
-    /// Existing sole ownership by the current space is a no-op. Otherwise, inherited ownership
-    /// is replaced on the staged copy. Creates retain their lifecycle; updates classify the
-    /// replacement through the effective `OwnedBy` declaration's `IsDefinitional` value.
-    /// Relationship targets are not stamped or versioned by this operation.
-    ///
-    /// Without a subject descriptor or a current space, authored ownership is left unchanged.
-    /// Creates may be stamped during descriptor assembly; updates require the effective
-    /// `OwnedBy` declaration and propagate classification errors before changing ownership.
+    /// Stamps Home Space on a new lineage. Updates retain their saved ownership,
+    /// even when staged while a different Space is designated.
     pub(crate) fn ensure_current_space_ownership(&mut self) -> Result<(), HolonError> {
         self.is_accessible(AccessType::Write)?;
+        if self.staged_state()? != StagedState::ForCreate {
+            return Ok(());
+        }
         let source = HolonReference::Staged(self.clone());
         match source.holon_descriptor() {
             Ok(_) => {}
@@ -124,7 +119,6 @@ impl StagedReference {
         let Some(space) = self.context_handle.context().get_space_holon()? else {
             return Ok(());
         };
-        let space_id = space.holon_id()?;
         let relationship_name = CoreRelationshipTypeName::OwnedBy.as_relationship_name();
         let owned_by = source.related_holons(&relationship_name)?;
         let owners = owned_by
@@ -132,19 +126,14 @@ impl StagedReference {
             .map_err(|error| HolonError::FailedToAcquireLock(format!("{error}")))?
             .get_members()
             .clone();
-        // An unsaved owner cannot be the current space, so it is replaced rather than an error.
-        if owners.len() == 1 && owners[0].holon_id().is_ok_and(|owner_id| owner_id == space_id) {
+        if owners.len() == 1
+            && owners[0].relationship_target_identity(TargetBinding::Version)?
+                == space.relationship_target_identity(TargetBinding::Version)?
+        {
             return Ok(());
         }
 
-        let effect = if self.staged_state()? == StagedState::ForCreate {
-            RelationshipMutationEffect::PreserveLifecycle
-        } else {
-            RelationshipMutationEffect::from_definitional(
-                relationship_declaration_for_assembly(&source, relationship_name.clone())?
-                    .is_definitional()?,
-            )
-        };
+        let effect = RelationshipMutationEffect::PreserveLifecycle;
         let existing_entries = Self::related_holons_with_keys(owners)?;
         let current_entries = Self::related_holons_with_keys(vec![space])?;
         // Replace cloned ownership rather than adding a second owner. The saved
@@ -163,9 +152,20 @@ impl StagedReference {
                 effect,
                 duplicate_policy: DuplicatePolicy::Ungoverned,
                 requires_occurrence_ids: false,
+                fixed_binding: None,
             },
         )?;
         Ok(())
+    }
+
+    /// Before the bootstrap type exists only an untouched, first-publication
+    /// candidate may be designated. Compare the entire restored creation state.
+    pub(crate) fn is_empty_creation(&self) -> Result<bool, HolonError> {
+        let candidate = self.get_rc_holon()?;
+        let candidate =
+            candidate.read().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+        Ok(matches!(&*candidate, Holon::Staged(staged)
+            if staged == &crate::core_shared_objects::holon::StagedHolon::new_for_create()))
     }
 
     /// Marks the underlying StagedHolon that is referenced as 'Abandoned'
@@ -178,6 +178,7 @@ impl StagedReference {
         &self,
         _context: &Arc<TransactionContext>,
     ) -> Result<(), HolonError> {
+        self.bound_context().ensure_staging_allowed()?;
         // Get access to the source holon
         let rc_holon = self.get_rc_holon()?;
 
@@ -221,30 +222,7 @@ impl StagedReference {
         self.get_rc_holon()
     }
 
-    /// Returns errors recorded while committing this staged holon.
-    ///
-    /// Commit implementations attach per-holon failures here so callers can
-    /// project them into their own response or diagnostic representation.
-    pub fn commit_errors(&self) -> Result<Vec<HolonError>, HolonError> {
-        let rc_holon = self.get_rc_holon()?;
-        let holon = rc_holon.read().map_err(|error| {
-            HolonError::FailedToAcquireLock(format!(
-                "Failed to acquire staged holon read lock for commit errors: {error}"
-            ))
-        })?;
-
-        match &*holon {
-            Holon::Staged(staged_holon) => Ok(staged_holon.errors().to_vec()),
-            other => Err(HolonError::InvalidType(format!(
-                "StagedReference points to a non-staged holon: {other:?}"
-            ))),
-        }
-    }
-
     /// Classifies the validation, node-persistence, and `CommitsAttempted` workset.
-    ///
-    /// Pass 2 relationship persistence has separate, wider eligibility: already committed
-    /// entries may still need relationship persistence on retry.
     pub fn is_live_validation_candidate(&self) -> Result<bool, HolonError> {
         match self.staged_state()? {
             StagedState::ForCreate
@@ -410,6 +388,23 @@ impl StagedReference {
         }
     }
 
+    /// Resolve the persisted lookup scope even when a staged edit has no published version yet.
+    pub fn saved_lookup_id(&self) -> Result<Option<LocalId>, HolonError> {
+        let (state, source) = self.staged_state_and_source()?;
+        match state {
+            StagedState::Committed(id) => Ok(Some(id)),
+            StagedState::ForCreate if source.is_none() => Ok(None),
+            StagedState::ForUpdate
+            | StagedState::ForUpdateGraphOnly
+            | StagedState::ForUpdateNewVersion
+                if source.is_some() =>
+            {
+                Ok(source)
+            }
+            _ => Err(HolonError::InvalidState("Invalid staged lookup scope".into())),
+        }
+    }
+
     /// Snapshots lifecycle state and exact saved source under one lock for identity resolution.
     pub(crate) fn staged_state_and_source(
         &self,
@@ -525,6 +520,76 @@ impl StagedReference {
         }
     }
 
+    fn require_versioning_permission(&self) -> Result<(), HolonError> {
+        if matches!(self.staged_state()?, StagedState::ForUpdate | StagedState::ForUpdateGraphOnly)
+            && !self.holon_descriptor()?.instance_versioning_allowed_for_assembly()?
+        {
+            return Err(HolonError::InvalidState(format!(
+                "The governing type prohibits publishing a successor of {}",
+                self.reference_id_string()
+            )));
+        }
+        Ok(())
+    }
+
+    /// The governor itself must remain exact even when the proposed descriptor
+    /// supplies weaker or incomplete relationship policies.
+    fn governor_edge(name: &RelationshipName) -> bool {
+        *name == CoreRelationshipTypeName::DescribedBy.as_relationship_name()
+    }
+
+    fn check_governor(&self, proposed: &[HolonReference]) -> Result<(), HolonError> {
+        let denied = || {
+            Self::fixed_membership_error(
+                &CoreRelationshipTypeName::DescribedBy.as_relationship_name(),
+            )
+        };
+        let existing = HolonReference::from(self)
+            .get_descriptor()?
+            .ok_or_else(denied)?
+            .relationship_target_identity(TargetBinding::Version)?;
+        for target in proposed {
+            if target.relationship_target_identity(TargetBinding::Version)? != existing {
+                return Err(denied());
+            }
+        }
+        Ok(())
+    }
+
+    fn fixed_membership_error(name: &RelationshipName) -> HolonError {
+        HolonError::InvalidRelationship(
+            name.to_string(),
+            "Membership was fixed at first Commit".into(),
+        )
+    }
+
+    fn fixed_binding(
+        &self,
+        declaration: &RelationshipDescriptor,
+    ) -> Result<Option<TargetBinding>, HolonError> {
+        if self.staged_state()? == StagedState::ForCreate {
+            return Ok(None);
+        }
+        if declaration.prepare_declared_membership_fixed()?? {
+            return Ok(Some(declaration.target_binding()?));
+        }
+        Ok(None)
+    }
+
+    fn targets_for_binding(
+        &self,
+        name: &RelationshipName,
+        binding: TargetBinding,
+    ) -> Result<HashSet<HolonReference>, HolonError> {
+        let members = self
+            .related_holons(name)?
+            .read()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
+            .get_members()
+            .clone();
+        members.iter().map(|member| member.relationship_target_identity(binding)).collect()
+    }
+
     fn relationship_mutation_policy(
         &self,
         relationship_name: &RelationshipName,
@@ -545,6 +610,7 @@ impl StagedReference {
                         effect: RelationshipMutationEffect::PreserveLifecycle,
                         duplicate_policy: DuplicatePolicy::Ungoverned,
                         requires_occurrence_ids: false,
+                        fixed_binding: None,
                     });
                 }
                 Err(
@@ -560,6 +626,7 @@ impl StagedReference {
                             effect: RelationshipMutationEffect::PreserveLifecycle,
                             duplicate_policy: DuplicatePolicy::Ungoverned,
                             requires_occurrence_ids: false,
+                            fixed_binding: None,
                         });
                     }
 
@@ -568,9 +635,8 @@ impl StagedReference {
                 Err(err) => return Err(err),
             };
 
-        let duplicate_policy = DuplicatePolicy::Enforced {
-            allows_duplicates: relationship_descriptor.allows_duplicates()?,
-        };
+        let allows_duplicates = relationship_descriptor.allows_duplicates()?;
+        let duplicate_policy = DuplicatePolicy::Enforced { allows_duplicates };
         let effect = if staged_state == StagedState::ForCreate {
             RelationshipMutationEffect::PreserveLifecycle
         } else {
@@ -582,8 +648,8 @@ impl StagedReference {
         Ok(RelationshipMutationPolicy {
             effect,
             duplicate_policy,
-            requires_occurrence_ids: relationship_descriptor.is_ordered()?
-                || relationship_descriptor.allows_duplicates()?,
+            requires_occurrence_ids: relationship_descriptor.is_ordered()? || allows_duplicates,
+            fixed_binding: self.fixed_binding(&relationship_descriptor)?,
         })
     }
 
@@ -594,18 +660,25 @@ impl StagedReference {
     fn classify_relationship_removal(
         &self,
         relationship_name: &RelationshipName,
-    ) -> Result<RelationshipMutationEffect, HolonError> {
+    ) -> Result<(RelationshipMutationEffect, Option<TargetBinding>), HolonError> {
         if self.staged_state()? == StagedState::ForCreate {
-            return Ok(RelationshipMutationEffect::PreserveLifecycle);
+            return Ok((RelationshipMutationEffect::PreserveLifecycle, None));
+        }
+        if Self::governor_edge(relationship_name) {
+            return Ok((
+                RelationshipMutationEffect::PreserveLifecycle,
+                Some(TargetBinding::Version),
+            ));
         }
 
         let source_ref = HolonReference::Staged(self.clone());
         match relationship_declaration_for_assembly(&source_ref, relationship_name.clone()) {
-            Ok(relationship_descriptor) => Ok(RelationshipMutationEffect::from_definitional(
-                relationship_descriptor.is_definitional()?,
+            Ok(declaration) => Ok((
+                RelationshipMutationEffect::from_definitional(declaration.is_definitional()?),
+                self.fixed_binding(&declaration)?,
             )),
             Err(HolonError::DescriptorDeclarationNotFound { .. }) => {
-                Ok(RelationshipMutationEffect::PreserveLifecycle)
+                Ok((RelationshipMutationEffect::PreserveLifecycle, None))
             }
             Err(error) => Err(error),
         }
@@ -691,6 +764,19 @@ impl StagedReference {
         entries: Vec<(HolonReference, Option<MapString>)>,
         policy: RelationshipMutationPolicy,
     ) -> Result<(), HolonError> {
+        if let Some(binding) = policy.fixed_binding {
+            let present = self.targets_for_binding(&relationship_name, binding)?;
+            for (target, _) in entries {
+                if !matches!(
+                    policy.duplicate_policy,
+                    DuplicatePolicy::Enforced { allows_duplicates: false }
+                ) || !present.contains(&target.relationship_target_identity(binding)?)
+                {
+                    return Err(Self::fixed_membership_error(&relationship_name));
+                }
+            }
+            return Ok(());
+        }
         let entries = match policy.duplicate_policy {
             DuplicatePolicy::Enforced { allows_duplicates: false } => {
                 self.filter_duplicate_disallowed_entries(&relationship_name, entries)?
@@ -702,6 +788,10 @@ impl StagedReference {
 
         if entries.is_empty() && !policy.requires_occurrence_ids {
             return Ok(());
+        }
+
+        if !entries.is_empty() && policy.effect == RelationshipMutationEffect::DefinitionalChange {
+            self.require_versioning_permission()?;
         }
 
         let rc_holon = self.get_rc_holon()?;
@@ -741,6 +831,12 @@ impl StagedReference {
         entries: Vec<(HolonReference, Option<MapString>)>,
         effect: RelationshipMutationEffect,
     ) -> Result<(), HolonError> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        if effect == RelationshipMutationEffect::DefinitionalChange {
+            self.require_versioning_permission()?;
+        }
         let rc_holon = self.get_rc_holon()?;
         let mut holon_mut = rc_holon.write().map_err(|e| {
             HolonError::FailedToAcquireLock(format!(
@@ -777,109 +873,69 @@ impl StagedReference {
                 effect: RelationshipMutationEffect::PreserveLifecycle,
                 duplicate_policy: DuplicatePolicy::Ungoverned,
                 requires_occurrence_ids: false,
+                fixed_binding: None,
             },
         )
     }
 
-    /// Adds relationship targets without relationship authorization or duplicate-policy enforcement.
-    ///
-    /// This is a narrowly scoped escape hatch for descriptor-graph construction
-    /// paths, such as loader Pass-2 bootstrap writes, where the self-describing
-    /// relationship declarations may not exist yet. Creates retain authored input.
-    /// Updates skip targets already present and preserve lifecycle during assembly.
-    /// After assembling relationships, producers must account for net additions with
-    /// [`Self::account_for_assembled_relationship_change`]. Commit validates authored
-    /// input independently, including undeclared relationships. Ordinary runtime mutation
-    /// must use [`crate::reference_layer::WritableHolon::add_related_holons`]
-    /// so #516 duplicate policy, metadata failures, and inverse-name rejection
-    /// are enforced.
+    /// Accepts authored input while a new descriptor graph is still being assembled.
+    /// Existing update candidates enforce saved relationship contracts and ignore exact
+    /// replays. An unlicensed name remains authored input for Commit diagnostics.
     pub fn add_related_holons_ungoverned<T: ToRelationshipName>(
         &mut self,
         relationship_name: T,
         holons: Vec<HolonReference>,
     ) -> Result<&mut Self, HolonError> {
         self.is_accessible(AccessType::Write)?;
-        let relationship_name = relationship_name.to_relationship_name();
-        let mut entries = Self::related_holons_with_keys(holons)?;
-        let state = self.staged_state()?;
-        if state != StagedState::ForCreate {
-            // Snapshot targets before mutation to avoid retaining a collection lock.
-            let collection = self.related_holons(&relationship_name)?;
-            let mut present = collection
+        let name = relationship_name.to_relationship_name();
+        if self.staged_state()? != StagedState::ForCreate {
+            if Self::governor_edge(&name) {
+                return self.add_related_holons_impl(name, holons);
+            }
+            let mut targets = self
+                .related_holons(&name)?
                 .read()
                 .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
                 .get_members()
                 .clone();
-            entries.retain(|(target, _)| {
-                if present.iter().any(|existing| Self::same_relationship_target(existing, target)) {
-                    false
-                } else {
-                    present.push(target.clone());
+            let additions = holons
+                .into_iter()
+                .filter(|target| {
+                    if targets
+                        .iter()
+                        .any(|existing| Self::same_relationship_target(existing, target))
+                    {
+                        return false;
+                    }
+                    targets.push(target.clone());
                     true
-                }
-            });
-        }
-        self.add_related_holons_with_classification(
-            relationship_name,
-            entries,
-            RelationshipMutationPolicy {
-                effect: RelationshipMutationEffect::PreserveLifecycle,
-                duplicate_policy: DuplicatePolicy::Ungoverned,
-                requires_occurrence_ids: false,
-            },
-        )?;
-        Ok(self)
-    }
-
-    /// Accounts for a net relationship addition after the producer has assembled its graph.
-    ///
-    /// Assembly-only: call once per changed relationship after all declaration edges are
-    /// authored, never for a replay that added no targets. Undeclared names preserve
-    /// lifecycle and remain subject to Commit rejection. Other classification failures
-    /// are diagnosed and conservatively version-producing. This establishes no validity
-    /// or descriptor-readiness guarantee and never demotes an existing new version.
-    pub fn account_for_assembled_relationship_change<T: ToRelationshipName>(
-        &self,
-        relationship_name: T,
-    ) -> Result<(), HolonError> {
-        self.is_accessible(AccessType::Write)?;
-        if matches!(self.staged_state()?, StagedState::ForCreate | StagedState::ForUpdateNewVersion)
-        {
-            return Ok(());
-        }
-        let relationship_name = relationship_name.to_relationship_name();
-        let source = HolonReference::from(self.clone());
-        let classification =
-            match relationship_declaration_for_assembly(&source, relationship_name.clone()) {
-                Ok(declaration) => declaration.is_definitional(),
-                Err(HolonError::DescriptorDeclarationNotFound { kind, name, .. })
-                    if kind == "relationship" && name == relationship_name.to_string() =>
-                {
-                    return Ok(())
-                }
-                Err(error) => Err(error),
-            };
-        let is_definitional = match classification {
-            Ok(value) => value,
-            Err(error) => {
-                warn!(
-                    source = %self.reference_id_string(),
-                    relationship = %relationship_name,
-                    ?error,
-                    "Assembly mutation classification failed; preserving the change in a new version"
-                );
-                true
+                })
+                .collect::<Vec<_>>();
+            if additions.is_empty() {
+                return Ok(self);
             }
-        };
-        let holon = self.get_rc_holon()?;
-        let mut guard =
-            holon.write().map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
-        match &mut *guard {
-            Holon::Staged(staged) => staged.note_relationship_mutation(is_definitional),
-            _ => Err(HolonError::InvalidType(
-                "Expected a staged holon for assembly accounting".into(),
-            )),
+            match self.relationship_mutation_policy(&name) {
+                Ok(mut policy) => {
+                    if policy.fixed_binding.is_none() {
+                        // Assembly retains distinct authored occurrences even when their keys match.
+                        policy.duplicate_policy = DuplicatePolicy::Ungoverned;
+                    }
+                    self.add_related_holons_with_classification(
+                        name,
+                        Self::related_holons_with_keys(additions)?,
+                        policy,
+                    )?;
+                }
+                Err(HolonError::DescriptorDeclarationNotFound { .. }) => {
+                    // Unlicensed assembly input remains subject to Commit validation.
+                    self.add_related_holons_without_classification(name, additions)?;
+                }
+                Err(error) => return Err(error),
+            }
+        } else {
+            self.add_related_holons_without_classification(name, holons)?;
         }
+        Ok(self)
     }
 
     /// Compares runtime identity, including committed handles for the same saved version.
@@ -1074,6 +1130,9 @@ impl ReadableHolonImpl for StagedReference {
     }
 
     fn is_accessible_impl(&self, access_type: AccessType) -> Result<(), HolonError> {
+        if matches!(access_type, AccessType::Write) {
+            self.bound_context().ensure_staging_allowed()?;
+        }
         let rc_holon = self.get_rc_holon()?;
         let holon = rc_holon.read().map_err(|e| {
             HolonError::FailedToAcquireLock(format!(
@@ -1102,6 +1161,13 @@ impl WritableHolonImpl for StagedReference {
         holons: Vec<HolonReference>,
     ) -> Result<&mut Self, HolonError> {
         self.is_accessible(AccessType::Write)?;
+        if self.staged_state()? != StagedState::ForCreate && Self::governor_edge(&relationship_name)
+        {
+            if !holons.is_empty() {
+                self.check_governor(&holons)?;
+            }
+            return Ok(self);
+        }
         let policy = self.relationship_mutation_policy(&relationship_name)?;
         // Precompute keys before taking the holon write lock to avoid re-entrant locking on self-edges.
         let holons_with_keys = Self::related_holons_with_keys(holons)?;
@@ -1117,7 +1183,32 @@ impl WritableHolonImpl for StagedReference {
         holons: Vec<HolonReference>,
     ) -> Result<&mut Self, HolonError> {
         self.is_accessible(AccessType::Write)?;
-        let effect = self.classify_relationship_removal(&relationship_name)?;
+        let (effect, binding) = self.classify_relationship_removal(&relationship_name)?;
+        if let Some(binding) = binding {
+            let present = self.targets_for_binding(&relationship_name, binding)?;
+            for target in holons {
+                if present.contains(&target.relationship_target_identity(binding)?) {
+                    return Err(Self::fixed_membership_error(&relationship_name));
+                }
+            }
+            return Ok(self);
+        }
+        if holons.is_empty() {
+            return Ok(self);
+        }
+        let present = self.related_holons(&relationship_name)?.read()?.get_members().clone();
+        // Remove the stored representation so both the collection and its delta
+        // address the same exact version, including a saved-backed staged alias.
+        let requested = holons
+            .iter()
+            .map(|target| target.relationship_target_identity(TargetBinding::Version))
+            .collect::<Result<HashSet<_>, _>>()?;
+        let mut holons = Vec::new();
+        for member in present {
+            if requested.contains(&member.relationship_target_identity(TargetBinding::Version)?) {
+                holons.push(member);
+            }
+        }
         let holons_with_keys = Self::related_holons_with_keys(holons)?;
         info!(
             "Removing {:?} related holons from relationship: {:?}",
@@ -1139,6 +1230,10 @@ impl WritableHolonImpl for StagedReference {
         value: BaseValue,
     ) -> Result<&mut Self, HolonError> {
         self.is_accessible(AccessType::Write)?;
+        if self.property_value(&property)?.as_ref() == Some(&value) {
+            return Ok(self);
+        }
+        self.require_versioning_permission()?;
         let rc_holon = self.get_rc_holon()?;
         let mut holon_mut = rc_holon.write().map_err(|e| {
             HolonError::FailedToAcquireLock(format!(
@@ -1154,6 +1249,10 @@ impl WritableHolonImpl for StagedReference {
 
     fn remove_property_value_impl(&mut self, name: PropertyName) -> Result<&mut Self, HolonError> {
         self.is_accessible(AccessType::Write)?;
+        if self.property_value(&name)?.is_none() {
+            return Ok(self);
+        }
+        self.require_versioning_permission()?;
         let rc_holon = self.get_rc_holon()?;
         let mut holon_mut = rc_holon.write().map_err(|e| {
             HolonError::FailedToAcquireLock(format!(
@@ -1172,13 +1271,16 @@ impl WritableHolonImpl for StagedReference {
     ) -> Result<(), HolonError> {
         self.is_accessible(AccessType::Write)?;
 
-        // Look up the existing descriptor(s) on THIS holon, not on the descriptor.
-        let self_ref = HolonReference::Staged(self.clone());
-        let existing_descriptor_option = self_ref.get_descriptor()?;
-
+        if self.staged_state()? != StagedState::ForCreate {
+            return self.check_governor(std::slice::from_ref(&descriptor_reference));
+        }
+        let existing_descriptor_option = HolonReference::from(&*self).get_descriptor()?;
         if existing_descriptor_option
             .as_ref()
-            .is_some_and(|existing| Self::same_relationship_target(existing, &descriptor_reference))
+            .map(|existing| existing.relationship_target_identity(TargetBinding::Version))
+            .transpose()?
+            .as_ref()
+            == Some(&descriptor_reference.relationship_target_identity(TargetBinding::Version)?)
         {
             return self.ensure_current_space_ownership();
         }
@@ -1191,15 +1293,14 @@ impl WritableHolonImpl for StagedReference {
             )?;
         }
 
-        // DescribedBy defines the subject's contract. A changed descriptor is
-        // version-producing even before the new contract can be traversed.
         self.add_related_holons_with_classification(
             CoreRelationshipTypeName::DescribedBy.as_relationship_name(),
             Self::related_holons_with_keys(vec![descriptor_reference])?,
             RelationshipMutationPolicy {
-                effect: RelationshipMutationEffect::DefinitionalChange,
+                effect: RelationshipMutationEffect::PreserveLifecycle,
                 duplicate_policy: DuplicatePolicy::Ungoverned,
                 requires_occurrence_ids: false,
+                fixed_binding: None,
             },
         )?;
 
@@ -1326,7 +1427,6 @@ mod tests {
             original.touched_relationship_names().clone(),
             original.pending_relationship_deltas().clone(),
             original.relationship_commit_scope(),
-            vec![HolonError::NotImplemented("persistence failure".into())],
         );
         *holon = Holon::Staged(restored);
         Ok(staged)
@@ -1359,10 +1459,6 @@ mod tests {
                 )?;
                 assert_eq!(staged.validation_state()?, ValidationState::Invalid);
                 assert_eq!(staged.validation_findings()?, vec![validation_finding()]);
-                assert_eq!(
-                    staged.commit_errors()?,
-                    vec![HolonError::NotImplemented("persistence failure".into())]
-                );
                 assert_eq!(staged.staged_state()?, state);
             }
         }
@@ -1548,13 +1644,13 @@ mod tests {
     ) -> Result<RelationshipPairFixture, HolonError> {
         let declared_type = context.mutation().stage_new_holon(new_descriptor_holon(
             context,
-            "declared-relationship-type",
+            "DeclaredRelationshipType.RelationshipType",
             &core_holon_type_name(CoreHolonTypeName::DeclaredRelationshipType),
             "Relationship",
         )?)?;
         let inverse_type = context.mutation().stage_new_holon(new_descriptor_holon(
             context,
-            "inverse-relationship-type",
+            "InverseRelationshipType.RelationshipType",
             &core_holon_type_name(CoreHolonTypeName::InverseRelationshipType),
             "Relationship",
         )?)?;
@@ -1714,7 +1810,34 @@ mod tests {
     }
 
     #[test]
-    fn descriptor_replacement_versions_updates_and_same_descriptor_is_a_noop(
+    fn non_versionable_updates_refuse_definitional_edits_and_allow_graph_edits(
+    ) -> Result<(), HolonError> {
+        for is_definitional in [false, true] {
+            let context = build_context();
+            let (mut descriptor, _) =
+                staged_relationship_descriptor(&context, "AuthoredBy", Some(is_definitional))?;
+            descriptor
+                .with_property_value(CorePropertyTypeName::InstanceVersioningAllowed, false)?;
+            let mut source = staged_update_source(&context, descriptor)?;
+            let target = staged_target(&context, "target")?;
+            let result = source.add_related_holons("AuthoredBy", vec![target.into()]);
+            if is_definitional {
+                assert!(
+                    matches!(result, Err(HolonError::InvalidState(message)) if message.contains("prohibits publishing"))
+                );
+                assert_eq!(source.staged_state()?, StagedState::ForUpdate);
+                assert_eq!(relationship_member_count(&source, "AuthoredBy")?, 0);
+            } else {
+                result?;
+                assert_eq!(source.staged_state()?, StagedState::ForUpdateGraphOnly);
+                assert_eq!(relationship_member_count(&source, "AuthoredBy")?, 1);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn saved_descriptor_replacement_is_refused_and_exact_reattachment_is_a_noop(
     ) -> Result<(), HolonError> {
         for graph_only in [false, true] {
             let context = build_context();
@@ -1727,50 +1850,29 @@ mod tests {
             let state = source.staged_state()?;
             let properties = source.raw_holon_clone_model()?.properties;
             let edge = source.related_holons(CoreRelationshipTypeName::DescribedBy)?;
-            source.with_descriptor(descriptor.into())?;
+            source.with_descriptor(descriptor.clone().into())?;
+            source.add_related_holons(
+                CoreRelationshipTypeName::DescribedBy,
+                vec![descriptor.clone().into(), descriptor.into()],
+            )?;
             assert_eq!(source.staged_state()?, state);
             assert!(same_collection(
                 &edge,
                 &source.related_holons(CoreRelationshipTypeName::DescribedBy)?
             ));
 
-            source.with_descriptor(target_type.clone().into())?;
-            assert_eq!(source.staged_state()?, StagedState::ForUpdateNewVersion);
+            assert!(matches!(
+                source.with_descriptor(target_type.into()),
+                Err(HolonError::InvalidRelationship(..))
+            ));
+            assert_eq!(source.staged_state()?, state);
             assert_eq!(source.raw_holon_clone_model()?.properties, properties);
-            assert_eq!(HolonReference::from(&source).get_descriptor()?, Some(target_type.into()));
+            assert!(same_collection(
+                &edge,
+                &source.related_holons(CoreRelationshipTypeName::DescribedBy)?
+            ));
             assert_eq!(relationship_member_count(&source, "DescribedBy")?, 1);
         }
-        Ok(())
-    }
-
-    #[test]
-    fn ownership_addition_on_same_descriptor_update_is_version_producing() -> Result<(), HolonError>
-    {
-        let space_id = LocalId(vec![210]);
-        let mut properties = PropertyMap::new();
-        properties.insert(
-            CorePropertyTypeName::Key.as_property_name(),
-            BaseValue::StringValue(MapString("space".into())),
-        );
-        let context = build_context_with_saved_holons(
-            vec![crate::core_shared_objects::holon::SavedHolon::new(
-                space_id.clone(),
-                properties,
-                None,
-                base_types::MapInteger(1),
-            )],
-            std::collections::HashMap::new(),
-        );
-        let (descriptor, _) = staged_relationship_descriptor(&context, "OwnedBy", Some(true))?;
-        let mut source = staged_update_source(&context, descriptor.clone())?;
-        context.set_space_holon_id(HolonId::Local(space_id))?;
-        source.with_descriptor(descriptor.clone().into())?;
-        assert_eq!(source.staged_state()?, StagedState::ForUpdateNewVersion);
-        assert_eq!(relationship_member_count(&source, "OwnedBy")?, 1);
-        force_staged_reference_for_update(&context, &source)?;
-        source.with_descriptor(descriptor.into())?;
-        assert_eq!(source.staged_state()?, StagedState::ForUpdate);
-        assert_eq!(relationship_member_count(&source, "OwnedBy")?, 1);
         Ok(())
     }
 
@@ -1787,7 +1889,7 @@ mod tests {
             (211, "original-space", "HolonSpace"),
             (212, "owned-type", "OwnedType"),
             (213, "owned-by", "OwnedBy"),
-            (214, "declared-root", "DeclaredRelationshipType"),
+            (214, "DeclaredRelationshipType.RelationshipType", "DeclaredRelationshipType"),
             (215, "saved-source", "SavedSource"),
             (216, "related-to", "RelatedTo"),
             (217, "described-by", "DescribedBy"),
@@ -1822,6 +1924,10 @@ mod tests {
                 CorePropertyTypeName::AllowsDuplicates.as_property_name(),
                 BaseValue::BooleanValue(base_types::MapBoolean(false)),
             );
+            properties.insert(
+                CorePropertyTypeName::MembershipFixedAtFirstCommit.as_property_name(),
+                BaseValue::BooleanValue(base_types::MapBoolean(byte == 213 || byte == 217)),
+            );
             SavedHolon::new(LocalId(vec![byte]), properties, None, base_types::MapInteger(1))
         })
         .collect();
@@ -1852,7 +1958,7 @@ mod tests {
     }
 
     #[test]
-    fn ownership_stamping_replaces_inherited_owners_without_changing_saved_source(
+    fn update_retains_established_ownership_under_a_different_designated_space(
     ) -> Result<(), HolonError> {
         for owners in [&[211][..], &[210, 211][..], &[210, 210][..]] {
             let (context, saved) = ownership_fixture(owners, Some(true));
@@ -1862,17 +1968,14 @@ mod tests {
             let mut staged = context.mutation().stage_new_version(saved)?;
             assert_eq!(staged.staged_state()?, StagedState::ForUpdate);
             staged.with_descriptor(original.get_descriptor()?.expect("saved descriptor"))?;
-            assert_eq!(staged.staged_state()?, StagedState::ForUpdateNewVersion);
-            assert_eq!(
-                owner_ids(&HolonReference::from(&staged))?,
-                vec![HolonId::Local(LocalId(vec![210]))]
-            );
+            assert_eq!(staged.staged_state()?, StagedState::ForUpdate);
+            assert_eq!(owner_ids(&HolonReference::from(&staged))?, original_owners);
             assert_eq!(staged.versioned_source_id()?, Some(LocalId(vec![215])));
             assert_eq!(staged.into_model()?.property_map, before);
             assert_eq!(owner_ids(&original)?, original_owners);
             assert_eq!(original.into_model()?.property_map, before);
             staged.ensure_current_space_ownership()?;
-            assert_eq!(relationship_member_count(&staged, "OwnedBy")?, 1);
+            assert_eq!(owner_ids(&HolonReference::from(&staged))?, original_owners);
         }
         Ok(())
     }
@@ -1920,39 +2023,6 @@ mod tests {
     }
 
     #[test]
-    fn ownership_classification_errors_preserve_inherited_ownership() -> Result<(), HolonError> {
-        let (context, _) = ownership_fixture(&[211], None);
-        let mut transient = new_test_holon(&context, "malformed-contract-subject")?;
-        transient.add_related_holons(
-            CoreRelationshipTypeName::OwnedBy,
-            vec![HolonReference::smart_from_id(
-                context.space_read_handle(),
-                HolonId::Local(LocalId(vec![211])),
-            )],
-        )?;
-        let mut staged = context.mutation().stage_new_holon(transient)?;
-        force_staged_reference_for_update(&context, &staged)?;
-        // Attach the malformed contract after staging so this test reaches ownership accounting.
-        staged.add_related_holons_ungoverned(
-            CoreRelationshipTypeName::DescribedBy,
-            vec![HolonReference::smart_from_id(
-                context.space_read_handle(),
-                HolonId::Local(LocalId(vec![212])),
-            )],
-        )?;
-        assert!(matches!(
-            staged.ensure_current_space_ownership(),
-            Err(HolonError::EmptyField(name)) if name == "IsDefinitional"
-        ));
-        assert_eq!(staged.staged_state()?, StagedState::ForUpdate);
-        assert_eq!(
-            owner_ids(&HolonReference::from(staged))?,
-            vec![HolonId::Local(LocalId(vec![211]))]
-        );
-        Ok(())
-    }
-
-    #[test]
     fn assembly_updates_account_only_for_new_targets() -> Result<(), HolonError> {
         for is_definitional in [false, true] {
             let context = build_context();
@@ -1978,9 +2048,6 @@ mod tests {
                     vec![existing.clone().into(), added.clone().into(), added.clone().into()],
                 )?;
                 assert_eq!(relationship_member_count(&source, "AuthoredBy")?, 2);
-                if source.staged_state()? == StagedState::ForUpdate {
-                    source.account_for_assembled_relationship_change("AuthoredBy")?;
-                }
                 assert_eq!(
                     source.staged_state()?,
                     if is_definitional {
@@ -1996,7 +2063,7 @@ mod tests {
     }
 
     #[test]
-    fn assembly_updates_conservatively_version_unresolved_classification() -> Result<(), HolonError>
+    fn assembly_updates_refuse_unresolved_classification_before_mutating() -> Result<(), HolonError>
     {
         for metadata in [None, Some(BaseValue::StringValue(MapString("invalid".into())))] {
             let context = build_context();
@@ -2008,17 +2075,12 @@ mod tests {
             )?;
             let mut source = staged_update_source(&context, descriptor)?;
             let target = staged_target(&context, "target")?;
-            source.add_related_holons_ungoverned("AuthoredBy", vec![target.clone().into()])?;
-            assert_eq!(source.staged_state()?, StagedState::ForUpdate);
-            source.account_for_assembled_relationship_change("AuthoredBy")?;
-            assert_eq!(source.staged_state()?, StagedState::ForUpdateNewVersion);
-            assert_eq!(relationship_member_count(&source, "AuthoredBy")?, 1);
-
-            force_staged_reference_for_update(&context, &source)?;
-            source.add_related_holons_ungoverned("AuthoredBy", vec![target.clone().into()])?;
+            assert!(source
+                .add_related_holons_ungoverned("AuthoredBy", vec![target.clone().into()])
+                .is_err());
+            assert_eq!(relationship_member_count(&source, "AuthoredBy")?, 0);
             assert_eq!(source.staged_state()?, StagedState::ForUpdate);
             source.add_related_holons_ungoverned("Unknown", vec![target.into()])?;
-            source.account_for_assembled_relationship_change("Unknown")?;
             assert_eq!(source.staged_state()?, StagedState::ForUpdate);
         }
         Ok(())
@@ -2152,6 +2214,75 @@ mod tests {
 
         assert_eq!(relationship_member_count(&staged_source, "UndeclaredRelationship")?, 0);
         assert!(staged_source.is_in_state(&context, StagedState::ForCreate)?);
+        Ok(())
+    }
+
+    #[test]
+    fn graph_edits_retain_occurrences_and_successor_promotion_renews_them_once(
+    ) -> Result<(), HolonError> {
+        for ordered in [true, false] {
+            let context = build_context();
+            let (source_type, _) =
+                staged_relationship_descriptor(&context, "AuthoredBy", Some(false))?;
+            let mut relationship = source_type
+                .related_holons(CoreRelationshipTypeName::InstanceRelationships)?
+                .read()?
+                .get_by_index(0)?;
+            relationship
+                .with_property_value(CorePropertyTypeName::IsOrdered, ordered)?
+                .with_property_value(CorePropertyTypeName::AllowsDuplicates, !ordered)?;
+            let mut source =
+                context.mutation().stage_new_holon(new_test_holon(&context, "source")?)?;
+            source.with_descriptor(source_type.into())?;
+            let first = staged_target(&context, "first")?;
+            let second = if ordered { staged_target(&context, "second")? } else { first.clone() };
+            source.add_related_holons("AuthoredBy", vec![first.into(), second.into()])?;
+            let before = source.related_holons("AuthoredBy")?.snapshot()?;
+            let original = before.occurrence_ids().unwrap();
+            assert_eq!(original.len(), 2);
+            force_staged_reference_for_update(&context, &source)?;
+            source
+                .add_related_holons("AuthoredBy", vec![staged_target(&context, "third")?.into()])?;
+            assert_eq!(source.staged_state()?, StagedState::ForUpdateGraphOnly);
+            let graph = source.related_holons("AuthoredBy")?.snapshot()?;
+            assert_eq!(&graph.occurrence_ids().unwrap()[..2], original);
+            source.with_property_value("Title", "successor")?;
+            let successor = source.related_holons("AuthoredBy")?.snapshot()?;
+            assert_eq!(successor.get_members(), graph.get_members());
+            let ids = successor.occurrence_ids().unwrap();
+            assert_eq!(ids.len(), 3);
+            assert!(ids.iter().all(|id| !graph.occurrence_ids().unwrap().contains(id)));
+            source.with_property_value("Title", "another edit")?;
+            assert_eq!(
+                source.related_holons("AuthoredBy")?.snapshot()?.occurrence_ids(),
+                Some(ids)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn removal_by_staged_alias_removes_the_saved_member_and_records_its_delta(
+    ) -> Result<(), HolonError> {
+        use crate::core_shared_objects::pending_relationship_deltas::PendingRelationshipTarget;
+        let (context, saved) = ownership_fixture(&[210], Some(true));
+        let name = "RelatedTo".to_relationship_name();
+        crate::descriptors::test_support::replace_saved_relationship(
+            &context,
+            saved.holon_id(),
+            name.clone(),
+            vec![saved.holon_id()],
+        );
+        let mut source = context.mutation().stage_new_version(saved.clone())?;
+        assert_eq!(relationship_member_count(&source, "RelatedTo")?, 1);
+        source.remove_related_holons("RelatedTo", vec![source.clone().into()])?;
+        assert_eq!(relationship_member_count(&source, "RelatedTo")?, 0);
+        let rc = source.get_holon_to_commit(&context)?;
+        let guard = rc.read().unwrap();
+        let Holon::Staged(staged) = &*guard else { unreachable!() };
+        let delta = &staged.pending_relationship_deltas()[&name];
+        assert_eq!(delta.removed.len(), 1);
+        assert!(delta.removed.contains(&PendingRelationshipTarget::Saved(saved.holon_id())));
         Ok(())
     }
 
@@ -2464,7 +2595,6 @@ mod tests {
                 "UnknownRelationship",
                 vec![target.clone().into()],
             )?;
-            source.account_for_assembled_relationship_change("UnknownRelationship")?;
             source.remove_related_holons("UnknownRelationship", vec![target.clone().into()])?;
             assert!(source.is_in_state(&context, expected)?);
             assert_eq!(relationship_member_count(&source, "UnknownRelationship")?, 0);

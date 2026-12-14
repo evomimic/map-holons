@@ -565,22 +565,16 @@ fn prepare_relationship_policy(
 ) -> Result<Option<Result<DerivedRelationshipPolicy, HolonError>>, HolonError> {
     use super::RelationshipDirection as Direction;
     use crate::RelationshipCachePolicy as Policy;
+    use type_names::CoreDefinitionRole as Role;
     let mut direction = None;
     for ancestor in lineage {
-        match ancestor.property_value(P::TypeName)? {
-            Some(base_types::BaseValue::StringValue(name))
-                if name == H::DeclaredRelationshipType.as_holon_name() =>
-            {
-                direction = Some(Direction::Declared);
-                break;
-            }
-            Some(base_types::BaseValue::StringValue(name))
-                if name == H::InverseRelationshipType.as_holon_name() =>
-            {
-                direction = Some(Direction::Inverse);
-                break;
-            }
-            _ => {}
+        if super::has_role(ancestor, Role::DeclaredRelationshipType)? {
+            direction = Some(Direction::Declared);
+            break;
+        }
+        if super::has_role(ancestor, Role::InverseRelationshipType)? {
+            direction = Some(Direction::Inverse);
+            break;
         }
     }
     let Some(direction) = direction else {
@@ -678,7 +672,9 @@ mod tests {
                 core_types::PropertyMap::from([
                     (
                         "Key".to_property_name(),
-                        base_types::BaseValue::StringValue(MapString("inverse".into())),
+                        base_types::BaseValue::StringValue(MapString(
+                            "InverseRelationshipType.RelationshipType".into(),
+                        )),
                     ),
                     (
                         "TypeName".to_property_name(),

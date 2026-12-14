@@ -14,6 +14,9 @@ mod enabled {
         node_creates: u64,
         node_updates: u64,
         smartlink_creates: u64,
+        smartlink_deletes: u64,
+        pub(super) graph_preparation_queries: u64,
+        pub(super) graph_preparation_node_reads: u64,
         /// Expansions reported by the Pass 2 write context.
         smartlink_bucket_loads: usize,
         smartlink_write_bucket_loads: usize,
@@ -82,6 +85,7 @@ mod enabled {
         NodeCreate,
         NodeUpdate,
         SmartLinkCreate,
+        SmartLinkDelete,
     }
     pub(super) fn count(kind: WriteKind) {
         AUDIT.with_borrow_mut(|audit| {
@@ -89,6 +93,7 @@ mod enabled {
                 match kind {
                     WriteKind::NodeCreate => audit.node_creates += 1,
                     WriteKind::NodeUpdate => audit.node_updates += 1,
+                    WriteKind::SmartLinkDelete => audit.smartlink_deletes += 1,
                     WriteKind::SmartLinkCreate => audit.smartlink_creates += 1,
                 }
             }
@@ -142,6 +147,12 @@ pub(crate) fn smartlink_create() {
 }
 
 #[inline]
+pub(crate) fn smartlink_delete() {
+    #[cfg(feature = "commit-audit")]
+    enabled::count(enabled::WriteKind::SmartLinkDelete);
+}
+
+#[inline]
 pub(crate) fn pass_2(_metrics: &CommitPerformanceMetrics) {
     #[cfg(feature = "commit-audit")]
     enabled::pass_2(_metrics);
@@ -158,6 +169,17 @@ pub(crate) fn violations(_count: usize) {
     enabled::AUDIT.with_borrow_mut(|audit| {
         if let Some(audit) = audit {
             audit.violations = Some(_count);
+        }
+    });
+}
+
+/// Storage demand for the graph delta plan, excluding validation and publication.
+pub(crate) fn graph_preparation(_queries: u64, _nodes: u64) {
+    #[cfg(feature = "commit-audit")]
+    enabled::AUDIT.with_borrow_mut(|audit| {
+        if let Some(audit) = audit {
+            audit.graph_preparation_queries = _queries;
+            audit.graph_preparation_node_reads = _nodes;
         }
     });
 }

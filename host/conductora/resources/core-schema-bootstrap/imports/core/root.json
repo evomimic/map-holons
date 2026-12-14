@@ -19,17 +19,7 @@
       "properties": {
         "SchemaName": "MAP Core Schema-v0.0.12",
         "Description": "Schema containing the root descriptor types, meta-types, and foundational holon types for the MAP type system."
-      },
-      "relationships": [
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
-        }
-      ]
+      }
     },
     {
       "key": "TypeDescriptor",
@@ -48,14 +38,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -142,14 +124,6 @@
               "$ref": "DescriptorMetaTypeCorrespondence.ValidationRule"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -192,14 +166,6 @@
               "$ref": "PropertyValueConformance.ValidationRule"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -229,14 +195,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -270,14 +228,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -307,14 +257,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -445,14 +387,6 @@
               "$ref": "InheritedValueConstraintNonRelaxation.ValidationRule"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -488,6 +422,9 @@
           "target": [
             {
               "$ref": "InstanceDeletionAllowed.PropertyType"
+            },
+            {
+              "$ref": "InstanceVersioningAllowed.PropertyType"
             }
           ]
         },
@@ -502,14 +439,6 @@
             },
             {
               "$ref": "(HolonType.TypeDescriptor)-[InstanceRelationships]->(DeclaredRelationshipType.RelationshipType)"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -569,14 +498,6 @@
             },
             {
               "$ref": "DefaultValueConformance.ValidationRule"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -651,14 +572,6 @@
               "$ref": "(RelationshipType.TypeDescriptor)-[TargetType]->(HolonType.TypeDescriptor)"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -690,18 +603,18 @@
           ]
         },
         {
-          "name": "InstanceRelationships",
+          "name": "InstanceProperties",
           "target": [
             {
-              "$ref": "(DeclaredRelationshipType.RelationshipType)-[HasInverse]->(InverseRelationshipType.RelationshipType)"
+              "$ref": "MembershipFixedAtFirstCommit.PropertyType"
             }
           ]
         },
         {
-          "name": "OwnedBy",
+          "name": "InstanceRelationships",
           "target": [
             {
-              "$ref": "MAP.CoreSchemaSpace"
+              "$ref": "(DeclaredRelationshipType.RelationshipType)-[HasInverse]->(InverseRelationshipType.RelationshipType)"
             }
           ]
         }
@@ -731,14 +644,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -805,14 +710,6 @@
               "$ref": "SchemaDependenciesAcyclic.ValidationRule"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -824,8 +721,9 @@
         "TypeNamePlural": "HolonSpaces",
         "DisplayName": "Holon Space",
         "DisplayNamePlural": "Holon Spaces",
-        "Description": "Describes holon spaces as containers for holons and as the boundary that affords transaction and query services over a cohesive schema scope.",
-        "InstanceDeletionAllowed": false
+        "Description": "A stable container for holons and the boundary for transaction and query services over a cohesive schema scope.",
+        "InstanceDeletionAllowed": false,
+        "InstanceVersioningAllowed": false
       },
       "relationships": [
         {
@@ -848,21 +746,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "HolonSpaceNameRule.FormatRule"
-            }
-          ]
-        },
-        {
-          "name": "InstanceProperties",
-          "target": [
-            {
-              "$ref": "HolonSpaceName.PropertyType"
-            },
-            {
-              "$ref": "DisplayName.PropertyType"
-            },
-            {
-              "$ref": "Description.PropertyType"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },
@@ -876,12 +760,61 @@
               "$ref": "(HolonSpace.HolonType)-[AvailableSchemas]->(Schema.HolonType)"
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "key": "SpaceProfile.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "SpaceProfile",
+        "TypeNamePlural": "SpaceProfiles",
+        "DisplayName": "Space Profile",
+        "DisplayNamePlural": "Space Profiles",
+        "Description": "Optional descriptive information that can evolve independently of a HolonSpace.",
+        "InstanceVersioningAllowed": true
+      },
+      "relationships": [
         {
-          "name": "OwnedBy",
+          "name": "Extends",
           "target": [
             {
-              "$ref": "MAP.CoreSchemaSpace"
+              "$ref": "HolonType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.12"
+            }
+          ]
+        },
+        {
+          "name": "InstanceKeyRule",
+          "target": [
+            {
+              "$ref": "Canonical.NoneRule"
+            }
+          ]
+        },
+        {
+          "name": "InstanceProperties",
+          "target": [
+            {
+              "$ref": "DisplayName.PropertyType"
+            },
+            {
+              "$ref": "Description.PropertyType"
+            }
+          ]
+        },
+        {
+          "name": "InstanceRelationships",
+          "target": [
+            {
+              "$ref": "(SpaceProfile.HolonType)-[ProfileOfSpace]->(HolonSpace.HolonType)"
             }
           ]
         }
@@ -924,14 +857,6 @@
               "$ref": "ErrorMessage.PropertyType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -959,14 +884,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1023,14 +940,6 @@
               "$ref": "(HolonCollection.HolonType)-[ElementType]->(HolonType.TypeDescriptor)"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1069,14 +978,6 @@
               "$ref": "(Rule.HolonType)-[RuleOf]->(Schema.HolonType)"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1112,14 +1013,6 @@
           "target": [
             {
               "$ref": "(MetaConstraintType.MetaHolonType)-[ApplicableToDescriptorTypes]->(TypeDescriptor)"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1168,14 +1061,6 @@
               "$ref": "ConstraintName.PropertyType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1204,14 +1089,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1249,14 +1126,6 @@
           "target": [
             {
               "$ref": "MapIntegerValueType.IntegerValueType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1297,14 +1166,6 @@
               "$ref": "MapStringValueType.StringValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1340,14 +1201,6 @@
           "target": [
             {
               "$ref": "MapIntegerValueType.IntegerValueType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1387,14 +1240,6 @@
               "$ref": "MapBooleanValueType.BooleanValueType"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1430,14 +1275,6 @@
           "target": [
             {
               "$ref": "MapBooleanValueType.BooleanValueType"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1488,14 +1325,6 @@
               "$ref": "RelationshipType.TypeDescriptor"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1512,14 +1341,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1541,14 +1362,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1568,14 +1381,6 @@
               "$ref": "MAP Core Schema-v0.0.12"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1592,14 +1397,6 @@
           "target": [
             {
               "$ref": "MAP Core Schema-v0.0.12"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1667,14 +1464,6 @@
               "$ref": "ExactlyOne.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1732,14 +1521,6 @@
           "target": [
             {
               "$ref": "ZeroOrMore.CardinalityConstraint"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1807,14 +1588,6 @@
               "$ref": "ZeroOrMore.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -1869,14 +1642,6 @@
           "target": [
             {
               "$ref": "ZeroOrMore.CardinalityConstraint"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }
@@ -1944,14 +1709,6 @@
               "$ref": "OneOrMore.CardinalityConstraint"
             }
           ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
-            }
-          ]
         }
       ]
     },
@@ -2006,14 +1763,6 @@
           "target": [
             {
               "$ref": "ZeroOrMore.CardinalityConstraint"
-            }
-          ]
-        },
-        {
-          "name": "OwnedBy",
-          "target": [
-            {
-              "$ref": "MAP.CoreSchemaSpace"
             }
           ]
         }

@@ -101,7 +101,11 @@ pub(super) fn record_type(
         key,
         "MetaHolonType.MetaTypeDescriptor",
         "HolonType.TypeDescriptor",
-        [("InstanceDeletionAllowed".to_property_name(), true.to_base_value())].into(),
+        [
+            ("InstanceDeletionAllowed".to_property_name(), true.to_base_value()),
+            ("InstanceVersioningAllowed".to_property_name(), true.to_base_value()),
+        ]
+        .into(),
     )?;
     relate(&mut init.test_case, &mut init.fixture_holons, t, "InstanceProperties", property)
 }

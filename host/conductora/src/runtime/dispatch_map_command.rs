@@ -1,6 +1,9 @@
-use std::sync::RwLock;
+use std::{panic::AssertUnwindSafe, sync::RwLock};
+
+use futures::FutureExt;
 
 use core_types::HolonError;
+use holons_core::core_shared_objects::transactions::TransactionLifecycleState;
 use map_commands_contract::MapCommand;
 use map_commands_runtime::{ExecutionPolicy, Runtime};
 use map_commands_wire::{MapCommandWire, MapIpcRequest, MapIpcResponse, MapResultWire};
@@ -69,10 +72,29 @@ async fn dispatch_inner(
     // Execute via runtime (policy enforcement + handler routing)
     let execution_span =
         tracing::debug_span!(target: "map_profile", "ipc.execute", command = command.label());
-    runtime
-        .execute_command(command, translate_request_options(options))
+    let context = match &command {
+        MapCommand::Transaction(command) => Some(command.context.clone()),
+        MapCommand::Holon(command) => Some(command.context.clone()),
+        MapCommand::Space(_) => None,
+    };
+    match AssertUnwindSafe(runtime.execute_command(command, translate_request_options(options)))
+        .catch_unwind()
         .instrument(execution_span)
         .await
+    {
+        Ok(result) => result,
+        Err(_) => match context.as_ref().map(|context| context.lifecycle_state()) {
+            Some(TransactionLifecycleState::OutcomeUnknown) => {
+                Err(HolonError::PersistenceOutcomeUnknown(
+                    "Host execution stopped before establishing the persistence outcome".into(),
+                ))
+            }
+            Some(TransactionLifecycleState::Committed) => Err(HolonError::InvalidState(
+                "Host execution failed after confirmed publication".into(),
+            )),
+            _ => Err(HolonError::InvalidState("Host execution failed".into())),
+        },
+    }
 }
 
 fn load_runtime(runtime_state: &RuntimeState) -> Result<Option<Runtime>, HolonError> {

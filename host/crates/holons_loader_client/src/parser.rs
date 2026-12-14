@@ -9,7 +9,7 @@
 use crate::builder::{
     attach_described_by_relationship, attach_relationships_for_loader_holon,
     collect_relationship_specs_for_loader_holon, create_loader_bundle_for_file,
-    create_loader_holon_from_raw, normalize_ref_key, RawLoaderHolon, RawLoaderMeta,
+    create_loader_holon_from_raw, normalize_ref_key, LoaderTarget, RawLoaderHolon, RawLoaderMeta,
 };
 use core_types::{ContentSet, FileData, ValidationError};
 use holons_core::core_shared_objects::transactions::TransactionContext;
@@ -532,6 +532,10 @@ fn relationship_targets<'a>(
         .iter()
         .filter(move |relationship| relationship.name == relationship_name)
         .flat_map(|relationship| relationship.targets.iter())
+        .filter_map(|target| match target {
+            LoaderTarget::Key(key) => Some(key),
+            LoaderTarget::LoadingSpace => None,
+        })
 }
 
 fn import_relationship_validation_error(message: String) -> HolonError {

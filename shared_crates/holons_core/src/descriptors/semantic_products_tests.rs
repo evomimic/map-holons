@@ -522,8 +522,8 @@ fn saved_lineage_recognizes_no_op_staged_root() -> Result<(), HolonError> {
     assert!(ExtendsLineageDiagnosis::assess(&child)?.defects.is_empty());
     let diagnosis = ExtendsLineageDiagnosis::assess(&child)?;
     assert!(kinds.is_descriptor(diagnosis.valid_lineage().unwrap())?);
-    let HolonReference::Staged(mut staged) = replacement else { panic!("staged update") };
-    staged.with_property_value(P::Description, "new definition")?;
+    let HolonReference::Staged(staged) = replacement else { panic!("staged update") };
+    crate::descriptors::test_support::mark_as_successor_fixture(&context, &staged)?;
     let successor = staged.into();
     assert!(!equals_or_extends(&child, &successor)?);
     assert!(ExtendsLineageDiagnosis::assess(&child)?.defects.is_empty());

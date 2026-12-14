@@ -551,6 +551,7 @@ struct CommitResetTransport {
     evidence: Option<base_types::BaseValue>,
     persisted: bool,
     reset_during_request: bool,
+    poison_session: bool,
     during: std::sync::Mutex<
         Option<Arc<holons_core::core_shared_objects::space_session::SpaceSession>>,
     >,
@@ -568,19 +569,6 @@ impl holons_core::dances::DanceInitiator for CommitResetTransport {
             context.space_read_handle().reset_session().unwrap();
         }
         *self.during.lock().unwrap() = Some(context.space_read_handle().session().unwrap());
-        if self.status == "TransportFailure" {
-            return holons_core::dances::DanceResponse::from_error(HolonError::ConductorError(
-                "unknown persistence outcome".into(),
-            ));
-        }
-        if self.status == "InvalidResponse" {
-            return holons_core::dances::DanceResponse::new(
-                ResponseStatusCode::OK,
-                "missing body".into(),
-                ResponseBody::None,
-                None,
-            );
-        }
         let mut response = context.mutation().new_holon(None).unwrap();
         if let Some(evidence) = &self.evidence {
             response
@@ -610,6 +598,15 @@ impl holons_core::dances::DanceInitiator for CommitResetTransport {
         if self.return_products {
             result.returned_descriptor_products = Some(commit_return_fixture(context));
         }
+        if self.status == "Complete" {
+            context.accept_publication().unwrap();
+        }
+        if self.poison_session {
+            let session = self.during.lock().unwrap().clone().unwrap();
+            let _ = std::panic::catch_unwind(|| {
+                session.publish::<()>(|| panic!("test cache retirement failure"))
+            });
+        }
         result
     }
 }
@@ -629,13 +626,7 @@ fn local_commit_resets_current_session_only_when_persistence_may_have_changed() 
             ("Complete", true, false, "malformed", true, true),
             ("Complete", false, false, "reset", false, true),
             ("Rejected", false, false, "reset", true, false),
-            ("Rejected", true, false, "safe", true, true),
-            ("Incomplete", true, false, "safe", true, true),
-            // Partial graph persistence can occur without a newly saved node.
-            ("Incomplete", false, false, "safe", false, true),
-            ("Unknown", false, false, "safe", false, true),
-            ("TransportFailure", false, false, "safe", true, true),
-            ("InvalidResponse", false, false, "safe", true, true),
+            ("Rejected", false, true, "safe", true, false),
         ] {
             let evidence = match evidence {
                 "safe" => Some(BaseValue::BooleanValue(false.into())),
@@ -649,6 +640,7 @@ fn local_commit_resets_current_session_only_when_persistence_may_have_changed() 
                 evidence,
                 persisted,
                 reset_during_request,
+                poison_session: false,
                 during: Default::default(),
             });
             let client = Arc::new(ClientHolonService::development_default());
@@ -669,14 +661,7 @@ fn local_commit_resets_current_session_only_when_persistence_may_have_changed() 
             let registry = Arc::new(holons_core::core_shared_objects::descriptor_registry::EffectiveHolonDescriptorRegistry::new(&space));
             space.attach_descriptor_registry(&registry);
             let before = space.session().unwrap();
-            let result = client.commit_internal(&context, &candidates);
-            match status {
-                "TransportFailure" => assert!(matches!(result, Err(HolonError::ConductorError(_)))),
-                "InvalidResponse" => assert!(matches!(result, Err(HolonError::CommitFailure(_)))),
-                _ => {
-                    result.unwrap();
-                }
-            }
+            client.commit_internal(&context, &candidates).unwrap();
             let during = transport.during.lock().unwrap().clone().unwrap();
             assert_eq!(during.check_active().is_err(), should_reset, "{status}/{persisted}");
             assert_eq!(before.check_active().is_err(), should_reset || reset_during_request);
@@ -689,6 +674,34 @@ fn local_commit_resets_current_session_only_when_persistence_may_have_changed() 
             );
         }
     }
+}
+
+#[test]
+fn cache_reset_failure_preserves_publication_outcome() {
+    let transport = Arc::new(CommitResetTransport {
+        return_products: false,
+        status: "Complete",
+        evidence: Some(base_types::BaseValue::BooleanValue(true.into())),
+        persisted: false,
+        reset_during_request: false,
+        poison_session: true,
+        during: Default::default(),
+    });
+    let client = Arc::new(ClientHolonService::development_default());
+    let space = HolonSpaceManager::new_with_managers(
+        Some(transport),
+        client,
+        None,
+        ServiceRoutingPolicy::BlockExternal,
+    );
+    let context = space.get_transaction_manager().open_public_transaction(space.clone()).unwrap();
+
+    assert!(matches!(context.commit(), Err(HolonError::CacheResetAfterCommit(_))));
+    assert_eq!(
+        context.lifecycle_state(),
+        holons_core::core_shared_objects::transactions::TransactionLifecycleState::Committed
+    );
+    assert!(matches!(context.commit(), Err(HolonError::TransactionAlreadyCommitted { .. })));
 }
 
 #[test]

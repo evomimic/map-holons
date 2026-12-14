@@ -55,7 +55,7 @@ property Description.PropertyType {
   value MapStringValueType.StringValueType
   IsValueRequired true
   header {
-    description: "A human-readable explanation of the purpose or role of this type."
+    description: "A human-readable explanation of the purpose or role of a holon."
     display_name: "description"
     display_plural: "descriptions"
     plural: "Descriptions"
@@ -69,7 +69,7 @@ property DisplayName.PropertyType {
   value MapStringValueType.StringValueType
   IsValueRequired true
   header {
-    description: "The human-readable label used for this property"
+    description: "The human-readable label for a holon."
     display_name: "displayName"
     display_plural: "displayNames"
     plural: "DisplayNames"
@@ -150,6 +150,36 @@ property InstanceDeletionAllowed.PropertyType {
 }
 
 
+property InstanceVersioningAllowed.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapBooleanValueType.BooleanValueType
+  IsValueRequired true
+  DefaultValue true
+  header {
+    description: "Controls whether successors of instances described by a holon type may be published. A false declaration is restrictive through the describing type's Extends lineage; it does not govern evolution of the type descriptor itself."
+    display_name: "instanceVersioningAllowed"
+    display_plural: "instanceVersioningAllowed"
+    plural: "InstanceVersioningAllowed"
+  }
+}
+
+
+property MembershipFixedAtFirstCommit.PropertyType {
+  type MetaPropertyType.MetaTypeDescriptor
+  extends PropertyType.TypeDescriptor
+  value MapBooleanValueType.BooleanValueType
+  IsValueRequired true
+  DefaultValue false
+  header {
+    description: "When true, a source lineage's first successful Commit fixes its declared membership in this relationship, including an empty collection. A true declaration is restrictive through the relationship descriptor's Extends lineage."
+    display_name: "membershipFixedAtFirstCommit"
+    display_plural: "membershipFixedAtFirstCommit"
+    plural: "MembershipFixedAtFirstCommit"
+  }
+}
+
+
 property IsValueRequired.PropertyType {
   type MetaPropertyType.MetaTypeDescriptor
   extends PropertyType.TypeDescriptor
@@ -161,20 +191,6 @@ property IsValueRequired.PropertyType {
     display_name: "IsValueRequired"
     display_plural: "IsValueRequired"
     plural: "IsValueRequired"
-  }
-}
-
-
-property HolonSpaceName.PropertyType {
-  type MetaPropertyType.MetaTypeDescriptor
-  extends PropertyType.TypeDescriptor
-  value MapStringValueType.StringValueType
-  IsValueRequired true
-  header {
-    description: "The stable semantic name of a HolonSpace."
-    display_name: "holonSpaceName"
-    display_plural: "holonSpaceNames"
-    plural: "HolonSpaceNames"
   }
 }
 

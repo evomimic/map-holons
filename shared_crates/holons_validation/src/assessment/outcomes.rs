@@ -14,6 +14,7 @@ use crate::CommitValidationReport;
 pub(crate) struct PreparedAssessment<'a> {
     report: CommitValidationReport,
     candidate_findings: Vec<(&'a StagedReference, Range<usize>)>,
+    admission_only: bool,
 }
 
 impl<'a> PreparedAssessment<'a> {
@@ -22,6 +23,7 @@ impl<'a> PreparedAssessment<'a> {
     pub(crate) fn from_scope(
         candidates: &'a [StagedReference],
         report: CommitValidationReport,
+        admission_only: bool,
     ) -> Result<Self, HolonError> {
         crate::assessment::commit::require_distinct_live_candidates(candidates)?;
         // Diagnostic strings route findings; candidate distinctness uses temporary IDs
@@ -32,7 +34,7 @@ impl<'a> PreparedAssessment<'a> {
             .map(|(index, candidate)| (candidate.full_reference_id_string(), index))
             .collect();
         let mut groups = vec![Vec::new(); candidates.len()];
-        let mut assessment = Self::default();
+        let mut assessment = Self { admission_only, ..Self::default() };
         for finding in report.violations {
             if let Some(index) =
                 subject_identity(&finding.subject).and_then(|identity| indices.get(identity))
@@ -74,10 +76,12 @@ impl<'a> PreparedAssessment<'a> {
 
     /// Called only after every assessment succeeds; errors before this leave outcomes untouched.
     pub(crate) fn install_outcomes(self) -> Result<CommitValidationReport, HolonError> {
-        let Self { report, candidate_findings } = self;
+        let Self { report, candidate_findings, admission_only } = self;
         for (candidate, range) in candidate_findings {
             let findings = report.violations[range].to_vec();
-            let state = if findings.is_empty() {
+            let state = if findings.is_empty() && admission_only {
+                ValidationState::ValidationRequired
+            } else if findings.is_empty() {
                 ValidationState::Validated
             } else if findings
                 .iter()

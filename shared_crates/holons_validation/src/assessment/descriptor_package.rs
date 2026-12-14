@@ -985,8 +985,8 @@ impl DescriptorPackages {
         Ok(holons_core::descriptors::ConstraintContributions { parent, inherited, effective })
     }
 
-    /// The owner scan can use only a complete, prepared governing contract.
-    pub(crate) fn declaring_owner_contract(
+    /// Lifecycle and owner checks can use only a complete, prepared governing contract.
+    pub(crate) fn governing_contract(
         &self,
         governor: &HolonReference,
     ) -> Result<Option<&holons_core::ComputedEffectiveSchema>, HolonError> {

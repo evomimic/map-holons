@@ -4,15 +4,9 @@ use std::time::{Duration, Instant};
 
 use core_types::HolonError;
 
-/// The outcome of one attempt, preserving whether the transaction may be resumed.
-pub(crate) enum SaveOutcome {
-    Complete,
-    Incomplete,
-}
-
 /// A retained logical save. Retrying must resume this object, not create a new transaction.
 pub(crate) trait UsageSave: Send + std::any::Any {
-    fn attempt(&mut self) -> Result<SaveOutcome, HolonError>;
+    fn attempt(&mut self) -> Result<(), HolonError>;
     /// Whether ordering can be affected by this other save. Unknown save kinds are barriers.
     fn conflicts(&self, _other: &dyn UsageSave) -> bool {
         true
@@ -41,6 +35,7 @@ struct Job {
     save: Box<dyn UsageSave>,
     attempts: usize,
     ready: Instant,
+    outcome_unknown: bool,
 }
 
 #[derive(Default)]
@@ -121,7 +116,13 @@ impl UsagePersistence {
             }
             break;
         }
-        state.queue.push_back(Job { ids: vec![id], save, attempts: 0, ready: Instant::now() });
+        state.queue.push_back(Job {
+            ids: vec![id],
+            save,
+            attempts: 0,
+            ready: Instant::now(),
+            outcome_unknown: false,
+        });
         self.shared.changed.notify_one();
         Ok(id)
     }
@@ -142,9 +143,15 @@ impl UsagePersistence {
         let mut state = self.shared.state.lock().map_err(lock_error)?;
         let retained_id =
             state.retained.iter().find(|(_, job)| job.ids.contains(&id)).map(|(key, _)| *key);
-        let mut job = retained_id.and_then(|key| state.retained.remove(&key)).ok_or_else(|| {
+        let key = retained_id.ok_or_else(|| {
             HolonError::InvalidState("Usage batch has no failed save to retry".into())
         })?;
+        if state.retained[&key].outcome_unknown {
+            return Err(HolonError::PersistenceOutcomeUnknown(
+                "The retained Usage save cannot be resubmitted".into(),
+            ));
+        }
+        let mut job = state.retained.remove(&key).expect("retained Usage job");
         job.attempts = 0;
         job.ready = Instant::now();
         state.service_paused = false;
@@ -204,26 +211,30 @@ fn run(shared: Arc<Shared>) {
             return;
         }
         match outcome {
-            Ok(SaveOutcome::Complete) => {
+            Ok(()) => {
                 set_status(&mut state, &job, SaveStatus::Saved);
             }
-            // An incomplete response is explicit lifecycle evidence that the SAME
-            // retained transaction may resume. Unknown transport errors are not.
-            Ok(SaveOutcome::Incomplete) if job.attempts < 3 => {
+            // The verified abort leaves the same host work available for another attempt.
+            Err(HolonError::CommitAborted { .. }) if job.attempts < 3 => {
                 job.ready = Instant::now() + Duration::from_millis(250 * job.attempts as u64);
                 set_status(&mut state, &job, SaveStatus::Queued);
                 state.queue.push_back(job);
             }
-            other => {
-                let status = match other {
-                    Err(HolonError::ServiceNotAvailable(reason)) => {
+            Err(error @ HolonError::CacheResetAfterCommit(_)) => {
+                set_status(&mut state, &job, SaveStatus::Failed(error.to_string()));
+            }
+            Err(error) => {
+                job.outcome_unknown = matches!(error, HolonError::PersistenceOutcomeUnknown(_));
+                let cause = match error {
+                    HolonError::PersistenceNotExecuted(cause) => *cause,
+                    error => error,
+                };
+                let status = match cause {
+                    HolonError::ServiceNotAvailable(reason) => {
                         state.service_paused = true;
                         SaveStatus::ServicePaused(reason)
                     }
-                    Err(error) => SaveStatus::Failed(error.to_string()),
-                    _ => SaveStatus::Failed(
-                        "Incomplete Usage commit exhausted automatic retries".into(),
-                    ),
+                    error => SaveStatus::Failed(error.to_string()),
                 };
                 set_status(&mut state, &job, status);
                 state.retained.insert(job.ids[0], job);

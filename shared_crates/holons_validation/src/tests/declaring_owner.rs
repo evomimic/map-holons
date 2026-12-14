@@ -40,6 +40,7 @@ fn relationship(
         .with_property_value("AllowsDuplicates", false)?
         .with_property_value("IsOrdered", false)?
         .with_property_value("IsDefinitional", true)?
+        .with_property_value("MembershipFixedAtFirstCommit", false)?
         .with_property_value("TargetBinding", base_types::MapEnumValue("Version".into()))?;
     fixture.link(key, R::Extends, kind)?;
     fixture.link(key, R::SourceType, source)?;
@@ -49,6 +50,7 @@ fn relationship(
 
 fn corpus_fixture() -> Result<Fixture, HolonError> {
     let mut fixture = core_fixture()?;
+    fixture.complete_versioning(&["VariantContract", "EnumOwnerContract"])?;
     for key in ["VariantContract", "EnumOwnerContract", "ThemeContract", "AssignmentContract"] {
         fixture.node(key)?.with_property_value("DefinesInstanceTypeKind", false)?;
         fixture.link(key, R::Extends, "HolonType.TypeDescriptor")?;
@@ -348,6 +350,7 @@ fn theme_pair_prepares_forward_evidence_and_assesses_without_additional_reads(
         &fixture.context,
         &candidates,
         ValidationCollector::default(),
+        Default::default(),
         &mut |event| events.push(event),
     )?;
     for (expected_role, expected_edge) in [

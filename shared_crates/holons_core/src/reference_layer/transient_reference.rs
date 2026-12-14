@@ -124,6 +124,7 @@ impl TransientReference {
         rc_holon: &'a Arc<RwLock<Holon>>,
         operation: &str,
     ) -> Result<RwLockWriteGuard<'a, Holon>, HolonError> {
+        self.bound_context().ensure_state_transfer_allowed()?;
         rc_holon.write().map_err(|e| {
             HolonError::FailedToAcquireLock(format!(
                 "Failed to acquire write lock on transient holon for {}: {}",

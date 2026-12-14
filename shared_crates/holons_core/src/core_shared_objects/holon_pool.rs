@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     ops::{Deref, DerefMut},
     sync::{Arc, RwLock},
 };
@@ -9,7 +9,7 @@ use crate::core_shared_objects::transactions::TransactionContextHandle;
 use crate::utils::uuid::create_temporary_id_from_key;
 use crate::StagedReference;
 use base_types::MapString;
-use core_types::{HolonError, TemporaryId};
+use core_types::{HolonError, LocalId, TemporaryId};
 //
 // === HolonPool NewTypes ===
 //
@@ -38,11 +38,65 @@ impl DerefMut for TransientHolonPool {
 }
 
 #[derive(Debug, Clone)]
-pub struct StagedHolonPool(pub HolonPool);
+pub struct StagedHolonPool {
+    pub(super) pool: HolonPool,
+    // A restored pool can contain conflicting registrations. Keep all of them
+    // for admission, and check abandonment against the authoritative entry.
+    sources: HashMap<LocalId, Vec<TemporaryId>>,
+}
 
-impl From<HolonPool> for StagedHolonPool {
-    fn from(pool: HolonPool) -> Self {
-        StagedHolonPool(pool)
+impl TryFrom<HolonPool> for StagedHolonPool {
+    type Error = HolonError;
+
+    fn try_from(pool: HolonPool) -> Result<Self, HolonError> {
+        let mut sources = HashMap::<LocalId, Vec<TemporaryId>>::new();
+        for (id, entry) in pool.holons_by_id() {
+            let holon = entry.read().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+            if let Holon::Staged(staged) = &*holon {
+                if let Some(source) = staged.versioned_source_id_ref() {
+                    sources.entry(source.clone()).or_default().push(id.clone());
+                }
+            }
+        }
+        Ok(Self { pool, sources })
+    }
+}
+
+impl StagedHolonPool {
+    pub(super) fn new() -> Self {
+        Self { pool: HolonPool::new(), sources: HashMap::new() }
+    }
+
+    pub(super) fn insert_update(
+        &mut self,
+        source: LocalId,
+        holon: super::StagedHolon,
+    ) -> Result<TemporaryId, HolonError> {
+        let id = self.pool.insert_holon(Holon::Staged(holon))?;
+        // The lookup under this same lock established that any old entries were abandoned.
+        self.sources.insert(source, vec![id.clone()]);
+        Ok(id)
+    }
+
+    pub(super) fn registration(
+        &self,
+        source: &LocalId,
+        committed_only: bool,
+    ) -> Result<Option<TemporaryId>, HolonError> {
+        use super::holon::StagedState;
+        for id in self.sources.get(source).into_iter().flatten() {
+            let entry = self.get_holon_by_id(id)?;
+            let holon = entry.read().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+            if let Holon::Staged(staged) = &*holon {
+                match staged.staged_state() {
+                    StagedState::Abandoned => continue,
+                    StagedState::Committed(_) => return Ok(Some(id.clone())),
+                    _ if !committed_only => return Ok(Some(id.clone())),
+                    _ => {}
+                }
+            }
+        }
+        Ok(None)
     }
 }
 
@@ -50,13 +104,7 @@ impl Deref for StagedHolonPool {
     type Target = HolonPool;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl DerefMut for StagedHolonPool {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
+        &self.pool
     }
 }
 

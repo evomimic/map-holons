@@ -459,7 +459,9 @@ pub(crate) fn new_holon_type_descriptor(
     key: &str,
     type_name: &str,
 ) -> Result<TransientReference, HolonError> {
-    new_descriptor_holon(context, key, type_name, "Holon")
+    let mut descriptor = new_descriptor_holon(context, key, type_name, "Holon")?;
+    descriptor.with_property_value(CorePropertyTypeName::InstanceVersioningAllowed, true)?;
+    Ok(descriptor)
 }
 
 /// Creates a property descriptor with structural fields and its value type edge.
@@ -488,7 +490,12 @@ pub(crate) fn new_relationship_descriptor_holon(
     descriptor
         .with_property_value(CorePropertyTypeName::IsDefinitional, false)?
         .with_property_value(CorePropertyTypeName::IsOrdered, false)?
-        .with_property_value(CorePropertyTypeName::AllowsDuplicates, false)?;
+        .with_property_value(CorePropertyTypeName::AllowsDuplicates, false)?
+        .with_property_value(CorePropertyTypeName::MembershipFixedAtFirstCommit, false)?
+        .with_property_value(
+            CorePropertyTypeName::TargetBinding,
+            base_types::MapEnumValue(MapString("Version".into())),
+        )?;
     descriptor.add_related_holons(CoreRelationshipTypeName::SourceType, vec![source_type])?;
     descriptor.add_related_holons(CoreRelationshipTypeName::TargetType, vec![target_type])?;
     Ok(descriptor)
@@ -519,11 +526,12 @@ pub(crate) fn new_declared_relationship_descriptor_holon(
 ) -> Result<TransientReference, HolonError> {
     let mut descriptor =
         new_relationship_descriptor_holon(context, key, type_name, source_type, target_type)?;
-    let declared_type =
-        context.mutation().stage_new_holon(new_declared_relationship_type_descriptor(
-            context,
-            &format!("{key}-declared-relationship-type"),
-        )?)?;
+    let mut root = new_declared_relationship_type_descriptor(
+        context,
+        type_names::CoreDefinitionRole::DeclaredRelationshipType.key(),
+    )?;
+    root.with_property_value(CorePropertyTypeName::MembershipFixedAtFirstCommit, false)?;
+    let declared_type = context.mutation().stage_new_holon(root)?;
     descriptor.add_related_holons(CoreRelationshipTypeName::Extends, vec![declared_type.into()])?;
     Ok(descriptor)
 }
@@ -616,6 +624,17 @@ pub(crate) fn stage_update_snapshot(
     *staged.get_holon_to_commit(context)?.write().unwrap() =
         Holon::Staged(StagedHolon::new_for_update_from_clone_model(model, source)?);
     Ok(staged)
+}
+
+/// Marks an intentionally partial update fixture as a successor without exercising authoring.
+pub(crate) fn mark_as_successor_fixture(
+    context: &Arc<TransactionContext>,
+    reference: &StagedReference,
+) -> Result<(), HolonError> {
+    let rc = reference.get_holon_to_commit(context)?;
+    let mut holon = rc.write().unwrap();
+    let Holon::Staged(staged) = &mut *holon else { panic!("staged update fixture") };
+    staged.note_property_mutation()
 }
 
 /// Operator metadata for [`stage_operator`].
@@ -814,6 +833,9 @@ pub(crate) fn construct_prepared_fixture_with_policy(
                 policy: policy(&entry.descriptor)?,
                 updateable: entry.descriptor_direction
                     == crate::descriptors::RelationshipDirection::Declared,
+                membership_fixed_at_first_commit: None,
+                target_binding: None,
+                is_definitional: None,
             })
         })
         .collect::<Result<_, HolonError>>()?;
@@ -821,6 +843,9 @@ pub(crate) fn construct_prepared_fixture_with_policy(
         relationships,
         instance_deletion_allowed: Some(
             super::prepared_schema::prepare_instance_deletion_permission(&schema.lineage)?,
+        ),
+        instance_versioning_allowed: Some(
+            super::prepared_schema::prepare_instance_versioning_permission(&schema.lineage)?,
         ),
         ..Default::default()
     };

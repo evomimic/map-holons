@@ -23,6 +23,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use core_types::{loader_relationship_requires_key, LOADING_SPACE_CONTEXT};
 use holons_prelude::prelude::*;
 
 use crate::errors::ErrorWithContext;
@@ -50,7 +51,7 @@ pub struct ResolverMetrics {
     pub described_by: ResolverPhaseMetrics,
     /// Descriptor-ancestry bootstrap sub-pass.
     pub extends: ResolverPhaseMetrics,
-    /// Remaining in-memory relationship writes and post-assembly accounting.
+    /// Remaining in-memory relationship writes.
     pub assembly: ResolverPhaseMetrics,
 }
 
@@ -116,44 +117,12 @@ struct DeclaredRelationshipWrite {
 pub struct ResolverState {
     metrics: ResolverMetrics,
     phase: ResolverPhase,
-    relationship_changes: Vec<AssembledRelationshipChange>,
-}
-
-/// Net additions retain source provenance until accounting against the assembled graph.
-#[derive(Debug)]
-struct AssembledRelationshipChange {
-    source: StagedReference,
-    name: RelationshipName,
-    source_loader_key: Option<MapString>,
 }
 
 impl ResolverState {
     /// Create a fresh state with no pre-fetched saved index.
     pub fn new() -> Self {
         Self::default()
-    }
-
-    fn record_relationship_change(
-        &mut self,
-        source: StagedReference,
-        name: &RelationshipName,
-        reference: &TransientReference,
-        additions: i64,
-    ) -> Result<(), HolonError> {
-        if additions > 0
-            && source.versioned_source_id()?.is_some()
-            && !self
-                .relationship_changes
-                .iter()
-                .any(|change| change.source == source && change.name == *name)
-        {
-            self.relationship_changes.push(AssembledRelationshipChange {
-                source,
-                name: name.clone(),
-                source_loader_key: LoaderRefResolver::source_loader_key_of_lrr(reference),
-            });
-        }
-        Ok(())
     }
 
     fn phase_metrics(&mut self) -> &mut ResolverPhaseMetrics {
@@ -175,7 +144,6 @@ impl LoaderRefResolver {
     ///   1) Pass-2a: DescribedBy -> with_descriptor()
     ///   2) Pass-2b: Extends -> add_related_holons_ungoverned()
     ///   3) Pass-2c: assemble remaining relationships with add_related_holons_ungoverned()
-    ///   4) Account for net additions on updates against the assembled contract
     pub fn resolve_relationships(
         context: &Arc<TransactionContext>,
         queued_relationship_references: Vec<TransientReference>,
@@ -222,19 +190,6 @@ impl LoaderRefResolver {
 
         outcome.links_created += created;
         outcome.errors.extend(errors);
-        // Declarations may be authored after the relationships they license.
-        let accounting_started_at = performance_timestamp_micros();
-        for change in &resolver_state.relationship_changes {
-            if let Err(error) =
-                change.source.account_for_assembled_relationship_change(&change.name)
-            {
-                outcome.errors.push(ErrorWithContext {
-                    error,
-                    source_loader_key: change.source_loader_key.clone(),
-                });
-            }
-        }
-        resolver_state.metrics.assembly.elapsed_micros += elapsed_micros(accounting_started_at);
         outcome.metrics = resolver_state.metrics;
 
         Ok(outcome)
@@ -331,9 +286,7 @@ impl LoaderRefResolver {
                         &described_by,
                         target_endpoints.split_off(0), // exactly one
                     ) {
-                        Ok(n) => {
-                            outcome.links_created += n;
-                        }
+                        Ok(n) => outcome.links_created += n,
                         Err(e) => {
                             outcome.errors.push(Self::error_with_context(relationship_reference, e))
                         }
@@ -418,28 +371,11 @@ impl LoaderRefResolver {
                     }
 
                     match Self::write_bootstrap_relationship(
-                        staged_source.clone(),
+                        staged_source,
                         relationship_name,
                         unique_targets,
                     ) {
-                        Ok(n) => {
-                            outcome.links_created += n;
-                            if *relationship_name
-                                != CoreRelationshipTypeName::DescribedBy.as_relationship_name()
-                            {
-                                if let Err(error) = resolver_state.record_relationship_change(
-                                    staged_source,
-                                    relationship_name,
-                                    relationship_reference,
-                                    n,
-                                ) {
-                                    outcome.errors.push(Self::error_with_context(
-                                        relationship_reference,
-                                        error,
-                                    ));
-                                }
-                            }
-                        }
+                        Ok(n) => outcome.links_created += n,
                         Err(e) => {
                             outcome.errors.push(Self::error_with_context(relationship_reference, e))
                         }
@@ -551,14 +487,13 @@ impl LoaderRefResolver {
     ) -> Result<(HolonReference, Vec<HolonReference>), HolonError> {
         resolver_state.phase_metrics().endpoint_resolution_calls += 1;
         let started_at = performance_timestamp_micros();
-        let result = Self::resolve_endpoints_inner(context, resolver_state, relationship_reference);
+        let result = Self::resolve_endpoints_inner(context, relationship_reference);
         resolver_state.phase_metrics().endpoint_resolution_micros += elapsed_micros(started_at);
         result
     }
 
     fn resolve_endpoints_inner(
         context: &Arc<TransactionContext>,
-        resolver_state: &mut ResolverState,
         relationship_reference: &TransientReference,
     ) -> Result<(HolonReference, Vec<HolonReference>), HolonError> {
         let source_relationship = CoreRelationshipTypeName::ReferenceSource;
@@ -605,38 +540,68 @@ impl LoaderRefResolver {
 
         // Dereference: LoaderHolonReference → actual HolonReference
         let source_holon =
-            Self::resolve_loader_holon_reference(context, resolver_state, &source_loader_refs[0])?;
+            Self::resolve_loader_holon_reference(context, &source_loader_refs[0], false)?;
 
+        let name = Self::extract_relationship_metadata(relationship_reference)?;
+        let allow_context = !loader_relationship_requires_key(name.0 .0.as_str());
         let mut target_holons = Vec::with_capacity(target_loader_refs.len());
         for loader_ref in target_loader_refs.iter() {
             let resolved =
-                Self::resolve_loader_holon_reference(context, resolver_state, loader_ref)?;
+                Self::resolve_loader_holon_reference(context, loader_ref, allow_context)?;
             target_holons.push(resolved);
         }
 
         Ok((source_holon, target_holons))
     }
 
-    /// Dereference a LoaderHolonReference to the actual holon it points to.
-    ///
-    /// Resolution order (per spec):
-    /// 1. `holon_key` → prefer staged holon via Nursery, then fall back to saved by key
-    /// 2. (Future) `holon_id` → saved holon by ID
-    /// 3. (Future) `proxy_key`/`proxy_id` → external holon via proxy
-    ///
+    /// Bind the explicit context or resolve an ordinary key through the transaction lookup.
     fn resolve_loader_holon_reference(
         context: &Arc<TransactionContext>,
-        _resolver_state: &mut ResolverState,
         loader_ref: &HolonReference,
+        allow_context: bool,
     ) -> Result<HolonReference, HolonError> {
-        // Property names from LoaderHolonReference schema
-        let holon_key_property = CorePropertyTypeName::HolonKey.as_property_name();
-        // let holon_id_property = CorePropertyTypeName::HolonId.as_property_name(); // to be used with holon id lookup below
+        let key = loader_ref.property_value(CorePropertyTypeName::HolonKey)?;
+        if let Some(marker) =
+            loader_ref.property_value(CorePropertyTypeName::LoaderReferenceContext)?
+        {
+            if !allow_context {
+                return Err(HolonError::InvalidParameter(
+                    "This loader endpoint requires a keyed reference".into(),
+                ));
+            }
+            if key.is_some() {
+                return Err(HolonError::InvalidParameter(
+                    "Loader reference combines context and key".into(),
+                ));
+            }
+            for identity in [
+                CorePropertyTypeName::HolonId,
+                CorePropertyTypeName::ProxyKey,
+                CorePropertyTypeName::ProxyId,
+            ] {
+                if loader_ref.property_value(identity)?.is_some() {
+                    return Err(HolonError::InvalidParameter(
+                        "Loader reference combines context and another identity".into(),
+                    ));
+                }
+            }
+            if !matches!(marker, BaseValue::StringValue(value) if value.0 == LOADING_SPACE_CONTEXT)
+            {
+                return Err(HolonError::InvalidParameter(
+                    "Unrecognized loader reference context".into(),
+                ));
+            }
+            return context.get_space_holon()?.ok_or_else(|| {
+                HolonError::InvalidState(
+                    "loading_space requires a designated Space for this load".into(),
+                )
+            });
+        }
 
-        // Try holon_key first:
-        //   1) prefer staged holons in the current import
-        //   2) fall back to already-saved local holons by key
-        if let Some(BaseValue::StringValue(key)) = loader_ref.property_value(&holon_key_property)? {
+        if let Some(BaseValue::StringValue(key)) = key {
+            if key.0.trim().is_empty() {
+                return Err(HolonError::EmptyField("LoaderHolonReference.HolonKey".into()));
+            }
             // Use the convenience API for the single expected staged match.
             match context.lookup().get_staged_holon_by_base_key(&key) {
                 Ok(staged) => {
@@ -664,25 +629,8 @@ impl LoaderRefResolver {
             )));
         }
 
-        // TODO: un-comment when saved holon fetch by ID is implemented (we need a MapBytes BaseValue variant)
-        // Try holon_id (saved)
-        // if let Some(BaseValue::BytesValue(id_bytes)) =
-        //     loader_ref.property_value(&holon_id_property)?
-        // {
-        //     // Convert MapBytes to HolonId
-        //     let holon_id = HolonId::try_from(id_bytes.0.as_slice()).map_err(|e| {
-        //         HolonError::InvalidParameter(format!("Invalid holon_id bytes: {}", e))
-        //     })?;
-        //
-        //     // Return a SmartReference (saved holon)
-        //     return Ok(HolonReference::Smart(SmartReference::new_from_id(holon_id)));
-        // }
-
-        // TODO: proxy_key / proxy_id resolution for external references
-
-        Err(HolonError::EmptyField(
-            "LoaderHolonReference has no holon_key(holon_id not yet supported); cannot dereference"
-                .into(),
+        Err(HolonError::InvalidParameter(
+            "LoaderHolonReference requires a key or an explicit context".into(),
         ))
     }
 
@@ -696,56 +644,12 @@ impl LoaderRefResolver {
         context: &Arc<TransactionContext>,
         write_source_endpoint: &HolonReference,
     ) -> Result<StagedReference, HolonError> {
-        // 1) If the endpoint already corresponds to a staged holon, use it (prefer versioned key).
-        if let HolonReference::Staged(s) = write_source_endpoint {
-            return Ok(s.clone());
-        }
-        if let Ok(versioned_key) = write_source_endpoint.versioned_key() {
-            // Short read lock to check by versioned key
-            if let Ok(staged_ref) =
-                { context.lookup().get_staged_holon_by_versioned_key(&versioned_key) }
-            {
-                return Ok(staged_ref);
+        match write_source_endpoint {
+            HolonReference::Staged(staged) => return Ok(staged.clone()),
+            HolonReference::Smart(saved) => {
+                return context.mutation().stage_new_version(saved.clone());
             }
-        }
-
-        // Try base key as a secondary staged lookup.
-        if let Ok(Some(base_key)) = write_source_endpoint.key() {
-            let staged_matches = match context.lookup().get_staged_holons_by_base_key(&base_key) {
-                Ok(matches) => matches,
-                Err(HolonError::HolonNotFound(_)) => Vec::new(),
-                Err(error) => return Err(error),
-            };
-
-            match staged_matches.len() {
-                1 => {
-                    // Extra defensive check to avoid panics if the vector is somehow empty.
-                    let mut iter = staged_matches.into_iter();
-                    return if let Some(single) = iter.next() {
-                        Ok(single)
-                    } else {
-                        Err(HolonError::Misc(
-                            "Internal error: staged_matches reported len() == 1 but contained no elements"
-                                .into(),
-                        ))
-                    };
-                }
-                n if n > 1 => {
-                    return Err(HolonError::DuplicateError(
-                        "write source by base key".into(),
-                        n.to_string(),
-                    ));
-                }
-                _ => {
-                    // not staged by base key; try promotion next
-                }
-            }
-        }
-
-        // 2) Promotion path: saved → stage a new version (requires HolonId).
-        if let Ok(saved_id) = write_source_endpoint.holon_id() {
-            let staged_reference = context.mutation().stage_new_version_from_id(saved_id)?;
-            return Ok(staged_reference);
+            HolonReference::Transient(_) => {}
         }
 
         // 3) No staged match and no saved identity → not supported in Pass-2.
@@ -896,15 +800,9 @@ impl LoaderRefResolver {
         let mut created_link_count = 0i64;
         if let Some(declared_write) = declared_write {
             created_link_count += Self::write_assembled_relationship(
-                declared_write.staged_source.clone(),
-                &relationship_name,
-                declared_write.targets,
-            )?;
-            resolver_state.record_relationship_change(
                 declared_write.staged_source,
                 &relationship_name,
-                relationship_reference,
-                created_link_count,
+                declared_write.targets,
             )?;
             for edge_key in declared_write.edge_keys {
                 seen_relationship_edge_keys.insert(edge_key);

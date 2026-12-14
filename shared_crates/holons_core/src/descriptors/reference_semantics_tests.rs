@@ -53,9 +53,9 @@ fn saved_lineage_ignores_staged_successor_but_explicit_reference_uses_it() -> Re
 {
     let (context, saved) = saved_fixture();
     let snapshot = new_kind_descriptor(&context, "successor", Some(&saved[4]), true)?;
-    let mut update =
+    let update =
         stage_update_snapshot(&context, saved[1].holon_id()?.local_id().clone(), snapshot)?;
-    update.with_property_value("Description", "changed")?;
+    mark_as_successor_fixture(&context, &update)?;
     assert_eq!(ancestors(&saved[2])?, vec![saved[2].clone(), saved[1].clone(), saved[0].clone()]);
     let diagnosis = ExtendsLineageDiagnosis::assess(&saved[2])?;
     assert!(diagnosis.defects.is_empty());
@@ -76,9 +76,9 @@ fn exact_contract_members_applicability_and_ownership_preserve_provenance() -> R
     snapshot.add_related_holons(R::InstanceProperties, vec![saved[2].clone()])?;
     snapshot.add_related_holons(R::ApplicableToDescriptorTypes, vec![saved[0].clone()])?;
     snapshot.add_related_holons(R::ComponentOf, vec![saved[3].clone()])?;
-    let mut update =
+    let update =
         stage_update_snapshot(&context, saved[1].holon_id()?.local_id().clone(), snapshot)?;
-    update.with_property_value("Description", "changed")?;
+    mark_as_successor_fixture(&context, &update)?;
     let update: HolonReference = update.into();
     assert!(ContractContributions::resolve(&saved[1])?.properties.is_empty());
     let contract = ContractContributions::resolve(&update)?;
@@ -173,12 +173,12 @@ fn universal_contract_uses_explicit_meta_type_with_split_bootstrap_and_successor
     let mut meta = new_test_holon(&context, "MetaTypeDescriptor.HolonType")?;
     meta.add_related_holons(R::InstanceProperties, vec![member.clone().into()])?;
     let meta = context.mutation().stage_new_holon(meta)?;
-    let mut successor = stage_update_snapshot(
+    let successor = stage_update_snapshot(
         &context,
         root_id.local_id().clone(),
         new_test_holon(&context, "TypeDescriptor")?,
     )?;
-    successor.with_property_value("Description", "new root definition")?;
+    mark_as_successor_fixture(&context, &successor)?;
     let contract = UniversalDescriptorContract::from_meta_type(&context, &meta.into())?;
     let mut descriptor = new_test_holon(&context, "abstract-descriptor")?;
     descriptor.with_property_value("IsAbstractType", true)?;
@@ -219,8 +219,8 @@ fn universal_contract_does_not_adopt_successor_member_content() -> Result<(), Ho
     let successor_member: HolonReference = new_test_holon(&context, "successor-member")?.into();
     let mut snapshot = new_test_holon(&context, "MetaTypeDescriptor.HolonType")?;
     snapshot.add_related_holons(R::InstanceProperties, vec![successor_member.clone()])?;
-    let mut successor = stage_update_snapshot(&context, ids[0].local_id().clone(), snapshot)?;
-    successor.with_property_value("Description", "new contract")?;
+    let successor = stage_update_snapshot(&context, ids[0].local_id().clone(), snapshot)?;
+    mark_as_successor_fixture(&context, &successor)?;
     let meta = HolonReference::smart_from_id(context.space_read_handle(), ids[0].clone());
     let contract = UniversalDescriptorContract::from_meta_type(&context, &meta)?;
     let mut subject = new_test_holon(&context, "abstract")?;

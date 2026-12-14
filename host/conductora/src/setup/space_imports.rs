@@ -2,6 +2,7 @@
 //! newly loaded definitions once. Open reuses committed definitions. It never activates a Dancer.
 use core_types::{ContentSet, FileData};
 use holons_core::ReadableHolon;
+use holons_loader_client::{LoaderTarget, RawRelationshipEndpoints};
 use map_commands_contract::{MapCommand, TransactionAction, TransactionCommand};
 use map_commands_runtime::{ExecutionPolicy, Runtime};
 use serde::Deserialize;
@@ -30,17 +31,7 @@ struct RequiredDefinition {
     #[serde(rename = "type")]
     descriptor: String,
     #[serde(default)]
-    relationships: Vec<RequiredRelationship>,
-}
-#[derive(Debug, Deserialize)]
-struct RequiredRelationship {
-    name: String,
-    target: Vec<RequiredTarget>,
-}
-#[derive(Debug, Deserialize)]
-struct RequiredTarget {
-    #[serde(rename = "$ref")]
-    key: String,
+    relationships: Vec<RawRelationshipEndpoints>,
 }
 
 pub async fn ensure_configured_space_imports(
@@ -125,25 +116,34 @@ async fn verify_definitions(
         let context = runtime.session().get_transaction(&tx)?;
         for definition in required {
             let saved = context.lookup().get_saved_holon_by_key(&definition.key.clone().into())?;
-            let relationships =
-                std::iter::once(("DescribedBy", vec![definition.descriptor.as_str()])).chain(
-                    definition.relationships.iter().map(|r| {
-                        (r.name.as_str(), r.target.iter().map(|t| t.key.as_str()).collect())
-                    }),
-                );
+            let descriptor = [LoaderTarget::Key(definition.descriptor.clone())];
+            let relationships = std::iter::once(("DescribedBy", descriptor.as_slice())).chain(
+                definition.relationships.iter().map(|r| (r.name.as_str(), r.targets.as_slice())),
+            );
             for (name, expected) in relationships {
                 let related = saved.related_holons(name)?;
-                let targets: Vec<_> = related
-                    .read()
-                    .map_err(|e| anyhow::anyhow!(e.to_string()))?
-                    .get_members()
-                    .clone()
-                    .into_iter()
-                    .collect();
-                let keys = targets.iter().map(|r| r.key()).collect::<Result<Vec<_>, _>>()?;
-                for key in expected {
-                    if !keys.iter().flatten().any(|actual| actual.0 == key) {
-                        anyhow::bail!("Packaged foundation is incomplete or incompatible: {} lacks {name} -> {key}; explicit remediation/Upgrade is required", definition.key);
+                let targets = related.read()?.get_members().clone();
+                if expected.iter().any(|target| matches!(target, LoaderTarget::LoadingSpace)) {
+                    let designated = context.get_space_holon()?.ok_or_else(|| {
+                        anyhow::anyhow!("Cannot verify packaged contextual targets without a designated Space")
+                    })?.holon_id()?;
+                    let ids = targets
+                        .iter()
+                        .map(ReadableHolon::holon_id)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    if !ids.contains(&designated) {
+                        anyhow::bail!("Packaged foundation is incomplete or incompatible: {} lacks {name} to designated Space {designated:?}; explicit remediation/Upgrade is required", definition.key);
+                    }
+                }
+                if expected.iter().any(|target| matches!(target, LoaderTarget::Key(_))) {
+                    let keys =
+                        targets.iter().map(ReadableHolon::key).collect::<Result<Vec<_>, _>>()?;
+                    for target in expected {
+                        if let LoaderTarget::Key(key) = target {
+                            if !keys.iter().flatten().any(|actual| &actual.0 == key) {
+                                anyhow::bail!("Packaged foundation is incomplete or incompatible: {} lacks {name} -> {key}; explicit remediation/Upgrade is required", definition.key);
+                            }
+                        }
                     }
                 }
             }
@@ -173,6 +173,22 @@ mod tests {
     use super::*;
     use map_commands_runtime::RuntimeSession;
     use std::sync::Arc;
+
+    #[test]
+    fn packaged_navigator_keeps_the_contextual_target_for_verification() -> anyhow::Result<()> {
+        let file: DefinitionFile = serde_json::from_str(include_str!(
+            "../../resources/house-troupe/space-navigator/imports/schema.json"
+        ))?;
+        let navigator =
+            file.holons.iter().find(|holon| holon.key == "SpaceNavigator.Dancer").unwrap();
+        let spaces = navigator
+            .relationships
+            .iter()
+            .find(|edge| edge.name == "AffordedByHolonSpace")
+            .unwrap();
+        assert_eq!(spaces.targets, [LoaderTarget::LoadingSpace]);
+        Ok(())
+    }
 
     #[tokio::test]
     async fn open_reuses_committed_definitions_without_reading_import_files() {

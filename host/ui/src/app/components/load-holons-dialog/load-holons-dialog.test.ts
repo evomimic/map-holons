@@ -62,7 +62,7 @@ it('rejects a different Space before picker capability or acquisition calls', as
   expect(document.body.textContent).toContain('Space mismatch');
 });
 
-it.each(['Complete', 'Incomplete', 'Rejected', 'Skipped'])('retains %s evidence until explicit close and never fabricates counts', async status => {
+it.each(['Complete', 'Rejected', 'Skipped'])('retains %s evidence until explicit close and never fabricates counts', async status => {
   const f = fixture();
   const response = {
     propertyValue: vi.fn(async (name: string) => name === 'LoadCommitStatus' ? { StringValue: status } : name === 'ValidationViolationCount' ? { IntegerValue: 3 } : null),
@@ -71,7 +71,7 @@ it.each(['Complete', 'Incomplete', 'Rejected', 'Skipped'])('retains %s evidence 
   f.transaction.invokeLoadHolons.mockResolvedValue(response);
   await choose(f); f.submit(); await tick();
   expect(document.body.textContent).toContain(status);
-  expect(f.binding.refreshAfterPersistence).toHaveBeenCalledTimes(['Complete', 'Incomplete'].includes(status) ? 1 : 0);
+  expect(f.binding.refreshAfterPersistence).toHaveBeenCalledTimes(status === 'Complete' ? 1 : 0);
   expect(f.mountDiagnostics).toHaveBeenCalledWith(f.binding, f.client, expect.any(Function), expect.objectContaining({ transaction: f.transaction, complete: status === 'Complete', summary: expect.any(HTMLElement) }));
   expect(document.body.textContent).toContain('Not available');
   expect(document.body.textContent).toContain('Validation violations3');

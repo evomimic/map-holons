@@ -55,9 +55,6 @@ describe('presentLoaderResult', () => {
   it.each([
     ['Complete', 2, 'Load complete'],
     ['Rejected', 0, 'Load rejected'],
-    ['Incomplete', 2, 'Load incomplete — some holons were saved'],
-    ['Incomplete', 0, 'Load incomplete — no holons were saved'],
-    ['Incomplete', null, 'Load incomplete — saved count is unavailable'],
     ['Skipped', 0, 'Load skipped'],
     ['Unknown', 0, 'Load could not be completed'],
   ])('presents %s independently of operational errors', async (status, count, outcome) => {
@@ -101,9 +98,10 @@ describe('presentLoaderResult', () => {
   });
   it('does not convert malformed counts into evidence of zero persistence', async () => {
     const result = await presentLoaderResult(holonMock({
-      LoadCommitStatus: { StringValue: 'Incomplete' }, HolonsCommitted: { StringValue: '0' },
+      LoadCommitStatus: { StringValue: 'Complete' }, HolonsCommitted: { StringValue: '0' },
     }));
-    expect(result.outcome).toBe('Load incomplete — saved count is unavailable');
+    expect(result.outcome).toBe('Load complete');
+    expect(result.holonsCommitted).toBe('Not available');
     expect(result.readFailures).toHaveLength(1);
   });
 

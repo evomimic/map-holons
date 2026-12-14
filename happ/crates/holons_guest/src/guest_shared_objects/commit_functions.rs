@@ -1,7 +1,9 @@
+mod removals;
+
 use hdk::prelude::*;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    sync::{Arc, RwLock},
+    sync::Arc,
 };
 
 use super::{
@@ -16,18 +18,16 @@ use crate::persistence_layer::{
     put_smartlink_cached, BucketAccess, SmartLinkWriteContext,
 };
 use core_types::{
-    HolonWriteRequest, PreparedSmartLink, PutSmartLinkOutcome, SmartLink, VersionMetadata,
+    commit_abort::CommitAbort, HolonWriteRequest, PreparedSmartLink, PutSmartLinkOutcome,
+    SmartLink, VersionMetadata,
 };
 
 use holons_core::{
     core_shared_objects::{
-        holon::{
-            state::{AccessType, StagedState},
-            RelationshipCommitScope,
-        },
+        holon::state::{AccessType, StagedState},
         pending_relationship_deltas::PendingRelationshipTarget,
         transactions::TxId,
-        Holon, HolonCollection, ReadableHolonState, StagedHolon,
+        Holon, ReadableHolonState, StagedHolon,
     },
     descriptors::{
         ComputedEffectiveSchema, Descriptor, DescriptorCommitEffects, EffectiveHolonDescriptor,
@@ -209,9 +209,6 @@ struct RelationshipCommitSource {
     source_reference: HolonReference,
     governing_descriptor: std::sync::OnceLock<HolonReference>,
     schema: std::sync::OnceLock<Result<ComputedEffectiveSchema, HolonError>>,
-    /// Only graph-only updates remove existing memberships. New versions publish
-    /// their final snapshot without modifying the predecessor's relationships.
-    removed_targets: BTreeMap<RelationshipName, Vec<HolonId>>,
 }
 
 /// Saved target anchors established by this invocation's accepted NoAction outcomes.
@@ -247,7 +244,7 @@ impl NoActionTargetAnchors {
 }
 
 impl RelationshipCommitSource {
-    fn from_committed_staged_holon(
+    fn from_attempt_candidate(
         staged_reference: &StagedReference,
         staged_holon: &StagedHolon,
     ) -> Option<Self> {
@@ -258,29 +255,6 @@ impl RelationshipCommitSource {
                 source_reference: staged_reference.into(),
                 governing_descriptor: std::sync::OnceLock::new(),
                 schema: std::sync::OnceLock::new(),
-                removed_targets: if staged_holon.relationship_commit_scope()
-                    == RelationshipCommitScope::TouchedOnly
-                {
-                    staged_holon
-                        .pending_relationship_deltas()
-                        .iter()
-                        .map(|(name, delta)| {
-                            let targets = delta
-                                .removed
-                                .iter()
-                                .filter_map(|target| match target {
-                                    PendingRelationshipTarget::Saved(id) => Some(id.clone()),
-                                    // Hydrated saved memberships carry Saved identities. A target
-                                    // introduced and removed while staged has no old stored link.
-                                    PendingRelationshipTarget::Staged(_) => None,
-                                })
-                                .collect();
-                            (name.clone(), targets)
-                        })
-                        .collect()
-                } else {
-                    BTreeMap::new()
-                },
             }),
             _ => None,
         }
@@ -332,42 +306,26 @@ impl RelationshipCommitSource {
 /// or entering either persistence pass.
 ///
 /// The returned transient CommitResponse holon carries:
-/// - `CommitRequestStatus`: `Rejected` for semantic findings, `Incomplete` for persistence
-///   failures, or `Complete` when both persistence passes succeed.
-/// - `CommitsAttempted`: the number of live candidates presented to validation.
-/// - `ValidationViolationCount`: the report's finding count, zero when accepted.
-/// - `RejectedHolons`: finding-bearing staged candidates on rejection.
-/// - `HasValidationFinding`: transient carriers for findings with no staged candidate.
-/// - `SavedHolons`: successfully committed holons, empty on rejection.
+/// - `CommitRequestStatus`: `Complete` after publication or `Rejected` before writes.
+/// - `CommitsAttempted`: the number of live candidates assessed.
+/// - `ValidationViolationCount`, `RejectedHolons`, and `HasValidationFinding`: rejection evidence.
+/// - `SavedHolons`: published versions and graph-only subjects. NoAction publishes nothing.
 ///
-/// Rejection refuses the entire candidate set before any persistence write. Replacement
-/// findings remain on the staged holons for correction and travel with the staged pool;
-/// aggregate findings are projected into transient response carriers. Transaction
-/// lifecycle policy belongs to `TransactionContext`.
-///
-/// Pass 1 persists creates and new versions, and marks graph-only updates committed using
-/// their existing source ids. An unchanged `ForUpdate` candidate produces `NoAction`, so
-/// response counts need not balance. Persistence failures are recorded on staged errors
-/// without reclassifying holons as abandoned. Any Pass 1 failure skips Pass 2.
-///
-/// Pass 2 scans the complete Nursery, including already committed sources from an incomplete
-/// prior attempt, even when there are no live validation candidates. It snapshots eligible
-/// relationships under a short-lived source lock, then resolves and writes links after
-/// dropping that lock. Graph-only work also applies recorded removals, including emptied
-/// collections; successor snapshots leave predecessor memberships intact. Exact deletion
-/// and identical SmartLink replay are idempotent; conflicting replay remains an
-/// operational failure. Pass 2 records the first error per source and returns `Incomplete`.
-/// Persistence remains non-atomic: successful earlier writes are not rolled back.
+/// Graph preparation selects exact paired deletions before Pass 1 establishes node identities.
+/// Pass 2 consumes those deletions before publishing additions and indexes for the
+/// same workset. A persistence error escapes through the outer zome call so the conductor
+/// rolls back the entire local attempt.
 pub fn commit(
     context: &Arc<TransactionContext>,
     staged_references: &[StagedReference],
 ) -> Result<TransientReference, HolonError> {
     let _audit = crate::commit_audit::Scope::start();
     // Clone bound handles once so assessment and Pass 1 share exactly the same workset.
-    // Pass 2 still scans the complete Nursery for previously committed sources on retry.
     let mut candidates = Vec::new();
+    let mut seen = HashSet::new();
     for reference in staged_references {
-        if reference.is_live_validation_candidate()? {
+        holons_core::assert_reference_transaction_compatible(&reference.into(), context)?;
+        if reference.is_live_validation_candidate()? && seen.insert(reference.temporary_id()) {
             candidates.push(reference.clone());
         }
     }
@@ -386,7 +344,7 @@ pub fn commit(
             .with_property_value(CorePropertyTypeName::DescriptorResetRequired, false)?;
         response_reference.with_property_value(ValidationViolationCount, 0_i64)?;
         response_reference.add_related_holons(SavedHolons, Vec::new())?;
-        log_commit_response("Complete", attempted_count, &[], 0, 0);
+        log_commit_response("Complete", attempted_count, &[], 0);
         return Ok(response_reference);
     }
 
@@ -637,7 +595,33 @@ pub fn commit(
             type_name, metrics.distinct_content, metrics.visits, metrics.backend_calls,
             metrics.link_queries, metrics.returned_links, metrics.node_reads, metrics.micros);
     }
-    let report = report?;
+    let mut report = report?;
+    let mut descriptor_facts = RelationshipDescriptorFacts::default();
+    let mut graph = removals::GraphChanges::default();
+    let before_publication = CommitPublications::default();
+    let mut roots = LineageRoots::new(&before_publication);
+    if report.is_accepted() {
+        let queries = crate::persistence_layer::smartlink::relationship_read_metrics().1;
+        let nodes = crate::persistence_layer::holon_storage::exact_node_read_count();
+        if let Some(finding) = graph.prepare(
+            context,
+            &candidates,
+            &mut descriptor_facts,
+            &mut roots,
+            &mut performance_metrics,
+        )? {
+            report.violations.push(finding);
+        }
+        let queries = crate::persistence_layer::smartlink::relationship_read_metrics().1 - queries;
+        let nodes = crate::persistence_layer::holon_storage::exact_node_read_count() - nodes;
+        commit_audit::graph_preparation(queries, nodes);
+        if profile {
+            info!(
+                "[commit-removal-preparation] link_queries={} exact_node_reads={}",
+                queries, nodes
+            );
+        }
+    }
     crate::commit_audit::violations(report.violation_count());
     record_elapsed_micros(validation_started_at, &mut performance_metrics.validation_micros);
     response_reference
@@ -663,22 +647,20 @@ pub fn commit(
             )?;
         }
         response_reference.add_related_holons(SavedHolons, Vec::new())?;
-        log_commit_response("Rejected", attempted_count, &[], rejected_count, 0);
+        log_commit_response("Rejected", attempted_count, &[], rejected_count);
         return Ok(response_reference);
     }
 
     // Schema may have been assembled after these relationships. Complete occurrence
     // identity only after the entire workset is valid, and before any persistent write.
-    // This preparation is idempotent, including retries after partial persistence.
+    // A resubmission prepares occurrence identity again from the retained host work.
     for reference in &candidates {
         reference.prepare_relationship_occurrence_ids_for_commit()?;
     }
 
-    // Outcome tallies, kept beyond the Pass 1 scope so the commit response can be summarized at
-    // every exit — including the incomplete early return, which is the case most worth seeing.
+    // Keep attempt-local publication facts for relationship and key-index writes.
     let mut saved_ids: Vec<LocalId> = Vec::new();
-    let mut key_index_source_ids = key_index_retry_sources(context, staged_references)?;
-    let mut failed_count = 0_usize;
+    let mut key_index_source_ids = HashSet::new();
     let mut no_action_targets = NoActionTargetAnchors::default();
     let mut descriptor_effects = DescriptorCommitEffects::default();
     let mut publications = CommitPublications::default();
@@ -689,56 +671,44 @@ pub fn commit(
 
         let mut saved_holons: Vec<HolonReference> = Vec::new();
         for staged_reference in &candidates {
-            staged_reference.is_accessible(AccessType::Commit)?;
-
-            match commit_holon(staged_reference, context, &mut performance_metrics) {
-                Ok(CommitOutcome::Saved { published }) => {
-                    let holon_id = staged_reference.holon_id()?;
-                    let key = staged_reference.key()?;
-                    saved_ids.push(holon_id.local_id().clone());
-                    if let Some(metadata) = published {
-                        descriptor_effects.record_new_node(metadata.version_id.clone());
-                        key_index_source_ids.insert(metadata.version_id.clone());
-                        publications.record(metadata);
-                    }
-                    let saved_reference = match key {
-                        Some(key) => HolonReference::smart_with_key(
-                            context.space_read_handle(),
-                            holon_id,
-                            key,
-                        ),
-                        None => {
-                            HolonReference::smart_from_id(context.space_read_handle(), holon_id)
+            (|| {
+                staged_reference.is_accessible(AccessType::Commit)?;
+                match commit_holon(staged_reference, context, &mut performance_metrics)? {
+                    CommitOutcome::Saved { published } => {
+                        let holon_id = staged_reference.holon_id()?;
+                        let key = staged_reference.key()?;
+                        saved_ids.push(holon_id.local_id().clone());
+                        if let Some(metadata) = published {
+                            descriptor_effects.record_new_node(metadata.version_id.clone());
+                            key_index_source_ids.insert(metadata.version_id.clone());
+                            publications.record(metadata);
                         }
-                    };
-                    saved_holons.push(saved_reference);
+                        let saved_reference = match key {
+                            Some(key) => HolonReference::smart_with_key(
+                                context.space_read_handle(),
+                                holon_id,
+                                key,
+                            ),
+                            None => {
+                                HolonReference::smart_from_id(context.space_read_handle(), holon_id)
+                            }
+                        };
+                        saved_holons.push(saved_reference);
+                    }
+                    CommitOutcome::NoAction => {
+                        no_action_targets.remember(staged_reference)?;
+                    }
                 }
-                Ok(CommitOutcome::NoAction) => {
-                    no_action_targets.remember(staged_reference)?;
-                }
-                Err(error) => {
-                    let rc_holon = staged_reference.get_holon_to_commit(context)?;
-                    record_staged_error(&rc_holon, error.clone())?;
-                    response_reference.with_property_value(CommitRequestStatus, "Incomplete")?;
-                    failed_count += 1;
-                    warn!("Commit failed for {:?}: {:?}", staged_reference.temporary_id(), error);
-                }
-            }
+                Ok(())
+            })()
+            .map_err(|error| {
+                CommitAbort::candidate_error(error, staged_reference.temporary_id())
+            })?;
         }
 
         // Attach results to the CommitResponse holon
         response_reference.add_related_holons(SavedHolons, saved_holons)?;
         record_elapsed_micros(pass_started_at, &mut performance_metrics.commit_pass_1_micros);
-    }
-
-    // Check if Pass 1 ended with an incomplete status
-    if let Some(status_value) = response_reference.property_value(CommitRequestStatus)? {
-        let status_string: String = (&status_value).into();
-        if status_string == "Incomplete" {
-            info!("Commit Pass 1 incomplete — skipping Pass 2.");
-            log_commit_response(&status_string, attempted_count, &saved_ids, 0, failed_count);
-            return Ok(response_reference);
-        }
     }
 
     // === SECOND PASS: Commit relationships ===
@@ -750,7 +720,7 @@ pub fn commit(
     // bounded relationship write set for this commit invocation.
     let _publication_guard = EvolutionaryPublicationGuard {
         registry: context.lineage_registry(),
-        roots: holons_core::lineage_resolution::publication_lineages(context, staged_references)?,
+        roots: holons_core::lineage_resolution::publication_lineages(context, &candidates)?,
     };
     for root in &_publication_guard.roots {
         if let Err(error) = context.lineage_registry().invalidate(root) {
@@ -759,156 +729,123 @@ pub fn commit(
     }
     let pass_started_at = performance_timestamp_micros();
     let mut smartlink_write_context = SmartLinkWriteContext::new(&publications);
-    let owns_index_space_id = resolve_owns_index_space_id(context, staged_references)?;
+    let owns_index_space_id = resolve_owns_index_space_id(context)?;
     performance_metrics.owns_index_bucket =
         Some((owns_index_space_id.clone(), CoreRelationshipTypeName::Owns.as_relationship_name()));
     let mut key_index_maintenance = KeyIndexMaintenance::default();
-    let mut lineage_roots = LineageRoots::new(&publications);
-    let mut descriptor_facts = RelationshipDescriptorFacts::default();
+    let mut lineage_roots = roots.with_publications(&publications);
+    // Delete against the frozen pre-call evidence before any additions can affect support.
+    for (candidate, link) in graph.deletions {
+        smartlink_write_context.invalidate(&link.source_id, &link.relationship_name);
+        commit_audit::smartlink_delete();
+        delete_smartlink(&link.smartlink_id)
+            .map_err(|error| CommitAbort::candidate_error(error, candidate))?;
+        performance_metrics.successful_removal_effects += 1;
+        descriptor_effects.record_relationship_write(&link.source_id, &link.relationship_name);
+        performance_metrics.relationship_write_effects += 1;
+    }
 
-    for staged_reference in staged_references {
-        let rc_holon = staged_reference.get_holon_to_commit(context)?;
+    for staged_reference in &candidates {
+        let result = (|| {
+            let rc_holon = staged_reference.get_holon_to_commit(context)?;
 
-        // 1) Snapshot what we need while holding only a read lock.
-        //
-        // Candidate derivation already verified that every Nursery entry is staged.
-        // Only committed entries have relationship work; other staged states are skipped.
-        let snapshot: Option<(RelationshipCommitSource, RelationshipCollectionSnapshot)> = {
-            let holon_read = rc_holon.read().map_err(|e| {
+            // Snapshot relationship work for candidates from this attempt.
+            let snapshot: Option<(RelationshipCommitSource, RelationshipCollectionSnapshot)> = {
+                let holon_read = rc_holon.read().map_err(|e| {
                 HolonError::FailedToAcquireLock(format!(
                     "Failed to acquire read lock on staged holon during relationship commit snapshot: {}",
                     e
                 ))
             })?;
 
-            match &*holon_read {
-                Holon::Staged(staged_holon) => {
-                    // Select source anchor before cloning staged relationship work.
-                    if let Some(source) = RelationshipCommitSource::from_committed_staged_holon(
-                        staged_reference,
-                        staged_holon,
-                    ) {
-                        // Snapshot the commit-eligible relationship collections while cloning only Arcs.
-                        let pairs = staged_holon.relationship_collections_for_commit()?;
-                        Some((source, pairs))
-                    } else {
-                        // Only committed holons participate in relationship persistence.
-                        None
+                match &*holon_read {
+                    Holon::Staged(staged_holon) => {
+                        // Select source anchor before cloning staged relationship work.
+                        if let Some(source) = RelationshipCommitSource::from_attempt_candidate(
+                            staged_reference,
+                            staged_holon,
+                        ) {
+                            // Snapshot the commit-eligible relationship collections while cloning only Arcs.
+                            let pairs = staged_holon.relationship_collections_for_commit()?;
+                            Some((source, pairs))
+                        } else {
+                            None
+                        }
                     }
-                }
-                other => {
-                    return Err(HolonError::InvalidType(format!(
+                    other => {
+                        return Err(HolonError::InvalidType(format!(
                         "Relationship commit requires a staged holon after candidate classification: {other:?}"
                     )));
-                }
-            }
-        };
-
-        let Some((relationship_source, relationship_collections)) = snapshot else {
-            continue;
-        };
-
-        // 2) Commit relationships with NO source-holon lock held.
-        //
-        // We stop at the first relationship error for a given source holon, record it on the holon,
-        // and mark the overall response incomplete. This keeps failure handling bounded and avoids
-        // cascading secondary errors.
-        let mut first_error: Option<HolonError> = None;
-
-        for (name, holon_collection_rc) in relationship_collections {
-            // Empty create/version snapshots need no relationship work. Graph-only
-            // removals still need persistence even when the final collection is empty.
-            let has_members = {
-                let collection = holon_collection_rc.read().map_err(|e| {
-                    HolonError::FailedToAcquireLock(format!(
-                        "Failed to acquire read lock on relationship collection for {}: {}",
-                        name.0 .0, e
-                    ))
-                })?;
-                !collection.get_members().is_empty()
-            };
-            let has_removals = relationship_source
-                .removed_targets
-                .get(&name)
-                .is_some_and(|targets| !targets.is_empty());
-            if !has_members && !has_removals {
-                continue;
-            }
-
-            // Resolve descriptor metadata before locking the staged collection.
-            // `holon_descriptor()` reads `DescribedBy`, which may be the same
-            // collection currently being committed.
-            let descriptor = match relationship_source.governing_descriptor() {
-                Ok(descriptor) => descriptor,
-                Err(error) => {
-                    first_error = Some(error);
-                    break;
-                }
-            };
-            let descriptor_entry = descriptor_facts.for_relationship(descriptor, &name);
-            let inverse_name = match relationship_inverse_name(
-                &relationship_source,
-                &name,
-                descriptor_entry,
-                &mut performance_metrics,
-            ) {
-                Ok(inverse_name) => inverse_name,
-                Err(error) => {
-                    first_error = Some(error);
-                    break;
+                    }
                 }
             };
 
-            let holon_collection = holon_collection_rc.read().map_err(|e| {
-                HolonError::FailedToAcquireLock(format!(
-                    "Failed to acquire read lock on relationship collection for {}: {}",
-                    name.0 .0, e
-                ))
-            })?;
+            let Some((relationship_source, relationship_collections)) = snapshot else {
+                return Ok(());
+            };
 
-            if let Err(err) = commit_relationship(
-                &relationship_source,
-                name.clone(),
-                inverse_name,
-                &holon_collection.snapshot(),
-                descriptor_entry,
-                &no_action_targets,
-                &mut smartlink_write_context,
-                &mut descriptor_effects,
-                &mut lineage_roots,
-                &mut performance_metrics,
-            ) {
-                first_error = Some(err);
-                break;
+            // Commit relationships after releasing the source holon lock.
+            let additions = graph.additions.get(&staged_reference.temporary_id());
+            for (name, handle) in relationship_collections {
+                let snapshot;
+                let members = if let Some(changes) = additions {
+                    let Some(added) = changes.get(&name) else { continue };
+                    added
+                } else {
+                    snapshot = commit_collection_snapshot(&handle)?;
+                    snapshot.get_members()
+                };
+                if members.is_empty() {
+                    continue;
+                }
+
+                // Resolve descriptor metadata after releasing the staged collection.
+                // `holon_descriptor()` reads `DescribedBy`, which may be the same
+                // collection currently being committed.
+                let descriptor = relationship_source.governing_descriptor()?;
+                let descriptor_entry = descriptor_facts.for_relationship(descriptor, &name);
+                let inverse_name = relationship_inverse_name(
+                    &relationship_source,
+                    &name,
+                    descriptor_entry,
+                    &mut performance_metrics,
+                )?;
+
+                let bindings = relationship_target_bindings(
+                    &relationship_source,
+                    &name,
+                    descriptor_entry,
+                    &mut performance_metrics,
+                )?;
+                save_smartlinks_for_collection(
+                    &relationship_source,
+                    name,
+                    inverse_name,
+                    members,
+                    bindings,
+                    &no_action_targets,
+                    &mut smartlink_write_context,
+                    &mut descriptor_effects,
+                    &mut lineage_roots,
+                    &mut performance_metrics,
+                )?;
             }
-        }
 
-        if first_error.is_none()
-            && key_index_source_ids.contains(relationship_source.source_local_id())
-        {
-            if let Err(error) = maintain_owns_key_index(
-                &relationship_source,
-                &owns_index_space_id,
-                &mut key_index_maintenance,
-                &mut smartlink_write_context,
-                &mut lineage_roots,
-                &mut performance_metrics,
-            ) {
-                first_error = Some(error);
+            if key_index_source_ids.contains(relationship_source.source_local_id()) {
+                maintain_owns_key_index(
+                    &relationship_source,
+                    &owns_index_space_id,
+                    &mut key_index_maintenance,
+                    &mut smartlink_write_context,
+                    &mut lineage_roots,
+                    &mut performance_metrics,
+                )?;
             }
-        }
-
-        // 3) If anything failed, re-lock only to attach the error and mark the response incomplete.
-        if let Some(error) = first_error {
-            record_staged_error(&rc_holon, error.clone())?;
-            failed_count += 1;
-            response_reference.with_property_value(CommitRequestStatus, "Incomplete")?;
-
-            warn!(
-                "Attempt to commit relationships failed for {:?}: {:?}",
-                staged_reference.temporary_id(),
-                error
-            );
+            Ok(())
+        })();
+        if let Err(error) = result {
+            commit_audit::pass_2(&performance_metrics);
+            return Err(CommitAbort::candidate_error(error, staged_reference.temporary_id()));
         }
     }
 
@@ -922,13 +859,7 @@ pub fn commit(
         performance_metrics.endpoint_resolution_count,
         performance_metrics.endpoint_resolution_micros);
 
-    // Pass 2 can downgrade the status, so read it back rather than assuming "Complete".
     record_elapsed_micros(pass_started_at, &mut performance_metrics.commit_pass_2_micros);
-    let final_status = match response_reference.property_value(CommitRequestStatus)? {
-        Some(status_value) => (&status_value).into(),
-        None => "Unknown".to_string(),
-    };
-
     #[cfg(feature = "commit-performance-profiling")]
     info!(
         "[PERF-688] guest_commit: validation_ms={} validation_candidates={} pass_1_ms={} pass_2_ms={} holon_persists={} holon_persist_ms={} inverse_resolutions={} inverse_resolution_skips={} inverse_resolution_ms={} smartlink_attempts={} smartlink_total_ms={} smartlink_expansions={} smartlink_expansion_skips={} smartlink_expansion_ms={} smartlink_expansion_links={} smartlink_action_creates={} smartlink_action_create_ms={} semantic_forward_attempts={} semantic_inverse_attempts={} keyed_owns_index_attempts={} smartlink_inserted={} smartlink_already_present={} owns_key_lookups={} owns_key_lookup_skips={} owns_key_lookup_ms={} owns_key_lookup_links={} lineage_target_materializations={} lineage_target_materialization_skips={} lineage_target_materialization_ms={} exact_historical_get_details_calls={} exact_historical_batch_requests=0 exact_historical_read_ms={} inverse_dedup_expansions={} inverse_dedup_expansion_skips={} inverse_dedup_expansion_ms={} inverse_dedup_candidates={} inverse_dedup_membership_checks={} inverse_dedup_skips={}",
@@ -970,13 +901,11 @@ pub fn commit(
         performance_metrics.inverse_dedup_membership_check_count,
         performance_metrics.inverse_dedup_skip_count,
     );
-    if final_status == "Complete" {
-        response_reference.with_property_value(
-            CorePropertyTypeName::DescriptorResetRequired,
-            descriptor_effects.reset_required(),
-        )?;
-    }
-    log_commit_response(&final_status, attempted_count, &saved_ids, 0, failed_count);
+    response_reference.with_property_value(
+        CorePropertyTypeName::DescriptorResetRequired,
+        descriptor_effects.reset_required(),
+    )?;
+    log_commit_response("Complete", attempted_count, &saved_ids, 0);
 
     // Done — return the CommitResponse holon reference
     Ok(response_reference)
@@ -994,43 +923,15 @@ fn ensure_rejected_diagnostics(
     Ok(())
 }
 
-/// Logs a bounded, one-line summary of the commit response.
-///
-/// Emitted at every exit from `commit`, so an incomplete commit is never reported more thinly
-/// than a successful one. Only counts and statuses are logged: a commit response can carry
-/// user content, and property values have no place in a log.
-fn log_commit_response(
-    status: &str,
-    attempted: i64,
-    saved_ids: &[LocalId],
-    rejected_count: usize,
-    failed_count: usize,
-) {
+/// Logs outcome counts without including user-authored content.
+fn log_commit_response(status: &str, attempted: i64, saved_ids: &[LocalId], rejected_count: usize) {
     info!(
-        "Commit response: status={} attempted={} saved={} rejected={} failed={}",
+        "Commit response: status={} attempted={} saved={} rejected={}",
         status,
         attempted,
         saved_ids.len(),
-        rejected_count,
-        failed_count
+        rejected_count
     );
-}
-
-/// Records a persistence failure without changing staged lifecycle or validation outcomes.
-///
-/// Both persistence passes use this writeback path after releasing their work locks.
-fn record_staged_error(rc_holon: &Arc<RwLock<Holon>>, error: HolonError) -> Result<(), HolonError> {
-    let mut holon = rc_holon.write().map_err(|lock_error| {
-        HolonError::FailedToAcquireLock(format!(
-            "Failed to acquire staged holon write lock for commit error writeback: {lock_error}"
-        ))
-    })?;
-    match &mut *holon {
-        Holon::Staged(staged_holon) => staged_holon.add_error(error),
-        other => Err(HolonError::InvalidType(format!(
-            "Commit error writeback requires a staged holon: {other:?}"
-        ))),
-    }
 }
 
 /// Attempts to persist the holon referenced by the given [`StagedReference`].
@@ -1153,61 +1054,14 @@ fn commit_holon(
     }
 }
 
-/// Persists one declared relationship collection and its resolved inverse.
-fn commit_relationship(
-    source: &RelationshipCommitSource,
-    name: RelationshipName,
-    inverse_name: RelationshipName,
-    collection: &HolonCollection,
-    descriptor_entry: &mut RelationshipDescriptorEntry,
-    no_action_targets: &NoActionTargetAnchors,
-    smartlink_write_context: &mut SmartLinkWriteContext<'_>,
-    descriptor_effects: &mut DescriptorCommitEffects,
-    lineage_roots: &mut LineageRoots<'_>,
-    performance_metrics: &mut CommitPerformanceMetrics,
-) -> Result<(), HolonError> {
+/// Check the collection's lifecycle on an owned snapshot. The borrowed
+/// read guard itself grants only read access, regardless of collection state.
+fn commit_collection_snapshot(
+    handle: &holons_core::HolonCollectionHandle,
+) -> Result<holons_core::HolonCollection, HolonError> {
+    let collection = handle.snapshot()?;
     collection.is_accessible(AccessType::Commit)?;
-
-    let bindings =
-        relationship_target_bindings(source, &name, descriptor_entry, performance_metrics)?;
-    let removals = plan_relationship_removals(
-        source,
-        &name,
-        &inverse_name,
-        collection,
-        no_action_targets,
-        bindings,
-        lineage_roots,
-        performance_metrics,
-    )?;
-    for link in removals {
-        // Invalidate the shared bucket even on a partially successful deletion
-        // sequence. An Incomplete retry re-expands live links and reuses exact deletes.
-        smartlink_write_context.invalidate(&link.source_id, &link.relationship_name);
-        delete_smartlink(&link.smartlink_id)?;
-        performance_metrics.successful_removal_effects += 1;
-        descriptor_effects.record_relationship_write(&link.source_id, &link.relationship_name);
-        performance_metrics.relationship_write_effects += 1;
-    }
-
-    if collection.get_members().is_empty() {
-        return Ok(());
-    }
-
-    save_smartlinks_for_collection(
-        source,
-        name.clone(),
-        inverse_name,
-        collection,
-        bindings,
-        no_action_targets,
-        smartlink_write_context,
-        descriptor_effects,
-        lineage_roots,
-        performance_metrics,
-    )?;
-
-    Ok(())
+    Ok(collection)
 }
 
 struct ResolvedRelationshipTarget {
@@ -1239,63 +1093,14 @@ fn key_index_entry(
 
 /// Resolves the owning space for keyed `Owns` index maintenance.
 ///
-/// Ordinary commits use the persisted local space. Bootstrap is the sole
-/// exception: its space becomes local only after Commit succeeds, so the
-/// already-committed staged CoreSchemaSpace is used as the anchor source.
-fn resolve_owns_index_space_id(
-    context: &Arc<TransactionContext>,
-    staged_references: &[StagedReference],
-) -> Result<LocalId, HolonError> {
-    if let Some(space) = context.get_space_holon()? {
-        return Ok(holons_core::SmartReference::new_from_id(
-            context.space_read_handle(),
-            space.holon_id()?,
+/// Pass 1 has published the designated creation by the time index maintenance begins.
+fn resolve_owns_index_space_id(context: &Arc<TransactionContext>) -> Result<LocalId, HolonError> {
+    let space = context.get_space_holon()?.ok_or_else(|| {
+        HolonError::InvalidState(
+            "keyed Owns index maintenance requires a designated HolonSpace".into(),
         )
-        .lineage_root_id()?
-        .local_id()
-        .clone());
-    }
-
-    if context.is_bootstrap_provisioning() {
-        return staged_references
-            .iter()
-            .find(|reference| {
-                reference.key().ok().flatten().is_some_and(|key| key.0 == "MAP.CoreSchemaSpace")
-            })
-            .ok_or_else(|| {
-                HolonError::InvalidState(
-                    "Core Schema bootstrap did not commit MAP.CoreSchemaSpace".to_string(),
-                )
-            })?
-            .holon_id()
-            .map(|id| id.local_id().clone());
-    }
-
-    Err(HolonError::InvalidState(
-        "keyed Owns index maintenance requires a persisted HolonSpace".to_string(),
-    ))
-}
-
-/// Retained creates and published versions may still need their keyed Owns entry.
-/// Graph-only commits reuse their source and never establish a key association.
-fn key_index_retry_sources(
-    context: &Arc<TransactionContext>,
-    references: &[StagedReference],
-) -> Result<HashSet<LocalId>, HolonError> {
-    let mut sources = HashSet::new();
-    for reference in references {
-        let rc = reference.get_holon_to_commit(context)?;
-        let holon =
-            rc.read().map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
-        if let Holon::Staged(staged) = &*holon {
-            if let StagedState::Committed(id) = staged.staged_state() {
-                if staged.versioned_source_id_ref() != Some(id) {
-                    sources.insert(id.clone());
-                }
-            }
-        }
-    }
-    Ok(sources)
+    })?;
+    Ok(space.holon_id()?.local_id().clone())
 }
 
 /// Produces the deterministic occurrence identity of an additional keyed `Owns` index entry.
@@ -1540,102 +1345,7 @@ fn relationship_source_versions(root: &LocalId) -> Result<Vec<LocalId>, HolonErr
     Ok(versions)
 }
 
-/// Plans exact physical deletions from graph-only mutation deltas. The final
-/// collection guards conservative/repeated deltas and lineage-equivalent targets.
-/// All endpoints and inverse support are resolved before this collection writes.
-fn plan_relationship_removals(
-    source: &RelationshipCommitSource,
-    name: &RelationshipName,
-    inverse_name: &RelationshipName,
-    collection: &HolonCollection,
-    no_action_targets: &NoActionTargetAnchors,
-    (forward_binding, inverse_binding): (TargetBinding, TargetBinding),
-    lineage_roots: &mut LineageRoots<'_>,
-    performance_metrics: &mut CommitPerformanceMetrics,
-) -> Result<Vec<SmartLink>, HolonError> {
-    let Some(removed) = source.removed_targets.get(name).filter(|targets| !targets.is_empty())
-    else {
-        return Ok(Vec::new());
-    };
-    let mut retained = HashSet::new();
-    for (index, target) in collection.get_members().iter().enumerate() {
-        let id = require_local_target(name, index, no_action_targets.resolve(target)?)?;
-        retained.insert(materialize_target_binding(
-            &id,
-            forward_binding,
-            lineage_roots,
-            performance_metrics,
-        )?);
-    }
-    let inverse_target = materialize_target_binding(
-        source.source_local_id(),
-        inverse_binding,
-        lineage_roots,
-        performance_metrics,
-    )?;
-    let source_versions = if inverse_binding == TargetBinding::Lineage {
-        relationship_source_versions(&inverse_target)?
-    } else {
-        Vec::new()
-    };
-    let existing = expand_from_source(source.source_local_id(), name)?;
-    let mut deletions = Vec::new();
-    let mut seen_targets = HashSet::new();
-    for (index, target) in removed.iter().enumerate() {
-        let target = require_local_target(name, index, target.clone())?;
-        let physical_target = materialize_target_binding(
-            &target,
-            forward_binding,
-            lineage_roots,
-            performance_metrics,
-        )?;
-        if retained.contains(&physical_target) || !seen_targets.insert(physical_target.clone()) {
-            continue;
-        }
-        deletions.extend(
-            existing
-                .iter()
-                .filter(|link| link.target_id == HolonId::Local(physical_target.clone()))
-                .cloned(),
-        );
-
-        // Several source versions may share one inverse target (their lineage).
-        // Removing one version's forward membership must not retract that shared inverse.
-        let mut supported = false;
-        for version in &source_versions {
-            if version != source.source_local_id()
-                && expand_from_source(version, name)?
-                    .iter()
-                    .any(|link| link.target_id == HolonId::Local(physical_target.clone()))
-            {
-                supported = true;
-                break;
-            }
-        }
-        if supported {
-            continue;
-        }
-        // A lineage-bound forward can have been authored against any exact target
-        // version. Inspect that lineage's inverse buckets rather than guessing its head.
-        let inverse_sources = if forward_binding == TargetBinding::Lineage {
-            relationship_source_versions(&physical_target)?
-        } else {
-            vec![target]
-        };
-        for inverse_source in inverse_sources {
-            deletions.extend(
-                expand_from_source(&inverse_source, inverse_name)?
-                    .into_iter()
-                    .filter(|link| link.target_id == HolonId::Local(inverse_target.clone())),
-            );
-        }
-    }
-    let mut seen_links = HashSet::new();
-    deletions.retain(|link| seen_links.insert(link.smartlink_id.clone()));
-    Ok(deletions)
-}
-
-/// Creates local forward and inverse SmartLinks for each member in `collection`.
+/// Creates local forward and inverse SmartLinks for each accepted member.
 ///
 /// Current behavior is fail-fast at the collection level: if any member cannot
 /// resolve a persisted target identity or key metadata, this function returns that
@@ -1652,7 +1362,7 @@ fn save_smartlinks_for_collection(
     source: &RelationshipCommitSource,
     name: RelationshipName,
     inverse_name: RelationshipName,
-    collection: &HolonCollection,
+    members: &[HolonReference],
     (forward_binding, inverse_binding): (TargetBinding, TargetBinding),
     no_action_targets: &NoActionTargetAnchors,
     smartlink_write_context: &mut SmartLinkWriteContext<'_>,
@@ -1661,8 +1371,6 @@ fn save_smartlinks_for_collection(
     performance_metrics: &mut CommitPerformanceMetrics,
 ) -> Result<(), HolonError> {
     let source_id = source.source_local_id();
-
-    let members = collection.get_members();
 
     // Resolve targets first so schema and endpoint errors are reported before
     // any SmartLink write for this relationship collection.
@@ -1736,7 +1444,7 @@ fn save_smartlinks_for_collection(
             performance_metrics,
         )?;
 
-        // Resolve the inverse target after the forward write so a lookup failure preserves that link.
+        // Both directions share the outer call's rollback boundary.
         let inverse_target_id = HolonId::Local(materialize_target_binding(
             source_id,
             inverse_binding,
@@ -1802,26 +1510,8 @@ fn save_smartlinks_for_collection(
     Ok(())
 }
 
-/// Persists one SmartLink through the storage API and applies commit's outcome policy.
-///
-/// `Inserted` and `AlreadyPresent` are both success: the requested link is live either
-/// way, and commit needs no identity back from it. A `Conflict` is an error: a live link
-/// already shares this insertion identity but differs in canonical key or authoritative
-/// relationship properties, so the requested SmartLink was *not* persisted. Pass 2 turns
-/// that error into an `Incomplete` commit response rather than a failed commit — the
-/// holon itself is already persisted by then. Reporting success instead would claim a
-/// relationship was committed when it was not.
-///
-/// This is deliberately defensive, and the window is narrow. Staging hydrates a holon's
-/// persisted relationships, and `add_related_holons` treats an entry whose reference
-/// identity already exists as an idempotent no-op, so a link that is live *before*
-/// staging never reaches this function at all. A conflict therefore requires the
-/// colliding link to appear between staging and commit — a concurrent writer, or a
-/// legacy DHT row surfacing under the old dedup, which matched only exact tag bytes.
-///
-/// Note that no write happens either way: `put_smartlink` declines before authoring. The
-/// entire observable effect of this arm is the reported outcome, which is why
-/// `commit_conflict_tests.rs` asserts the response status rather than the DHT state.
+/// Persists one SmartLink. An identical live link is idempotent. A conflicting
+/// link fails publication so the outer call can roll back the attempted work.
 fn persist_smartlink(
     smartlink_write_context: &mut SmartLinkWriteContext<'_>,
     prepared: PreparedSmartLink,
@@ -1970,11 +1660,6 @@ fn emit_assessment_observations(
     }
     if let Some(probe) = derivations {
         let counts = probe.finish().0;
-        // Graph-only overlap classification runs during prepared-product construction.
-        if phase == holons_validation::AssessmentPhase::PreparedProducts {
-            info!("[commit-graph-only] phase={:?} overlap_buckets={} binding_interpretations={} target_identities={} target_keys={}", phase, counts.get("graph_overlap_buckets").copied().unwrap_or(0), counts.get("graph_binding_interpretations").copied().unwrap_or(0), counts.get("graph_target_identities").copied().unwrap_or(0), counts.get("graph_target_keys").copied().unwrap_or(0));
-        }
-
         info!("[commit-derivation] phase={:?} schema_resolution_requests={} schema_builder_attempts={} schema_builder_successes={} saved_restoration_attempts={} saved_restoration_successes={} contract_contribution_resolutions={} constraint_contribution_resolutions={} structural_diagnoses={} role_walks={} registry_lookups={} frozen_product_reuses={} registry_hits={} name_index_builds={} derived_registry_lookups={} derived_registry_hits={} derived_builder_attempts={} derived_builder_successes={} derived_projection_attempts={} derived_projection_successes={}",
             phase, counts.get("schema_resolution_requests").copied().unwrap_or(0), counts.get("schema_builder_attempts").copied().unwrap_or(0), counts.get("schema_builder_successes").copied().unwrap_or(0), counts.get("saved_restoration_attempts").copied().unwrap_or(0), counts.get("saved_restoration_successes").copied().unwrap_or(0), counts.get("contract_contribution_resolutions").copied().unwrap_or(0), counts.get("constraint_contribution_resolutions").copied().unwrap_or(0), counts.get("structural_diagnoses").copied().unwrap_or(0), counts.get("role_walks").copied().unwrap_or(0), counts.get("registry_lookups").copied().unwrap_or(0), counts.get("frozen_product_reuses").copied().unwrap_or(0), counts.get("registry_hits").copied().unwrap_or(0), counts.get("name_index_builds").copied().unwrap_or(0), counts.get("derived_registry_lookups").copied().unwrap_or(0), counts.get("derived_registry_hits").copied().unwrap_or(0), counts.get("derived_builder_attempts").copied().unwrap_or(0), counts.get("derived_builder_successes").copied().unwrap_or(0), counts.get("derived_projection_attempts").copied().unwrap_or(0), counts.get("derived_projection_successes").copied().unwrap_or(0));
     }
@@ -1984,10 +1669,9 @@ fn emit_assessment_observations(
 mod tests {
     use super::*;
     use base_types::MapEnumValue;
-    use holons_core::core_shared_objects::holon::ValidationState;
 
-    #[test]
-    fn sources_sharing_a_descriptor_resolve_relationship_facts_once() -> Result<(), HolonError> {
+    /// The first two saved anchors use one governor and the third uses another.
+    pub(super) fn relationship_sources() -> Result<[RelationshipCommitSource; 3], HolonError> {
         use holons_core::core_shared_objects::{
             space_manager::HolonSpaceManager, ServiceRoutingPolicy,
         };
@@ -2047,13 +1731,17 @@ mod tests {
                 source_reference: reference,
                 governing_descriptor: std::sync::OnceLock::new(),
                 schema: std::sync::OnceLock::new(),
-                removed_targets: Default::default(),
             })
         };
         let first = source(1, "first", shared.clone())?;
         let second = source(2, "second", shared)?;
         let third = source(3, "third", distinct)?;
+        Ok([first, second, third])
+    }
 
+    #[test]
+    fn sources_sharing_a_descriptor_resolve_relationship_facts_once() -> Result<(), HolonError> {
+        let [first, second, third] = relationship_sources()?;
         let mut facts = RelationshipDescriptorFacts::default();
         let mut metrics = CommitPerformanceMetrics::default();
         let name = RelationshipName("Forward".into());
@@ -2097,55 +1785,6 @@ mod tests {
         );
         assert_eq!(metrics.inverse_resolution_count, 2);
         assert_eq!(metrics.relationship_descriptor_resolution_count, 2);
-        Ok(())
-    }
-
-    #[test]
-    fn committed_graph_only_retry_requests_no_key_index_lookup() -> Result<(), HolonError> {
-        use holons_core::core_shared_objects::{
-            space_manager::HolonSpaceManager, ServiceRoutingPolicy,
-        };
-        let space = HolonSpaceManager::new_with_managers(
-            None,
-            Arc::new(super::super::guest_holon_service::GuestHolonService::new()),
-            None,
-            ServiceRoutingPolicy::BlockExternal,
-        );
-        let context = space.get_transaction_manager().open_public_transaction(space.clone())?;
-        let mut references = Vec::new();
-        for (key, source, committed) in [
-            ("graph", Some(LocalId(vec![1])), LocalId(vec![1])),
-            ("version", Some(LocalId(vec![1])), LocalId(vec![2])),
-            ("root", None, LocalId(vec![3])),
-        ] {
-            let input = context.mutation().new_holon(Some(key.into()))?;
-            let reference = context.mutation().stage_new_holon(input)?;
-            let rc = reference.get_holon_to_commit(&context)?;
-            let mut holon = rc.write().unwrap();
-            let model = holon.holon_clone_model();
-            let mut staged = if let Some(source) = source {
-                StagedHolon::new_for_update_from_clone_model(model, source)?
-            } else {
-                StagedHolon::new_from_clone_model(model)?
-            };
-            if staged.versioned_source_id_ref() == Some(&committed) {
-                staged.note_relationship_mutation(false)?;
-                staged.prepare_touched_relationship_commit_scope()?;
-            } else if staged.versioned_source_id_ref().is_some() {
-                staged.note_property_mutation()?;
-                staged.prepare_full_relationship_commit_scope()?;
-            }
-            staged.to_committed(committed)?;
-            *holon = Holon::Staged(staged);
-            references.push(reference);
-        }
-        let before = crate::persistence_layer::smartlink::relationship_read_metrics();
-        assert!(key_index_retry_sources(&context, &references[..1])?.is_empty());
-        assert_eq!(
-            key_index_retry_sources(&context, &references)?,
-            HashSet::from([LocalId(vec![2]), LocalId(vec![3])])
-        );
-        assert_eq!(crate::persistence_layer::smartlink::relationship_read_metrics(), before);
         Ok(())
     }
 
@@ -2195,38 +1834,6 @@ mod tests {
         staged.to_committed(LocalId(vec![2]))?;
         drop(holon);
         assert_eq!(anchors.resolve(&reference)?, HolonId::Local(LocalId(vec![2])));
-        Ok(())
-    }
-
-    #[test]
-    fn persistence_error_writeback_preserves_lifecycle_and_validation() -> Result<(), HolonError> {
-        for committed in [false, true] {
-            let mut staged = StagedHolon::new_for_create();
-            staged.replace_validation_outcome(ValidationState::Validated, Vec::new())?;
-            staged.add_error(HolonError::CommitFailure("earlier attempt".into()))?;
-            // Pass 1 failures leave the source live; Pass 2 failures retain its committed id.
-            if committed {
-                staged.to_committed(LocalId(vec![1]))?;
-            }
-            let original_state = staged.get_staged_state();
-            let rc_holon = Arc::new(RwLock::new(Holon::Staged(staged)));
-            record_staged_error(&rc_holon, HolonError::CommitFailure("current attempt".into()))?;
-
-            let holon = rc_holon.read().expect("test staged holon lock");
-            let Holon::Staged(staged) = &*holon else {
-                unreachable!("error writeback must preserve the staged holon");
-            };
-            assert_eq!(staged.get_staged_state(), original_state);
-            assert_eq!(staged.validation_state(), &ValidationState::Validated);
-            assert!(staged.validation_findings().is_empty());
-            assert_eq!(
-                staged.errors(),
-                &[
-                    HolonError::CommitFailure("earlier attempt".into()),
-                    HolonError::CommitFailure("current attempt".into()),
-                ]
-            );
-        }
         Ok(())
     }
 

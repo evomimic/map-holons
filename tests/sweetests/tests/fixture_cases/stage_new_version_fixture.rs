@@ -84,7 +84,7 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
 
     let graph_only_update = test_case.add_stage_new_version_step(
         &mut fixture_holons,
-        book_staged_token.clone(),
+        book_staged_token,
         None,
         staged_versions_with_same_base_key.clone(),
         None,
@@ -106,33 +106,24 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
             graph_only_update.clone(),
             ExpectedDisposition::GraphOnly,
         )],
-        vec![],
         None,
         Some("Commit graph-only Book relationship update".to_string()),
     )?;
 
-    // Replay the already-persisted graph-only edge to prove commit-time SmartLink
-    // idempotency (issue #516). `stage_new_version` clones all persisted
-    // relationships into the staged map, so appending a second ReferencesProperty target
-    // marks the relationship touched; the graph-only commit then re-persists the
-    // whole collection, including a SmartLink equivalent to the already-persisted
-    // Book --ReferencesProperty--> Title.PropertyType edge. The dedicated non-root
-    // lineage fixture verifies duplicate suppression and exact inverse occurrences.
+    // The next delta adds Name beside the cloned Title member. Both pairs
+    // must survive exactly once on the same Book version.
     test_case.add_begin_transaction_step(
         None,
-        Some(
-            "Begin new transaction before replaying the persisted ReferencesProperty edge"
-                .to_string(),
-        ),
+        Some("Begin another transaction to extend ReferencesProperty".to_string()),
     )?;
 
-    let replay_update = test_case.add_stage_new_version_step(
+    let second_graph_update = test_case.add_stage_new_version_step(
         &mut fixture_holons,
         graph_only_update.clone(),
         None,
         staged_versions_with_same_base_key.clone(),
         None,
-        Some("Stage Book as replay graph-only update context".to_string()),
+        Some("Stage Book for a second graph-only update".to_string()),
     )?;
 
     // Fresh saved-key lookup so the target binds to this transaction (issue #515).
@@ -146,9 +137,9 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
         None,
     )?;
 
-    let replay_update = test_case.add_add_related_holons_step(
+    let second_graph_update = test_case.add_add_related_holons_step(
         &mut fixture_holons,
-        replay_update,
+        second_graph_update,
         RelationshipName(MapString("ReferencesProperty".to_string())),
         vec![name_property_token],
         None,
@@ -161,13 +152,12 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
     test_case.add_commit_step_with_dispositions(
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
-        vec![ExpectedCommitCandidate::new(replay_update.clone(), ExpectedDisposition::GraphOnly)],
-        vec![],
+        vec![ExpectedCommitCandidate::new(
+            second_graph_update.clone(),
+            ExpectedDisposition::GraphOnly,
+        )],
         None,
-        Some(
-            "Commit replayed graph-only edge --- expecting SmartLink duplicate suppression"
-                .to_string(),
-        ),
+        Some("Commit the additional property without rewriting the Title pair".to_string()),
     )?;
 
     // Begin a fresh transaction before the definitional relationship mutation.
@@ -217,7 +207,6 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(staged_clone.clone(), ExpectedDisposition::NewVersion)],
-        vec![],
         None,
         Some("Commit --- after staging new first version".to_string()),
     )?;
@@ -230,12 +219,11 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
     )?;
 
     // VERSION 2 //
-    // Stage a second version from the same original holon in order to verify that:
+    // Different exact versions of one lineage may each have a staged candidate.
+    // Staging both the original Book and its published successor verifies that:
     // a. get_staged_holon_by_base_key returns an error (>1 staged holon with that key)
     // b. get_staged_holons_by_base_key correctly returns BOTH staged holons
-    // Distinct candidates sharing a key or saved source remain independently
-    // commit-capable. This fixture stops at lookup behavior; the sibling Commit
-    // fixtures verify publication and exact persisted ancestry for shared sources.
+    // One exact saved source cannot have two candidates; repeated staging reuses it.
 
     let _version_2_token = test_case.add_stage_new_version_step(
         &mut fixture_holons,
@@ -249,16 +237,17 @@ pub fn stage_new_version_fixture() -> Result<DancesTestCase, HolonError> {
         ),
     )?;
 
-    // Third version in same transaction — now 2 staged holons share the base key
+    // Stage the published successor, a distinct exact source in the same lineage;
+    // now 2 staged holons share the base key.
     let staged_in_this_tx = MapInteger(2);
 
     let _version_3_token = test_case.add_stage_new_version_step(
         &mut fixture_holons,
-        book_staged_token,
+        staged_clone,
         None,
         staged_in_this_tx,
         Some(HolonErrorKind::DuplicateError),
-        Some("Stage New Version --- third version, expecting DuplicateError from get_staged_holon_by_base_key".to_string()),
+        Some("Stage New Version --- successor beside the original, expecting DuplicateError from get_staged_holon_by_base_key".to_string()),
     )?;
 
     // Finalize

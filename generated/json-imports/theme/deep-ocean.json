@@ -247,7 +247,7 @@
           "name": "OfferedByHolonSpace",
           "target": [
             {
-              "$ref": "MAP.CoreSchemaSpace"
+              "$context": "loading_space"
             }
           ]
         }

@@ -28,6 +28,8 @@ pub enum TransactionLifecycleState {
     Committed = 1,
     /// Explicitly released; all transaction-owned evidence has been discarded.
     Disposed = 2,
+    /// A dispatched persistence attempt has no established outcome.
+    OutcomeUnknown = 3,
 }
 
 impl TransactionLifecycleState {
@@ -40,6 +42,7 @@ impl TransactionLifecycleState {
             0 => Self::Open,
             1 => Self::Committed,
             2 => Self::Disposed,
+            3 => Self::OutcomeUnknown,
             _ => {
                 debug_assert!(
                     false,

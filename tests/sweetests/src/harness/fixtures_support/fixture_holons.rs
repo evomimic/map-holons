@@ -3,9 +3,8 @@ use base_types::MapInteger;
 use core_types::{HolonError, TemporaryId};
 
 use crate::{
-    ExpectedCommitCandidate, ExpectedCommitRelationship, ExpectedCommitStatus, ExpectedDisposition,
-    ExpectedMembershipEdit, ExpectedRetryParticipant, ResolvedCommitCandidate,
-    SAVED_LOOKUP_STUB_MARKER,
+    ExpectedCommitCandidate, ExpectedCommitRelationship, ExpectedDisposition,
+    ExpectedMembershipEdit, ResolvedCommitCandidate, SAVED_LOOKUP_STUB_MARKER,
 };
 use holons_core::WritableHolon;
 use holons_core::{
@@ -497,7 +496,6 @@ impl FixtureHolons {
     pub(crate) fn validate_commit_expectations(
         &self,
         declarations: &[ExpectedCommitCandidate],
-        retry_participants: &[ExpectedRetryParticipant],
     ) -> Result<(), HolonError> {
         let mut declared = BTreeSet::new();
         for declaration in declarations {
@@ -539,18 +537,6 @@ impl FixtureHolons {
                     "Missing Commit disposition for {}",
                     self.candidate_label(&token)
                 )));
-            }
-        }
-        let mut retries = BTreeSet::new();
-        for participant in retry_participants {
-            let id = self.fixture_id_for_token(&participant.token)?;
-            let holon = &self.holons[&id];
-            if declared.contains(&id)
-                || !retries.insert(id)
-                || !matches!(holon.state(), TestHolonState::Saved | TestHolonState::SavedLookup)
-                || holon.saved_identity.is_none()
-            {
-                return Err(HolonError::InvalidParameter(format!("Invalid or duplicate Commit retry participant {}: state {}, saved identity {:?}", self.candidate_label(&participant.token), holon.state(), holon.saved_identity)));
             }
         }
         Ok(())
@@ -682,15 +668,13 @@ impl FixtureHolons {
             .collect())
     }
 
-    /// Mints result tokens, retaining no-action staged heads while an attempt is incomplete.
+    /// Mints saved result tokens only for a completed Commit.
     /// Declarations retain author order and never derive policy from fixture mutations.
     pub fn commit(
         &mut self,
-        expected_status: ExpectedCommitStatus,
         declarations: &[ExpectedCommitCandidate],
-        retry_participants: &[ExpectedRetryParticipant],
     ) -> Result<Vec<ResolvedCommitCandidate>, HolonError> {
-        self.validate_commit_expectations(declarations, retry_participants)?;
+        self.validate_commit_expectations(declarations)?;
         // Prepare against unchanged heads before mutating the registry, so a preparation
         // error leaves every head intact. Version sources are saved when registered;
         // live Commit candidates must be staged, keeping source heads distinct from them.
@@ -707,27 +691,6 @@ impl FixtureHolons {
                 }
             };
             let relationships = self.commit_relationships(&staged_token, saved_source.as_ref())?;
-            if expected_status == ExpectedCommitStatus::Incomplete
-                && declaration.disposition == ExpectedDisposition::NoAction
-            {
-                // The unchanged entry remains ForUpdate in the still-open Nursery.
-                // Its staged identity must remain available to the next Commit attempt.
-                // Supported Incomplete means Pass 1 succeeded: the other dispositions
-                // become Committed and leave the live workset, so only NoAction stays live.
-                prepared.push((
-                    id,
-                    None,
-                    ResolvedCommitCandidate {
-                        staged_token,
-                        saved_source,
-                        relationships,
-                        disposition: declaration.disposition,
-                        result_token: None,
-                        expected_new_errors: declaration.expected_new_errors.clone(),
-                    },
-                ));
-                continue;
-            }
             let mut snapshot = self.copy_fixture_snapshot(holon.head_snapshot.snapshot())?;
             let saved_identity = match (&holon.staging_source, declaration.disposition) {
                 (StagingSource::NewRoot, ExpectedDisposition::NewRoot) => {
@@ -765,26 +728,23 @@ impl FixtureHolons {
             let result_token = TestReference::new(holon.head_snapshot.as_source(), expected);
             prepared.push((
                 id,
-                Some(saved_identity),
+                saved_identity,
                 ResolvedCommitCandidate {
                     staged_token,
                     saved_source,
                     relationships,
                     disposition: declaration.disposition,
-                    result_token: Some(result_token),
-                    expected_new_errors: declaration.expected_new_errors.clone(),
+                    result_token,
                 },
             ));
         }
         let mut resolved = Vec::new();
         for (id, saved_identity, candidate) in prepared {
-            if let Some(result_token) = &candidate.result_token {
-                let old_id = self.holons[&id].head_snapshot.id();
-                self.advance_head(&old_id, result_token.expected_snapshot())?;
-                self.holons.get_mut(&id).expect("registered fixture").saved_identity =
-                    saved_identity;
-                self.holons.get_mut(&id).unwrap().relationship_edits.clear();
-            }
+            let old_id = self.holons[&id].head_snapshot.id();
+            self.advance_head(&old_id, candidate.result_token.expected_snapshot())?;
+            self.holons.get_mut(&id).expect("registered fixture").saved_identity =
+                Some(saved_identity);
+            self.holons.get_mut(&id).unwrap().relationship_edits.clear();
             resolved.push(candidate);
         }
         Ok(resolved)
@@ -889,20 +849,18 @@ mod tests {
 
     #[test]
     fn bounded_rejection_freezes_subjects_and_preserves_heads() {
-        use crate::{DanceTestStep, DancesTestCase, RejectionVerification};
+        use crate::{DanceTestStep, DancesTestCase, ExpectedCommitStatus, RejectionVerification};
         let context = init_fixture_context();
         let mut fixtures = FixtureHolons::new(context.clone());
         let a = mint_staged_token(&context, &mut fixtures, "a");
         let b = mint_staged_token(&context, &mut fixtures, "b");
         let mut case = DancesTestCase::default();
         case.add_commit_step_with_rejection_checks(&fixtures, vec![], None).unwrap();
-        let DanceTestStep::Commit {
-            candidates, retry_participants, rejection_verification, ..
-        } = &case.steps[0]
+        let DanceTestStep::Commit { candidates, rejection_verification, .. } = &case.steps[0]
         else {
             panic!("Commit")
         };
-        assert!(candidates.is_empty() && retry_participants.is_empty());
+        assert!(candidates.is_empty());
         let RejectionVerification::FixtureScoped { subjects, .. } = rejection_verification else {
             panic!("bounded checks")
         };
@@ -967,23 +925,6 @@ mod tests {
     }
 
     #[test]
-    fn bounded_rejection_refuses_retained_relationship_retries() {
-        use crate::DancesTestCase;
-        let context = init_fixture_context();
-        let mut fixtures = FixtureHolons::new(context.clone());
-        mint_staged_token(&context, &mut fixtures, "partial");
-        let mut case = DancesTestCase::default();
-        case.add_commit_step(&mut fixtures, ExpectedCommitStatus::Incomplete, None, None).unwrap();
-        let new_root = mint_staged_token(&context, &mut fixtures, "new-root");
-        assert!(case.add_commit_step_with_rejection_checks(&fixtures, vec![], None).is_err());
-        assert_eq!(case.steps.len(), 1);
-        assert_eq!(
-            fixtures.resolve_target_token_to_head(&new_root).unwrap().expected_id(),
-            new_root.expected_id()
-        );
-    }
-
-    #[test]
     fn rejected_commit_step_preserves_heads_for_corrected_retry() {
         use crate::{DanceTestStep, DancesTestCase, ExpectedCommitStatus};
 
@@ -1022,9 +963,7 @@ mod tests {
         let staged_token = mint_staged_token(&context, &mut fixture_holons, "book-key");
 
         let declarations = fixture_holons.derive_create_only_declarations().unwrap();
-        fixture_holons
-            .commit(ExpectedCommitStatus::Complete, &declarations, &[])
-            .expect("commit should advance staged heads");
+        fixture_holons.commit(&declarations).expect("commit should advance staged heads");
 
         let head_token = fixture_holons
             .resolve_target_token_to_head(&staged_token)
@@ -1051,7 +990,7 @@ mod tests {
 
     fn commit_roots(fixture_holons: &mut FixtureHolons) {
         let declarations = fixture_holons.derive_create_only_declarations().unwrap();
-        fixture_holons.commit(ExpectedCommitStatus::Complete, &declarations, &[]).unwrap();
+        fixture_holons.commit(&declarations).unwrap();
     }
 
     fn stage_version(fixture_holons: &mut FixtureHolons, source: &TestReference) -> TestReference {
@@ -1068,9 +1007,8 @@ mod tests {
     }
 
     #[test]
-    fn no_action_advances_head_without_a_saved_result_and_preserves_error_declaration() {
+    fn no_action_advances_head_to_the_saved_source() {
         use crate::{DanceTestStep, DancesTestCase, ExpectedCommitStatus};
-        use integrity_core_types::HolonErrorKind;
         let context = init_fixture_context();
         let mut fixtures = FixtureHolons::new(context.clone());
         let root = mint_staged_token(&context, &mut fixtures, "unchanged");
@@ -1081,9 +1019,7 @@ mod tests {
             .add_commit_step_with_dispositions(
                 &mut fixtures,
                 ExpectedCommitStatus::Complete,
-                vec![ExpectedCommitCandidate::new(update.clone(), ExpectedDisposition::NoAction)
-                    .with_expected_new_errors(vec![HolonErrorKind::CommitFailure])],
-                vec![],
+                vec![ExpectedCommitCandidate::new(update.clone(), ExpectedDisposition::NoAction)],
                 None,
                 None,
             )
@@ -1093,9 +1029,8 @@ mod tests {
         };
         assert_eq!(candidates[0].disposition, ExpectedDisposition::NoAction);
         assert_eq!(candidates.len(), 1);
-        assert_eq!(candidates[0].expected_new_errors, vec![HolonErrorKind::CommitFailure]);
         let head = fixtures.resolve_target_token_to_head(&update).unwrap();
-        assert_eq!(head.expected_id(), candidates[0].result_token.as_ref().unwrap().expected_id());
+        assert_eq!(head.expected_id(), candidates[0].result_token.expected_id());
         assert_ne!(head.expected_id(), update.expected_id());
         assert_eq!(head.expected_snapshot().state(), TestHolonState::Saved);
         let source_id = fixtures.fixture_id_for_token(&root).unwrap();
@@ -1104,126 +1039,6 @@ mod tests {
             Some(SavedIdentity::AliasOf(source_id))
         );
         assert_eq!(fixtures.count_saved(), MapInteger(1));
-    }
-
-    #[test]
-    fn incomplete_no_action_remains_live_through_retries_while_saved_outcomes_advance() {
-        let context = init_fixture_context();
-        let mut fixtures = FixtureHolons::new(context.clone());
-        let a = mint_staged_token(&context, &mut fixtures, "unchanged-retry");
-        let b = mint_staged_token(&context, &mut fixtures, "graph-retry");
-        let c = mint_staged_token(&context, &mut fixtures, "version-retry");
-        commit_roots(&mut fixtures);
-        let source = fixtures.resolve_target_token_to_head(&a).unwrap();
-        let unchanged = stage_version(&mut fixtures, &a);
-        let graph = stage_version(&mut fixtures, &b);
-        let version = stage_version(&mut fixtures, &c);
-        let root = mint_staged_token(&context, &mut fixtures, "new-retry");
-        let declaration =
-            ExpectedCommitCandidate::new(unchanged.clone(), ExpectedDisposition::NoAction);
-        let results = fixtures
-            .commit(
-                ExpectedCommitStatus::Incomplete,
-                &[
-                    declaration.clone(),
-                    ExpectedCommitCandidate::new(graph.clone(), ExpectedDisposition::GraphOnly),
-                    ExpectedCommitCandidate::new(version, ExpectedDisposition::NewVersion),
-                    ExpectedCommitCandidate::new(root, ExpectedDisposition::NewRoot),
-                ],
-                &[],
-            )
-            .unwrap();
-        assert!(results[0].result_token.is_none());
-        assert!(results[1..].iter().all(|candidate| candidate.result_token.is_some()));
-        assert_eq!(fixtures.resolve_target_token_to_head(&unchanged).unwrap(), unchanged);
-        assert_eq!(fixtures.resolve_target_token_to_head(&a).unwrap(), source);
-        assert_eq!(
-            fixtures.get_fixture_holon_by_snapshot(&unchanged.expected_id()).unwrap().state(),
-            TestHolonState::Staged
-        );
-        assert_eq!(fixtures.count_saved(), MapInteger(5));
-        assert!(fixtures
-            .get_fixture_holon_by_snapshot(&unchanged.expected_id())
-            .unwrap()
-            .saved_identity
-            .is_none());
-
-        let retry = ExpectedRetryParticipant::new(graph);
-        let error =
-            fixtures.commit(ExpectedCommitStatus::Incomplete, &[], &[retry.clone()]).unwrap_err();
-        assert!(error.to_string().contains("Missing Commit disposition"), "{error}");
-        assert_eq!(fixtures.resolve_target_token_to_head(&unchanged).unwrap(), unchanged);
-        let results = fixtures
-            .commit(ExpectedCommitStatus::Incomplete, &[declaration.clone()], &[retry.clone()])
-            .unwrap();
-        assert_eq!(results[0].staged_token, unchanged);
-        assert!(results[0].result_token.is_none());
-        assert_eq!(fixtures.resolve_target_token_to_head(&unchanged).unwrap(), unchanged);
-
-        let results =
-            fixtures.commit(ExpectedCommitStatus::Complete, &[declaration], &[retry]).unwrap();
-        let saved = results[0].result_token.as_ref().unwrap();
-        assert_eq!(
-            fixtures.resolve_target_token_to_head(&unchanged).unwrap().expected_id(),
-            saved.expected_id()
-        );
-        assert_eq!(saved.expected_snapshot().state(), TestHolonState::Saved);
-        assert_eq!(
-            fixtures.get_fixture_holon_by_snapshot(&unchanged.expected_id()).unwrap().state(),
-            TestHolonState::Saved
-        );
-        assert_eq!(fixtures.count_saved(), MapInteger(5));
-        assert!(fixtures.derive_create_only_declarations().unwrap().is_empty());
-    }
-
-    #[test]
-    fn incomplete_no_action_can_be_mutated_before_a_fresh_version_declaration() {
-        use holons_prelude::prelude::*;
-        let context = init_fixture_context();
-        let mut fixtures = FixtureHolons::new(context.clone());
-        let root = mint_staged_token(&context, &mut fixtures, "mutable-retry");
-        commit_roots(&mut fixtures);
-        let source = fixtures.resolve_target_token_to_head(&root).unwrap();
-        let unchanged = stage_version(&mut fixtures, &root);
-        let mut case = crate::DancesTestCase::default();
-        case.add_commit_step_with_dispositions(
-            &mut fixtures,
-            ExpectedCommitStatus::Incomplete,
-            vec![ExpectedCommitCandidate::new(unchanged.clone(), ExpectedDisposition::NoAction)],
-            vec![],
-            None,
-            None,
-        )
-        .unwrap();
-        let mutated = case
-            .add_with_properties_step(
-                &mut fixtures,
-                unchanged,
-                [("Title".to_property_name(), "Corrected".to_base_value())].into(),
-                None,
-                None,
-            )
-            .unwrap();
-        assert_eq!(mutated.source_snapshot().state(), TestHolonState::Staged);
-        assert_eq!(fixtures.resolve_target_token_to_head(&root).unwrap(), source);
-        case.add_commit_step_with_dispositions(
-            &mut fixtures,
-            ExpectedCommitStatus::Complete,
-            vec![ExpectedCommitCandidate::new(mutated.clone(), ExpectedDisposition::NewVersion)],
-            vec![],
-            None,
-            None,
-        )
-        .unwrap();
-        let crate::DanceTestStep::Commit { candidates, .. } = &case.steps[0] else {
-            panic!("first attempt");
-        };
-        assert_eq!(candidates[0].disposition, ExpectedDisposition::NoAction);
-        assert!(candidates[0].result_token.is_none());
-        assert_eq!(
-            fixtures.resolve_target_token_to_head(&mutated).unwrap().expected_snapshot().state(),
-            TestHolonState::Saved
-        );
     }
 
     #[test]
@@ -1239,15 +1054,10 @@ mod tests {
             Some(a_head.expected_reference().into())
         );
         let b_result = fixtures
-            .commit(
-                ExpectedCommitStatus::Complete,
-                &[ExpectedCommitCandidate::new(b.clone(), ExpectedDisposition::NewVersion)],
-                &[],
-            )
+            .commit(&[ExpectedCommitCandidate::new(b.clone(), ExpectedDisposition::NewVersion)])
             .unwrap()
             .remove(0)
-            .result_token
-            .unwrap();
+            .result_token;
         assert_eq!(
             b_result.expected_reference().predecessor().unwrap(),
             Some(a_head.expected_reference().into())
@@ -1259,15 +1069,10 @@ mod tests {
             Some(b_result.expected_reference().into())
         );
         let c_result = fixtures
-            .commit(
-                ExpectedCommitStatus::Complete,
-                &[ExpectedCommitCandidate::new(c, ExpectedDisposition::NewVersion)],
-                &[],
-            )
+            .commit(&[ExpectedCommitCandidate::new(c, ExpectedDisposition::NewVersion)])
             .unwrap()
             .remove(0)
-            .result_token
-            .unwrap();
+            .result_token;
         assert_eq!(
             c_result.expected_reference().predecessor().unwrap(),
             Some(b_result.expected_reference().into())
@@ -1290,15 +1095,10 @@ mod tests {
             commit_roots(&mut fixtures);
             let b = stage_version(&mut fixtures, &a);
             let b_result = fixtures
-                .commit(
-                    ExpectedCommitStatus::Complete,
-                    &[ExpectedCommitCandidate::new(b.clone(), ExpectedDisposition::NewVersion)],
-                    &[],
-                )
+                .commit(&[ExpectedCommitCandidate::new(b.clone(), ExpectedDisposition::NewVersion)])
                 .unwrap()
                 .remove(0)
-                .result_token
-                .unwrap();
+                .result_token;
             let predecessor = b_result.expected_reference().predecessor().unwrap();
             let update = stage_version(&mut fixtures, &b);
             assert_eq!(
@@ -1307,15 +1107,10 @@ mod tests {
             );
             assert_eq!(b_result.expected_reference().predecessor().unwrap(), predecessor);
             let result = fixtures
-                .commit(
-                    ExpectedCommitStatus::Complete,
-                    &[ExpectedCommitCandidate::new(update, disposition)],
-                    &[],
-                )
+                .commit(&[ExpectedCommitCandidate::new(update, disposition)])
                 .unwrap()
                 .remove(0)
-                .result_token
-                .unwrap();
+                .result_token;
             assert_eq!(result.expected_reference().predecessor().unwrap(), predecessor);
             assert_eq!(b_result.expected_reference().predecessor().unwrap(), predecessor);
             assert_eq!(fixtures.count_saved(), MapInteger(2));
@@ -1331,15 +1126,10 @@ mod tests {
         commit_roots(&mut fixtures);
         let b = stage_version(&mut fixtures, &a);
         let b_result = fixtures
-            .commit(
-                ExpectedCommitStatus::Complete,
-                &[ExpectedCommitCandidate::new(b, ExpectedDisposition::NewVersion)],
-                &[],
-            )
+            .commit(&[ExpectedCommitCandidate::new(b, ExpectedDisposition::NewVersion)])
             .unwrap()
             .remove(0)
-            .result_token
-            .unwrap();
+            .result_token;
         let predecessor = b_result.expected_reference().predecessor().unwrap();
         let mut test_case = crate::DancesTestCase::default();
         let clone = test_case
@@ -1354,15 +1144,10 @@ mod tests {
         assert!(clone.expected_reference().predecessor().unwrap().is_none());
         assert_eq!(b_result.expected_reference().predecessor().unwrap(), predecessor);
         let result = fixtures
-            .commit(
-                ExpectedCommitStatus::Complete,
-                &[ExpectedCommitCandidate::new(clone, ExpectedDisposition::NewRoot)],
-                &[],
-            )
+            .commit(&[ExpectedCommitCandidate::new(clone, ExpectedDisposition::NewRoot)])
             .unwrap()
             .remove(0)
-            .result_token
-            .unwrap();
+            .result_token;
         assert!(result.expected_reference().predecessor().unwrap().is_none());
         assert!(b_result.expected_reference().predecessor().unwrap().is_some());
     }
@@ -1384,15 +1169,10 @@ mod tests {
             let stub = fixtures.mint_test_reference(expected.as_source(), expected);
             let update = stage_version(&mut fixtures, &stub);
             let result = fixtures
-                .commit(
-                    ExpectedCommitStatus::Complete,
-                    &[ExpectedCommitCandidate::new(update, disposition)],
-                    &[],
-                )
+                .commit(&[ExpectedCommitCandidate::new(update, disposition)])
                 .unwrap()
                 .remove(0)
-                .result_token
-                .unwrap();
+                .result_token;
             assert_eq!(result.expected_snapshot().state(), TestHolonState::SavedLookup);
             assert_eq!(
                 fixtures.resolve_target_token_to_head(&stub).unwrap().expected_snapshot().state(),
@@ -1447,7 +1227,6 @@ mod tests {
                 &mut fixtures,
                 ExpectedCommitStatus::Complete,
                 declarations.clone(),
-                vec![],
                 None,
                 None,
             )
@@ -1459,10 +1238,8 @@ mod tests {
             candidates.iter().map(|candidate| candidate.staged_token.clone()).collect::<Vec<_>>(),
             declarations.iter().map(|declaration| declaration.token.clone()).collect::<Vec<_>>()
         );
-        let result_ids: std::collections::HashSet<_> = candidates
-            .iter()
-            .map(|candidate| candidate.result_token.as_ref().unwrap().expected_id())
-            .collect();
+        let result_ids: std::collections::HashSet<_> =
+            candidates.iter().map(|candidate| candidate.result_token.expected_id()).collect();
         assert_eq!(
             result_ids.len(),
             declarations.len(),
@@ -1497,7 +1274,6 @@ mod tests {
                     &mut fixtures,
                     ExpectedCommitStatus::Complete,
                     declarations,
-                    vec![],
                     None,
                     None,
                 )
@@ -1508,49 +1284,8 @@ mod tests {
             assert_eq!(fixtures.resolve_target_token_to_head(&b).unwrap(), b);
         }
         commit_roots(&mut fixtures);
-        let error =
-            fixtures.commit(ExpectedCommitStatus::Complete, &[declaration], &[]).unwrap_err();
+        let error = fixtures.commit(&[declaration]).unwrap_err();
         assert!(error.to_string().contains("state Saved"));
-    }
-
-    #[test]
-    fn retry_participants_require_saved_identity_and_unique_disjoint_coverage() {
-        let context = init_fixture_context();
-        let mut fixtures = FixtureHolons::new(context.clone());
-        let a = mint_staged_token(&context, &mut fixtures, "retry-source");
-        let declaration = ExpectedCommitCandidate::new(a.clone(), ExpectedDisposition::NewRoot);
-        let retry = ExpectedRetryParticipant::new(a.clone());
-        assert!(fixtures
-            .commit(ExpectedCommitStatus::Complete, &[declaration], &[retry.clone()])
-            .is_err());
-        commit_roots(&mut fixtures);
-        assert!(fixtures.commit(ExpectedCommitStatus::Complete, &[], &[retry.clone()]).is_ok());
-        assert!(fixtures
-            .commit(ExpectedCommitStatus::Complete, &[], &[retry.clone(), retry])
-            .is_err());
-        use crate::{DanceTestStep, DancesTestCase, ExpectedCommitStatus};
-        let mut test_case = DancesTestCase::default();
-        let before = fixtures.resolve_target_token_to_head(&a).unwrap();
-        test_case
-            .add_commit_step_with_dispositions(
-                &mut fixtures,
-                ExpectedCommitStatus::Incomplete,
-                vec![],
-                vec![ExpectedRetryParticipant::new(a.clone())],
-                None,
-                None,
-            )
-            .unwrap();
-        let Some(DanceTestStep::Commit { candidates, retry_participants, .. }) =
-            test_case.steps.last()
-        else {
-            panic!("expected Commit")
-        };
-        assert!(candidates.is_empty());
-        assert_eq!(retry_participants.len(), 1);
-        assert_eq!(retry_participants[0].token.expected_id(), before.expected_id());
-        assert_eq!(retry_participants[0].token.expected_snapshot().state(), TestHolonState::Saved);
-        assert_eq!(fixtures.resolve_target_token_to_head(&a).unwrap(), before);
     }
 
     #[test]
@@ -1593,7 +1328,6 @@ mod tests {
                 &mut fixtures,
                 ExpectedCommitStatus::Complete,
                 vec![declaration],
-                vec![],
                 None,
                 None,
             )

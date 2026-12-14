@@ -92,6 +92,9 @@ impl HolonServiceApi for FixtureStorage {
                     name: descriptor.base_relationship_name()?,
                     policy: holons_core::RelationshipCachePolicy::Reuse,
                     updateable: true,
+                    membership_fixed_at_first_commit: None,
+                    target_binding: None,
+                    is_definitional: None,
                 })
             })
             .collect::<Result<Vec<_>, HolonError>>()?;
@@ -436,6 +439,18 @@ impl Fixture {
             CoreRelationshipTypeName::InstanceRelationships,
             "DescribedBy.Relationship",
         )?;
+        fixture.complete_versioning(&[
+            "TypeDescriptor",
+            "HolonType.TypeDescriptor",
+            "MetaTypeDescriptor.HolonType",
+            "Contract",
+        ])?;
+        for key in ["DeclaredRelationshipType", "DescribedBy.Relationship"] {
+            fixture.nodes.get_mut(key).unwrap().with_property_value(
+                "MembershipFixedAtFirstCommit",
+                key == "DescribedBy.Relationship",
+            )?;
+        }
         Ok(fixture)
     }
 
@@ -466,6 +481,13 @@ impl Fixture {
         let node: HolonReference = self.context.mutation().stage_new_holon(node)?.into();
         self.nodes.insert(key.into(), node.clone());
         Ok(node)
+    }
+
+    pub fn complete_versioning(&mut self, descriptors: &[&str]) -> Result<(), HolonError> {
+        for descriptor in descriptors {
+            self.node(descriptor)?.with_property_value("InstanceVersioningAllowed", true)?;
+        }
+        Ok(())
     }
 
     pub fn link(
@@ -760,6 +782,7 @@ pub(super) fn seed_instance_type_kind_anchors(
 ) -> Result<holons_core::DescriptorKindSemantics, HolonError> {
     use type_names::CorePropertyTypeName;
     fixture.node("MetaHolonType.MetaTypeDescriptor")?;
+    fixture.complete_versioning(&["MetaHolonType.MetaTypeDescriptor"])?;
     fixture.link(
         "MetaTypeDescriptor.HolonType",
         CoreRelationshipTypeName::Extends,
@@ -811,6 +834,12 @@ pub(super) fn readiness_fixture() -> Result<Fixture, HolonError> {
     ] {
         fixture.node(key)?;
     }
+    fixture
+        .nodes
+        .get_mut("DeclaredRelationshipType.RelationshipType")
+        .unwrap()
+        .with_property_value("TypeName", "DeclaredRelationshipType")?
+        .with_property_value("MembershipFixedAtFirstCommit", false)?;
     fixture.link(
         "DeclaredRelationshipType",
         CoreRelationshipTypeName::Extends,
@@ -901,6 +930,7 @@ pub(super) fn core_fixture() -> Result<Fixture, HolonError> {
         ("IsAbstractType", "BooleanValueType.ValueType"),
         ("IsValueRequired", "BooleanValueType.ValueType"),
         ("DefinesInstanceTypeKind", "BooleanValueType.ValueType"),
+        ("InstanceVersioningAllowed", "BooleanValueType.ValueType"),
     ] {
         let key = format!("{name}.CoreMetadataProperty");
         fixture
@@ -933,7 +963,8 @@ pub(super) fn core_fixture() -> Result<Fixture, HolonError> {
         fixture
             .node(&key)?
             .with_property_value("TypeName", name)?
-            .with_property_value("DefinesInstanceTypeKind", false)?;
+            .with_property_value("DefinesInstanceTypeKind", false)?
+            .with_property_value("MembershipFixedAtFirstCommit", false)?;
         fixture.link(
             &key,
             CoreRelationshipTypeName::Extends,
@@ -980,14 +1011,21 @@ pub(super) fn prepare_meta_contract(fixture: &mut Fixture) -> Result<(), HolonEr
         fixture
             .node(&key)?
             .with_property_value("TypeName", name)?
-            .with_property_value("DefinesInstanceTypeKind", false)?;
+            .with_property_value("DefinesInstanceTypeKind", false)?
+            .with_property_value("MembershipFixedAtFirstCommit", false)?;
         fixture.link(&key, R::Extends, "DeclaredRelationshipType.RelationshipType")?;
         fixture.link(&key, R::SourceType, "HolonType.TypeDescriptor")?;
         fixture.link(&key, R::TargetType, "HolonType.TypeDescriptor")?;
         fixture.link("MetaHolonType.MetaTypeDescriptor", R::InstanceRelationships, &key)?;
     }
-    for name in ["Key", "TypeName", "IsAbstractType", "IsValueRequired", "DefinesInstanceTypeKind"]
-    {
+    for name in [
+        "Key",
+        "TypeName",
+        "IsAbstractType",
+        "IsValueRequired",
+        "DefinesInstanceTypeKind",
+        "InstanceVersioningAllowed",
+    ] {
         let key = format!("Peer{name}.Property");
         fixture
             .node(&key)?

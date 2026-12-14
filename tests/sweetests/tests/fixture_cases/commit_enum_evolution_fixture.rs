@@ -75,7 +75,6 @@ pub fn commit_enum_evolution_fixture() -> Result<DancesTestCase, HolonError> {
             ExpectedCommitCandidate::new(b2, ExpectedDisposition::NewVersion),
             ExpectedCommitCandidate::new(e2.clone(), ExpectedDisposition::NewVersion),
         ],
-        vec![],
         None,
         None,
     )?;
@@ -125,7 +124,6 @@ pub fn commit_enum_evolution_fixture() -> Result<DancesTestCase, HolonError> {
             ExpectedCommitCandidate::new(t, ExpectedDisposition::NewRoot),
             ExpectedCommitCandidate::new(v, ExpectedDisposition::NewRoot),
         ],
-        vec![],
         None,
         None,
     )?;

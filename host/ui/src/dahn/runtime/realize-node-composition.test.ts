@@ -36,7 +36,7 @@ class Properties extends HTMLElement {
 const roles = ['titleBar', 'action', 'visualizerActions', 'propertyMap'] as const;
 type Role = typeof roles[number];
 
-async function fixture(active: readonly Role[], requiredTitle = false) {
+async function fixture(active: readonly Role[], requiredTitle = false, keylessSubject = false) {
   const refs = new Map<string, HolonReference>();
   const related = vi.fn(async (key: string, name: string): Promise<HolonReference[]> => {
     // Inactive Slots remain declared. Their existence must not cause frontend selection.
@@ -50,7 +50,12 @@ async function fixture(active: readonly Role[], requiredTitle = false) {
   function ref(key: string): HolonReference {
     if (!refs.has(key)) refs.set(key, {
       equals: (other: HolonReference) => refs.get(key) === other,
-      key: async () => key, versionedKey: async () => key,
+      // A keyless saved subject (such as the stable HolonSpace) has no versioned key.
+      key: async () => keylessSubject && key === 'subject' ? null : key,
+      versionedKey: async () => {
+        if (keylessSubject && key === 'subject') throw new Error('SavedHolon must have a key');
+        return key;
+      },
       propertyValue: async (name: string) => ({ StringValue: name === 'CompositionRole' ? key.replace(/-slot$/, '') : key }),
       relatedHolons: (name: string) => related(key, name),
       holonDescriptor: async () => ({ displayName: async () => 'Example' }),
@@ -121,4 +126,14 @@ it('reports a missing required child without selecting or constructing a substit
   expect(f.transaction.selectVisualizer).not.toHaveBeenCalled();
   expect(f.materialize).toHaveBeenCalledExactlyOnceWith(f.ref('node'));
   expect(f.constructed.title).not.toHaveBeenCalled();
+});
+
+it('titles a keyless subject by its type without requesting a versioned key', async () => {
+  const f = await fixture([], false, true);
+  const node = await f.realize();
+  try {
+    const context = (node.element as OptionalChildrenNode).context;
+    expect(context.title).toBe('Example');
+    expect(context.holonKey).toBeUndefined();
+  } finally { node.dispose?.(); }
 });

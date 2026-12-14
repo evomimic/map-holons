@@ -1,5 +1,7 @@
 //! Guest preparation, Session reuse, and Commit registry-owner transport.
-use holons_core::descriptors::{ComputedEffectiveSchema, Descriptor, EffectiveHolonDescriptor};
+use holons_core::descriptors::{
+    ComputedEffectiveSchema, Descriptor, EffectiveHolonDescriptor, TargetBinding,
+};
 use holons_core::reference_layer::HolonSpaceBehavior;
 use holons_prelude::prelude::*;
 use holons_test::{
@@ -221,6 +223,33 @@ async fn guest_construction_returns_a_retained_sealed_schema_graph(runtime: Runt
     assert_eq!(references[0].full_reference_id_string(), references[1].full_reference_id_string());
     let descriptor = EffectiveHolonDescriptor::try_from_holon(references[0].clone()).unwrap();
     assert!(!descriptor.instance_deletion_allowed().unwrap(), "HolonSpace is a durable anchor");
+    // Lifecycle facts come from the bootstrap's completed defaults and explicit declarations.
+    assert!(!descriptor.instance_versioning_allowed().unwrap());
+    let prepared = descriptor.prepared_schema().unwrap();
+    let lifecycle = |name: CoreRelationshipTypeName| {
+        let name = name.to_relationship_name();
+        let relationship = prepared
+            .relationships
+            .iter()
+            .find(|relationship| relationship.name == name)
+            .unwrap_or_else(|| panic!("{name} is prepared"));
+        (
+            relationship.membership_fixed_at_first_commit().unwrap(),
+            relationship.target_binding().unwrap(),
+            relationship.is_definitional().unwrap(),
+        )
+    };
+    assert_eq!(
+        lifecycle(CoreRelationshipTypeName::DescribedBy),
+        (true, TargetBinding::Version, true)
+    );
+    assert_eq!(lifecycle(CoreRelationshipTypeName::OwnedBy), (true, TargetBinding::Lineage, false));
+    assert_eq!(
+        lifecycle(CoreRelationshipTypeName::AvailableSchemas),
+        (false, TargetBinding::Version, false)
+    );
+    // Inverse memberships are derived, so the declared-direction lock is not repeated here.
+    assert_eq!(lifecycle(CoreRelationshipTypeName::Owns), (false, TargetBinding::Lineage, false));
     assert_eq!(
         descriptor
             .get_declared_relationship_by_name("DescribedBy")
@@ -677,20 +706,20 @@ async fn value_and_property_wrappers_reuse_guest_derived_products(runtime: Runti
     // preserves existing products when its persistence effects are descriptor-independent.
     let name_property: HolonReference = context
         .lookup()
-        .get_saved_holon_by_key(&MapString("HolonSpaceName.PropertyType".into()))
+        .get_saved_holon_by_key(&MapString("SchemaName.PropertyType".into()))
         .unwrap()
         .into();
     PropertyDescriptor::from_holon(name_property).effective_validation_bindings().unwrap();
-    let space_type: HolonReference = context
+    let schema_type: HolonReference = context
         .lookup()
-        .get_saved_holon_by_key(&MapString("HolonSpace.HolonType".into()))
+        .get_saved_holon_by_key(&MapString("Schema.HolonType".into()))
         .unwrap()
         .into();
-    let holon_type = holons_core::descriptors::HolonDescriptor::from_holon(space_type.clone());
+    let holon_type = holons_core::descriptors::HolonDescriptor::from_holon(schema_type.clone());
     let before_holon_commit = holon_type.effective_descriptor().unwrap();
     let mut created = context.mutation().new_holon(Some("SessionResetProof".into())).unwrap();
-    created.with_descriptor(space_type).unwrap();
-    created.with_property_value("HolonSpaceName", "SessionResetProof").unwrap();
+    created.with_descriptor(schema_type).unwrap();
+    created.with_property_value("SchemaName", "SessionResetProof").unwrap();
     let mut staged_proof = context.mutation().stage_new_holon(created).unwrap();
     let before_commit = registry.get_derived(&saved_value.holon_id().unwrap()).unwrap().unwrap();
     let rejected = context.commit().unwrap();
@@ -701,9 +730,8 @@ async fn value_and_property_wrappers_reuse_guest_derived_products(runtime: Runti
     assert!(context.is_open());
     assert!(before_commit.value_kind().is_ok());
     assert!(before_holon_commit.instance_properties().is_ok());
-    // HolonSpace requires all three properties. Correct the rejected candidate
+    // Schema requires a description. Correct the rejected candidate
     // in place; failed validation must preserve both staged work and the Session.
-    staged_proof.with_property_value("DisplayName", "Session reset proof").unwrap();
     staged_proof.with_property_value("Description", "Checks local Commit adoption").unwrap();
     let session_before_commit = context.space_read_handle().session().unwrap();
     let committed = context.commit().unwrap();
@@ -754,14 +782,16 @@ async fn value_and_property_wrappers_reuse_guest_derived_products(runtime: Runti
     // but neither physical collection is a prepared descriptor input.
     let graph_tx = runtime.session().begin_transaction().await.unwrap();
     let graph_context = runtime.session().get_transaction(&graph_tx).unwrap();
+    let space_id = graph_context.get_space_holon().unwrap().unwrap().holon_id().unwrap();
     let mut graph_update =
-        graph_context.mutation().stage_new_version_from_id(updated.holon_id().unwrap()).unwrap();
-    let available_schema: HolonReference = graph_context
-        .lookup()
-        .get_saved_holon_by_key(&MapString("MAP Core Schema-v0.0.12".into()))
-        .unwrap()
-        .into();
-    graph_update.add_related_holons("AvailableSchemas", vec![available_schema]).unwrap();
+        graph_context.mutation().stage_new_version_from_id(space_id.clone()).unwrap();
+    let available_schema = HolonReference::smart_from_id(
+        graph_context.space_read_handle(),
+        updated.holon_id().unwrap(),
+    );
+    graph_update
+        .add_related_holons(CoreRelationshipTypeName::AvailableSchemas, vec![available_schema])
+        .unwrap();
     assert!(graph_update
         .is_in_state(
             &graph_context,
@@ -775,7 +805,7 @@ async fn value_and_property_wrappers_reuse_guest_derived_products(runtime: Runti
         "{:?}",
         graph_update.validation_findings().unwrap()
     );
-    assert_eq!(graph_update.holon_id().unwrap(), updated.holon_id().unwrap());
+    assert_eq!(graph_update.holon_id().unwrap(), space_id);
     assert_eq!(
         graph_response.property_value(CorePropertyTypeName::DescriptorResetRequired).unwrap(),
         Some(BaseValue::BooleanValue(false.into()))
@@ -929,14 +959,14 @@ async fn cold_commit_returns_guest_products_for_the_next_attempt(
     let saved = |key: &str| -> HolonReference {
         context.lookup().get_saved_holon_by_key(&MapString(key.into())).unwrap().into()
     };
-    let space_type = saved("HolonSpace.HolonType");
-    let property_source = saved("HolonSpaceName.PropertyType");
+    let schema_type = saved("Schema.HolonType");
+    let property_source = saved("SchemaName.PropertyType");
     let property_id = property_source.holon_id().unwrap();
     let value_type = property_source.related_holons(CoreRelationshipTypeName::ValueType).unwrap();
     let value_id = value_type.read().unwrap().get_members()[0].holon_id().unwrap();
     let mut candidate = context.mutation().new_holon(Some("GuestReturnProof".into())).unwrap();
-    candidate.with_descriptor(space_type.clone()).unwrap();
-    candidate.with_property_value("HolonSpaceName", "GuestReturnProof").unwrap();
+    candidate.with_descriptor(schema_type.clone()).unwrap();
+    candidate.with_property_value("SchemaName", "GuestReturnProof").unwrap();
     let mut staged = context.mutation().stage_new_holon(candidate).unwrap();
     context.space_read_handle().reset_session().unwrap();
     let registry = context.descriptor_registry().unwrap();
@@ -1019,7 +1049,6 @@ async fn cold_commit_returns_guest_products_for_the_next_attempt(
             eprintln!("[commit-registry-return-measurement] mode={mode} response_bytes={} conductor_us={} end_to_end_us={total_us}", sample.response_bytes, sample.call_us);
         }
     }
-    staged.with_property_value("DisplayName", "Guest return proof").unwrap();
     staged
         .with_property_value("Description", "Corrected after matched rejection attempts")
         .unwrap();
@@ -1035,9 +1064,8 @@ async fn cold_commit_returns_guest_products_for_the_next_attempt(
         let transaction = runtime.session().get_transaction(&tx).unwrap();
         let key = format!("GuestCompleteReturnProof-{attempt}");
         let mut candidate = transaction.mutation().new_holon(Some(key.clone().into())).unwrap();
-        candidate.with_descriptor(space_type.clone()).unwrap();
-        candidate.with_property_value("HolonSpaceName", key).unwrap();
-        candidate.with_property_value("DisplayName", "Complete return proof").unwrap();
+        candidate.with_descriptor(schema_type.clone()).unwrap();
+        candidate.with_property_value("SchemaName", key).unwrap();
         candidate
             .with_property_value("Description", "Matched saved-product reuse workload")
             .unwrap();

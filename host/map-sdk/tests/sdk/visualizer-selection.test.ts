@@ -116,8 +116,8 @@ it('binds independently committed usage and reports explicit versus exploratory 
   expect(recordUse).toHaveBeenLastCalledWith(41, expect.objectContaining({ slot }), selected, usage, 'Explicit', wireReport);
   await tx.recordVisualizerUse(request, visualizer, prepared.usage, 'exploratory', report);
   expect(recordUse).toHaveBeenLastCalledWith(41, expect.objectContaining({ slot }), selected, usage, 'Exploratory', wireReport);
-  selectUsage.mockRejectedValue(new Error('Usage commit incomplete'));
-  await expect(tx.selectVisualizerUsage(request, visualizer)).rejects.toThrow('Usage commit incomplete');
+  selectUsage.mockRejectedValue(new Error('Usage commit outcome is unknown'));
+  await expect(tx.selectVisualizerUsage(request, visualizer)).rejects.toThrow('Usage commit outcome is unknown');
 });
 
 it('projects retained evidence into its destination once without repeating discovery and releases unused snapshots', async () => {

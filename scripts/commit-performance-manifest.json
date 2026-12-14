@@ -12,7 +12,6 @@
     {"name": "mixed", "args": ["--mode", "mixed"]},
     {"name": "no-op", "args": ["--mode", "no-op"]},
     {"name": "graph-only", "args": ["--mode", "graph-only"]},
-    {"name": "graph-only-overlap", "args": ["--mode", "graph-only-overlap"]},
     {"name": "registry-zero", "args": ["--mode", "create", "--registry-population", "0"]},
     {"name": "registry-eight-miss", "args": ["--mode", "create", "--registry-population", "8"]},
     {"name": "registry-thirtytwo-hit", "args": ["--mode", "create", "--registry-population", "32", "--governor-reuse"]},

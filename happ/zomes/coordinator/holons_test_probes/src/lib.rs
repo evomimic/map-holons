@@ -48,17 +48,24 @@ fn to_wasm(error: HolonError) -> WasmError {
 /// only the requested Book and its SmartLinks.
 #[hdk_extern]
 pub fn commit_write_counts_for_test(_: ()) -> ExternResult<(u32, u32)> {
-    let records = query(ChainQueryFilter::new())?;
-    let mut entries = 0;
-    let mut links = 0;
-    for record in records {
+    let (entries, links, _, _) = persistence_action_counts_for_test(())?;
+    Ok((entries, links))
+}
+
+/// Source-chain actions that can survive a persistence call, including deletions.
+#[hdk_extern]
+pub fn persistence_action_counts_for_test(_: ()) -> ExternResult<(u32, u32, u32, u32)> {
+    let mut counts = (0, 0, 0, 0);
+    for record in query(ChainQueryFilter::new())? {
         match &record.action().data {
-            ActionData::Create(_) | ActionData::Update(_) => entries += 1,
-            ActionData::CreateLink(_) => links += 1,
+            ActionData::Create(_) | ActionData::Update(_) => counts.0 += 1,
+            ActionData::CreateLink(_) => counts.1 += 1,
+            ActionData::DeleteLink(_) => counts.2 += 1,
+            ActionData::Delete(_) => counts.3 += 1,
             _ => {}
         }
     }
-    Ok((entries, links))
+    Ok(counts)
 }
 
 /// Root-oriented infrastructure link types whose rejected shapes require raw authoring.
@@ -144,6 +151,50 @@ pub fn holon_storage_author_update_for_test(
 pub fn holon_storage_author_create_for_test(holon_node: HolonNodeModel) -> ExternResult<LocalId> {
     let action_hash = create_entry(&EntryTypes::HolonNode(HolonNode::from(holon_node)))?;
     Ok(local_id_from_action_hash(action_hash))
+}
+
+/// Authors two HolonNodes in one call, with a fixed PVL violation on the second.
+#[hdk_extern]
+pub fn persistence_final_validation_failure_for_test(_: serde::de::IgnoredAny) -> ExternResult<()> {
+    let valid = HolonNodeModel::new(Default::default());
+    let invalid = HolonNodeModel::new(integrity_core_types::PropertyMap::from([(
+        integrity_core_types::PropertyName("Note".into()),
+        integrity_core_types::PropertyValue::StringValue("x".repeat(16_385).into()),
+    )]));
+    create_entry(&EntryTypes::HolonNode(HolonNode::from(valid)))?;
+    create_entry(&EntryTypes::HolonNode(HolonNode::from(invalid)))?;
+    Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AbortFrameProbe {
+    session: AbortFrameSession,
+}
+
+#[derive(Debug, Deserialize)]
+struct AbortFrameSession {
+    tx_id: u64,
+}
+
+/// Sends a malformed frame through the conductor error channel.
+#[hdk_extern]
+pub fn persistence_malformed_abort_for_test(_input: AbortFrameProbe) -> ExternResult<()> {
+    Err(wasm_error!(WasmErrorInner::Guest("MAP_COMMIT_ABORT:malformed".into())))
+}
+
+/// Sends a well-formed diagnostic with an unsupported format version.
+#[hdk_extern]
+pub fn persistence_future_abort_for_test(input: AbortFrameProbe) -> ExternResult<()> {
+    let mut message = String::from("MAP_COMMIT_ABORT:");
+    let payload = format!(
+        r#"{{"version":2,"tx_id":{},"error":{{"CommitFailure":"test"}},"candidate":null}}"#,
+        input.session.tx_id,
+    );
+    for byte in payload.as_bytes() {
+        use std::fmt::Write;
+        write!(message, "{byte:02x}").expect("write to String");
+    }
+    Err(wasm_error!(WasmErrorInner::Guest(message)))
 }
 
 /// Authors caller-supplied Tag v1 bytes under the fixed `SmartLink` type.

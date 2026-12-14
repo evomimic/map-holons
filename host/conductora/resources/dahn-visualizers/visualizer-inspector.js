@@ -77,7 +77,7 @@ export default class VisualizerInspector extends HTMLElement {
         }
         technical.insertBefore(slotDetails, definition);
         const subject = document.createElement('p');
-        subject.textContent = `Presenting: ${'elementType' in target.subject ? `${target.subject.length} ${await target.subject.elementType.displayName()}` : await target.subject.key() ?? await target.subject.versionedKey()} · ${target.occurrenceId}`;
+        subject.textContent = `Presenting: ${'elementType' in target.subject ? `${target.subject.length} ${await target.subject.elementType.displayName()}` : await target.subject.key() ?? await (await target.subject.holonDescriptor()).displayName()} · ${target.occurrenceId}`;
         if (this.context !== context || !this.isConnected) return;
         subject.style.cssText = 'margin:8px 0 16px;color:var(--dahn-muted-text-color);font-size:.85rem;';
         technical.append(subject);

@@ -468,14 +468,4 @@ pub trait HolonServiceApi: Debug + Any + Send + Sync {
     ) -> Result<Option<HolonReference>, HolonError> {
         Err(HolonError::NotImplemented("discover_local_holon_space_internal".into()))
     }
-
-    /// Ensures a persisted local space holon exists and returns its reference.
-    ///
-    /// Default implementation is unsupported outside guest/runtime contexts.
-    fn ensure_local_holon_space_internal(
-        &self,
-        _context: &Arc<TransactionContext>,
-    ) -> Result<HolonReference, HolonError> {
-        Err(HolonError::NotImplemented("ensure_local_holon_space_internal".to_string()))
-    }
 }

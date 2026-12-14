@@ -2,81 +2,39 @@ use std::any::Any;
 use std::collections::{HashMap, HashSet};
 use std::{fmt, sync::Arc};
 
-use hdk::prelude::*;
-use holons_core::core_shared_objects::{ReadableHolonState, SavedHolon};
-use holons_core::reference_layer::{ReadableHolon, TransientReference};
-use holons_core::RelationshipMap;
-use holons_guest_integrity::type_conversions::try_action_hash_from_local_id;
-use holons_guest_integrity::{
-    LOCAL_HOLON_SPACE_DESCRIPTION, LOCAL_HOLON_SPACE_NAME, LOCAL_HOLON_SPACE_PATH,
-};
-
-use crate::get_holon_by_path;
 use crate::guest_shared_objects::commit_functions;
 use crate::persistence_layer::{
     delete_holon_node, expand_all_from_source, expand_from_source, expand_from_source_by_key,
-    get_holon, has_visible_holon_delete, index_local_holon_space, persist_holon,
-    saved_holon_from_stored,
+    get_holon, has_visible_holon_delete, index_local_holon_space, saved_holon_from_stored,
 };
 use base_types::{BaseValue, MapString};
-use core_types::{CanonicalKey, HolonError, HolonId, HolonWriteRequest, KeyMatch, SmartLink};
+use core_types::{CanonicalKey, HolonError, HolonId, KeyMatch, SmartLink};
+use hdk::prelude::*;
+use holons_core::core_shared_objects::ReadableHolonState;
+use holons_core::reference_layer::{ReadableHolon, TransientReference};
+use holons_core::RelationshipMap;
 use holons_core::{
     core_shared_objects::{transactions::TransactionContext, Holon, HolonCollection},
-    reference_layer::{HolonReference, HolonServiceApi, SmartReference, WritableHolon},
+    reference_layer::{HolonReference, HolonServiceApi, SmartReference},
     StagedReference,
 };
-use holons_integrity::LinkTypes;
+use holons_guest_integrity::type_conversions::try_action_hash_from_local_id;
 use holons_loader::HolonLoaderController;
-use integrity_core_types::{
-    LineageIntegrityReason, LocalId, PropertyMap, PropertyName, RelationshipName,
-};
+use integrity_core_types::{LineageIntegrityReason, LocalId, PropertyMap, RelationshipName};
 use type_names::{CorePropertyTypeName, CoreRelationshipTypeName};
 
-const CORE_SCHEMA_SPACE_KEY: &str = "MAP.CoreSchemaSpace";
+fn saved_space_identity(space: &HolonReference) -> Result<Option<HolonId>, HolonError> {
+    if let HolonReference::Staged(staged) = space {
+        return Ok(staged.saved_lookup_id()?.map(HolonId::Local));
+    }
+    space.holon_id().map(Some)
+}
 
 pub struct GuestHolonService;
 
 impl GuestHolonService {
     pub fn new() -> Self {
         GuestHolonService
-    }
-
-    fn create_local_space_holon(
-        &self,
-        context: &Arc<TransactionContext>,
-    ) -> Result<SavedHolon, HolonError> {
-        // Define the name and description for the local space holon
-        let name: MapString = MapString(LOCAL_HOLON_SPACE_NAME.to_string());
-        let description: MapString = MapString(LOCAL_HOLON_SPACE_DESCRIPTION.to_string());
-
-        // Create new (empty) TransientHolon
-        let mut space_holon_reference = context.mutation().new_holon(Some(name.clone()))?;
-        space_holon_reference
-            .with_property_value(
-                PropertyName(MapString("name".to_string())),
-                name.clone().into_base_value(),
-            )?
-            .with_property_value(
-                PropertyName(MapString("description".to_string())),
-                description.into_base_value(),
-            )?;
-        // Try to create the holon node in the DHT. The space holon begins its own lineage.
-        let stored = persist_holon(HolonWriteRequest::PublishRoot {
-            holon_node: space_holon_reference.into_model()?,
-        })?;
-        let saved_holon = saved_holon_from_stored(stored);
-
-        // Retrieve the local ID for the holon
-        let local_id = saved_holon.get_local_id()?;
-
-        // Log the creation of the LocalHolonSpace
-        info!("Created LocalHolonSpace with id {:#?}", local_id);
-
-        // Anchor the persisted lineage root under the canonical LocalHolonSpace path.
-        index_local_holon_space(&local_id)?;
-
-        // Return the created holon
-        Ok(saved_holon)
     }
 
     /// "Guard" function that confirms the HolonId is a LocalId and, if not, returns an
@@ -88,38 +46,6 @@ impl GuestHolonService {
                 Err(HolonError::InvalidParameter("Expected LocalId, found ExternalId.".to_string()))
             }
         }
-    }
-
-    /// Ensures that a Local Space Holon exists in the DHT. If not, it creates one.
-    ///
-    /// This function attempts to fetch the SpaceHolon from persistent storage.
-    /// If previously saved, return a HolonReference to it.
-    /// Otherwise, create (and persist) it and return a HolonReference to it.
-    ///
-    /// # Returns
-    ///
-    /// * `Ok(HolonReference::Smart)` – The Local Space Holon reference if successful.
-    /// * `Err(HolonError)` – If any errors occur during retrieval or creation.
-    pub fn ensure_local_holon_space(
-        &self,
-        context: &Arc<TransactionContext>,
-    ) -> Result<HolonReference, HolonError> {
-        let space_holon_result =
-            get_holon_by_path(LOCAL_HOLON_SPACE_PATH.to_string(), LinkTypes::LocalHolonSpace)?;
-
-        let holon = match space_holon_result {
-            Some(holon) => holon,
-            None => {
-                info!("Local Space Holon not found in storage, creating a new one.");
-                self.create_local_space_holon(context)?
-            }
-        };
-
-        let local_id = holon.get_local_id()?;
-
-        let handle = context.space_read_handle();
-
-        Ok(HolonReference::Smart(SmartReference::new_from_id(handle, HolonId::Local(local_id))))
     }
 
     fn mint_smart_reference(
@@ -178,7 +104,6 @@ impl GuestHolonService {
     }
 
     /// Ownership and its keyed discovery index belong to the Space lineage.
-    /// Browsing a Space successor reads the actual persisted root bucket.
     fn ownership_source(
         context: &Arc<TransactionContext>,
         source: &HolonId,
@@ -194,15 +119,13 @@ impl GuestHolonService {
         context: &Arc<TransactionContext>,
         key: &MapString,
     ) -> Result<Vec<LocalId>, HolonError> {
-        let Some(space) = context.get_space_holon()? else {
-            if context.is_bootstrap_provisioning() {
-                return Ok(Vec::new());
-            }
-            return Err(HolonError::InvalidState(
-                "saved-holon lookup requires a persisted HolonSpace".into(),
-            ));
+        let space = context.get_space_holon()?.ok_or_else(|| {
+            HolonError::InvalidState("saved-holon lookup requires a designated HolonSpace".into())
+        })?;
+        let Some(id) = saved_space_identity(&space)? else {
+            return Ok(Vec::new());
         };
-        let space_id = Self::ownership_source(context, &space.holon_id()?)?;
+        let space_id = Self::ownership_source(context, &id)?;
         let owns = CoreRelationshipTypeName::Owns.as_relationship_name();
         let canonical_key = CanonicalKey::new(key.0.clone())?;
         let links = expand_from_source_by_key(&space_id, &owns, KeyMatch::Exact(canonical_key))?;
@@ -509,7 +432,7 @@ impl HolonServiceApi for GuestHolonService {
         let commit_response = commit_functions::commit(context, &staged_references)?;
 
         if context.is_bootstrap_provisioning() {
-            self.complete_core_schema_bootstrap(context, staged_references, &commit_response)?;
+            self.complete_core_schema_bootstrap(context, &commit_response)?;
         }
         // Stage-clear policy is owned by TransactionContext.
         Ok(commit_response)
@@ -861,13 +784,6 @@ impl HolonServiceApi for GuestHolonService {
             HolonReference::smart_from_id(context.space_read_handle(), HolonId::Local(id))
         }))
     }
-
-    fn ensure_local_holon_space_internal(
-        &self,
-        context: &Arc<TransactionContext>,
-    ) -> Result<HolonReference, HolonError> {
-        self.ensure_local_holon_space(context)
-    }
 }
 
 impl GuestHolonService {
@@ -876,7 +792,6 @@ impl GuestHolonService {
     fn complete_core_schema_bootstrap(
         &self,
         context: &Arc<TransactionContext>,
-        staged_references: &[StagedReference],
         commit_response: &TransientReference,
     ) -> Result<(), HolonError> {
         let status =
@@ -889,53 +804,31 @@ impl GuestHolonService {
                 }
                 None => String::new(),
             };
-        if status != "Complete" {
-            let message = if status == "Rejected" {
-                let mut findings = Vec::new();
-                for staged in staged_references {
-                    let key = staged
-                        .key()?
-                        .map(|key| key.0)
-                        .unwrap_or_else(|| staged.reference_id_string());
-                    for finding in staged.validation_findings()? {
-                        let dependency = matches!(
-                            finding.kind,
-                            core_types::CommitValidationViolationKind::UnresolvedLocalDependency
-                        );
-                        findings.push((
-                            dependency,
-                            format!("{key}: {:?}: {}", finding.kind, finding.message),
-                        ));
-                    }
-                }
-                let count = findings.len();
-                findings.sort();
-                let details = findings
-                    .into_iter()
-                    .take(20)
-                    .map(|(_, text)| text)
-                    .collect::<Vec<_>>()
-                    .join("; ");
-                format!("Core Schema bootstrap commit was rejected by semantic validation ({count} staged findings): {details}")
-            } else {
-                format!("Core Schema bootstrap commit did not complete (status: {status})")
-            };
-            return Err(HolonError::CommitFailure(message));
+        if status == "Rejected" {
+            return Ok(());
         }
-
-        let space = staged_references
-            .iter()
-            .find(|reference| {
-                reference.key().ok().flatten().is_some_and(|key| key.0 == CORE_SCHEMA_SPACE_KEY)
-            })
-            .ok_or_else(|| {
-                HolonError::CommitFailure(
-                    "Core Schema bootstrap did not stage MAP.CoreSchemaSpace".to_string(),
-                )
-            })?;
+        if status != "Complete" {
+            return Err(HolonError::CommitFailure(format!("Unexpected bootstrap status {status}")));
+        }
+        let space = context.get_space_holon()?.ok_or_else(|| {
+            HolonError::CommitFailure("Missing designated bootstrap Space".into())
+        })?;
         let space_id = space.holon_id()?.local_id().clone();
 
         index_local_holon_space(&space_id)?;
+        // The isolated audit build can fail after the final provisional write.
+        // This transient control is outside the prepared load and never persisted.
+        #[cfg(feature = "commit-audit")]
+        if let Ok(control) =
+            context.lookup().get_transient_holon_by_base_key(&"BootstrapRollbackProbe".into())
+        {
+            if matches!(control.property_value("Armed")?, Some(BaseValue::BooleanValue(armed)) if armed.0)
+            {
+                return Err(HolonError::CommitFailure(
+                    "Injected failure after Space anchor".into(),
+                ));
+            }
+        }
         context.set_space_holon_id(HolonId::Local(space_id))?;
         Ok(())
     }
@@ -951,6 +844,7 @@ impl fmt::Debug for GuestHolonService {
 mod tests {
     use super::*;
     use core_types::{CanonicalKey, SmartLinkId, HOLOCHAIN_ACTION_HASH_BYTES};
+    use integrity_core_types::PropertyName;
 
     fn local_id(seed: u8) -> LocalId {
         LocalId(vec![seed; HOLOCHAIN_ACTION_HASH_BYTES])
@@ -1034,7 +928,39 @@ mod lineage_evidence_tests {
     use holons_core::ServiceRoutingPolicy;
 
     #[test]
-    fn saved_key_evidence_allows_absent_space_only_during_bootstrap() -> Result<(), HolonError> {
+    fn staged_update_keeps_its_saved_lookup_identity() -> Result<(), HolonError> {
+        use holons_core::core_shared_objects::{
+            holon::{HolonCloneModel, StagedHolon},
+            HolonPool,
+        };
+        let manager = HolonSpaceManager::new_with_managers(
+            None,
+            Arc::new(GuestHolonService::new()),
+            None,
+            ServiceRoutingPolicy::BlockExternal,
+        );
+        let context = manager.get_transaction_manager().open_public_transaction(manager.clone())?;
+        let source = LocalId(vec![7; 39]);
+        let model = HolonCloneModel::new(
+            base_types::MapInteger(1),
+            None,
+            PropertyMap::new(),
+            Some(RelationshipMap::new_empty()),
+        );
+        let mut pool = HolonPool::new();
+        let id = pool.insert_holon(Holon::Staged(StagedHolon::new_for_update_from_clone_model(
+            model,
+            source.clone(),
+        )?))?;
+        context.import_staged_holons(pool)?;
+        let reference = StagedReference::from_temporary_id(context.context_handle(), &id);
+        assert_eq!(saved_space_identity(&reference.into())?, Some(HolonId::Local(source)));
+        Ok(())
+    }
+
+    #[test]
+    fn unsaved_designation_returns_empty_key_evidence_without_hdk_reads() -> Result<(), HolonError>
+    {
         let service = Arc::new(GuestHolonService::new());
         let space = HolonSpaceManager::new_with_managers(
             None,
@@ -1049,6 +975,12 @@ mod lineage_evidence_tests {
             Err(HolonError::InvalidState(_))
         ));
         context.enable_bootstrap_provisioning();
+        let designated = context.stage_bootstrap_space()?;
+        assert_eq!(context.get_space_holon()?, Some(designated.clone().into()));
+        let transient = context.mutation().new_holon(Some(key.clone()))?;
+        let staged = context.mutation().stage_new_holon(transient)?;
+        assert_eq!(context.lookup().get_staged_holon_by_base_key(&key)?, staged);
+        assert!(service.get_lineage_roots_by_key(&context, &key)?.is_empty());
         assert!(context.lookup().get_saved_lineage_roots_by_key(&key)?.is_empty());
         // Version-selecting lookup retains its independent not-found contract.
         assert!(matches!(

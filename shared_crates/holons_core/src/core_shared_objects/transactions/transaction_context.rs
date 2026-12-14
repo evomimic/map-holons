@@ -4,7 +4,7 @@ use std::{
     fmt,
     sync::{
         atomic::{AtomicBool, AtomicU8, Ordering},
-        Arc,
+        Arc, Mutex,
     },
 };
 
@@ -48,13 +48,17 @@ pub(super) enum TransactionOperation {
 pub struct TransactionContext {
     tx_id: TxId,
     lifecycle_state: AtomicU8,
+    /// Orders returned pool installation against uncertainty and disposal.
+    state_transfer: Mutex<()>,
 
     /// Host-ingress concurrency guard only:
     /// prevents external request mutations from racing in-flight commit ingress.
     host_commit_in_progress: AtomicBool,
+    persistence_in_flight: AtomicBool,
 
-    /// Explicit host-authorized exception for the first CoreSchemaSpace load.
+    /// Explicit host-authorized exception for the first Core Schema load.
     bootstrap_provisioning: AtomicBool,
+    bootstrap_space: Mutex<Option<core_types::TemporaryId>>,
 
     space_manager: Arc<HolonSpaceManager>,
     nursery: Arc<Nursery>,
@@ -87,8 +91,11 @@ impl TransactionContext {
         Arc::new_cyclic(|weak_ctx| TransactionContext {
             tx_id,
             lifecycle_state: AtomicU8::new(TransactionLifecycleState::Open.as_u8()),
+            state_transfer: Mutex::new(()),
             host_commit_in_progress: AtomicBool::new(false),
+            persistence_in_flight: AtomicBool::new(false),
             bootstrap_provisioning: AtomicBool::new(false),
+            bootstrap_space: Mutex::new(None),
             space_manager,
             nursery: Arc::new(Nursery::new(tx_id, weak_ctx.clone())),
             transient_manager: Arc::new(TransientHolonManager::new_empty(tx_id, weak_ctx.clone())),
@@ -148,6 +155,54 @@ impl TransactionContext {
         self.bootstrap_provisioning.store(true, Ordering::Release);
     }
 
+    /// Reserve the empty first-publication candidate before its type is loaded.
+    pub fn stage_bootstrap_space(self: &Arc<Self>) -> Result<StagedReference, HolonError> {
+        let _transfer = self
+            .state_transfer
+            .lock()
+            .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+        self.ensure_staging_allowed()?;
+        if !self.is_bootstrap_provisioning() || self.space_manager.get_space_holon_id()?.is_some() {
+            return Err(HolonError::InvalidState(
+                "Expected an unprovisioned bootstrap transaction".into(),
+            ));
+        }
+        if let Some(HolonReference::Staged(space)) = self.get_space_holon()? {
+            return Ok(space);
+        }
+        let empty = self.mutation().new_holon(None)?;
+        let space = self.mutation().stage_new_holon(empty)?;
+        self.designate_bootstrap_space(&space)?;
+        Ok(space)
+    }
+
+    /// Restore only an empty creation in this Nursery. The loader supplies its
+    /// governing descriptor from the selected imports before publication.
+    pub fn designate_bootstrap_space(
+        self: &Arc<Self>,
+        reference: &StagedReference,
+    ) -> Result<(), HolonError> {
+        self.ensure_staging_allowed()?;
+        let id = reference.temporary_id();
+        let local = self.nursery.to_validated_staged_reference(&id)?;
+        if !self.is_bootstrap_provisioning()
+            || self.space_manager.get_space_holon_id()?.is_some()
+            || reference.tx_id() != self.tx_id
+            || !local.is_empty_creation()?
+        {
+            return Err(HolonError::InvalidState("Invalid bootstrap Space candidate".into()));
+        }
+        let mut slot = self
+            .bootstrap_space
+            .lock()
+            .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+        if slot.is_some() {
+            return Err(HolonError::InvalidState("Bootstrap Space already designated".into()));
+        }
+        *slot = Some(id);
+        Ok(())
+    }
+
     /// Returns whether this context is the internal bootstrap transaction.
     pub fn is_bootstrap_provisioning(&self) -> bool {
         self.bootstrap_provisioning.load(Ordering::Acquire)
@@ -205,13 +260,52 @@ impl TransactionContext {
         })
     }
 
+    /// Moves an open transaction into the read-only safety state and invalidates saved selections.
+    pub fn mark_outcome_unknown(self: &Arc<Self>) {
+        let changed = {
+            let _transfer = self.state_transfer.lock().unwrap_or_else(|error| error.into_inner());
+            self.lifecycle_state
+                .compare_exchange(
+                    TransactionLifecycleState::Open.as_u8(),
+                    TransactionLifecycleState::OutcomeUnknown.as_u8(),
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                )
+                .is_ok()
+        };
+        if changed {
+            if let Err(error) = self.lineage_registry().invalidate_all() {
+                tracing::warn!("Lineage invalidation after uncertain persistence failed: {error}");
+            }
+            if let Err(error) = self.space_read_handle().reset_session() {
+                tracing::warn!("Session reset after uncertain persistence failed: {error}");
+            }
+        }
+    }
+
+    /// Fences ordinary wire projection and pool replacement after uncertainty or disposal.
+    pub fn ensure_state_transfer_allowed(&self) -> Result<(), HolonError> {
+        match self.lifecycle_state() {
+            state @ (TransactionLifecycleState::OutcomeUnknown
+            | TransactionLifecycleState::Disposed) => Err(HolonError::TransactionNotOpen {
+                tx_id: self.tx_id.value(),
+                state: format!("{state:?}"),
+            }),
+            _ => Ok(()),
+        }
+    }
+
     /// Release transaction-owned state after the host has excluded active commands.
     /// Persisted holons and the shared saved cache are unaffected.
     pub fn dispose(&self) -> Result<(), HolonError> {
+        let _transfer = self.state_transfer.lock().unwrap_or_else(|error| error.into_inner());
+        self.persistence_in_flight
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| HolonError::TransactionCommitInProgress { tx_id: self.tx_id.value() })?;
         self.lifecycle_state.store(TransactionLifecycleState::Disposed.as_u8(), Ordering::Release);
-        self.nursery.clear_stage()?;
-        self.transient_manager.clear_pool()?;
-        Ok(())
+        let result = self.nursery.clear_stage().and_then(|()| self.transient_manager.clear_pool());
+        self.finish_persistence_attempt();
+        result
     }
 
     /// Internal operation policy gate.
@@ -225,16 +319,16 @@ impl TransactionContext {
     /// `host_commit_in_progress` only affects host-ingress mutation admission.
     /// It does not block commit execution or read-only operations.
     ///
-    /// | Operation | `Open` + no host commit ingress | `Open` + host commit ingress | `Committed` |
-    /// | --- | --- | --- | --- |
-    /// | `CreateTransient` | Allowed | Allowed | Allowed |
-    /// | `ReadTransient` | Allowed | Allowed | Allowed |
-    /// | `ReadState` | Allowed | Allowed | Rejected (`TransactionAlreadyCommitted`) |
-    /// | `MutateState` | Allowed | Rejected (`TransactionCommitInProgress`) | Rejected (`TransactionAlreadyCommitted`) |
-    /// | `HostMutationEntry` | Allowed | Rejected (`TransactionCommitInProgress`) | Rejected (`TransactionAlreadyCommitted`) |
-    /// | `CommitExecution` | Allowed | Allowed | Rejected (`TransactionAlreadyCommitted`) |
+    /// | Operation | Open | Open with host ingress/persistence fence | Committed | OutcomeUnknown |
+    /// | --- | --- | --- | --- | --- |
+    /// | CreateTransient | Allowed | Allowed | Allowed | Refused |
+    /// | ReadTransient | Allowed | Allowed | Allowed | Allowed |
+    /// | ReadState | Allowed | Allowed | Refused | Local inspection |
+    /// | MutateState / HostMutationEntry | Allowed | Refused | Refused | Refused |
+    /// | CommitExecution | Allowed | Allowed | Refused | Refused |
     ///
-    /// Any unknown/raw lifecycle value is rejected as `TransactionNotOpen`.
+    /// A transport fence admits one persistence attempt. Disposed transactions refuse access.
+    /// OutcomeUnknown permits local reads and refuses export of the transaction's pools.
     pub(super) fn assert_allowed(&self, operation: TransactionOperation) -> Result<(), HolonError> {
         if self.restricted_cache_read
             && matches!(
@@ -255,6 +349,16 @@ impl TransactionContext {
                 tx_id: self.tx_id.value(),
                 state: "Disposed".into(),
             });
+        }
+
+        if raw_state == TransactionLifecycleState::OutcomeUnknown.as_u8() {
+            return match operation {
+                TransactionOperation::ReadState | TransactionOperation::ReadTransient => Ok(()),
+                _ => Err(HolonError::TransactionNotOpen {
+                    tx_id: self.tx_id.value(),
+                    state: "OutcomeUnknown".into(),
+                }),
+            };
         }
 
         match operation {
@@ -307,68 +411,18 @@ impl TransactionContext {
         }
     }
 
-    /// Commits the state of all staged holons and their relationships to the DHT.
+    /// Assesses the entire workset before requesting atomic local publication.
     ///
-    /// This function attempts to persist the state of all staged holons and their relationships
-    /// to the distributed hash table (DHT). It can be called from both the client-side and the
-    /// guest-side:
-    /// - **On the client-side**: The call is delegated to the guest-side for execution, where the
-    ///   actual DHT operations are performed.
-    /// - **On the guest-side**: The commit process interacts directly with the DHT.
-    ///
-    /// The function returns either a `HolonError` (indicating a system-level failure) or a
-    /// `CommitResponse`. If a `CommitResponse` is returned, it will indicate whether the commit
-    /// was fully successful (`Complete`) or partially successful (`Incomplete`).
-    ///
-    /// # Commit Outcomes
-    ///
-    /// ## Complete Commit
-    /// If the commit process fully succeeds:
-    /// - The `CommitResponse` will have a `Complete` status.
-    /// - All staged holons and their relationships are successfully persisted to the DHT.
-    /// - The `CommitResponse` includes a list of all successfully saved holons, with their `record`
-    /// (including their `LocalId`) populated.
-    /// - The `space_manager`'s list of staged holons is cleared.
-    ///
-    /// ## Partial Commit
-    /// If the commit process partially succeeds:
-    /// - The `CommitResponse` will have an `Incomplete` status.
-    /// - **No staged holons are removed** from the `space_manager`.
-    /// - Holons that were successfully committed:
-    ///     - Have their state updated to `Saved`.
-    ///     - Include their saved node (indicating they were persisted).
-    ///     - Are added to the `CommitResponse`'s `records` list.
-    /// - Holons that were **not successfully committed**:
-    ///     - Retain their previous state (unchanged).
-    ///     - Have their `errors` vector populated with the errors encountered during the commit.
-    ///     - Do **not** include a saved node.
-    ///     - Are **not** added to the `CommitResponse`'s `records` list.
-    /// - Correctable errors in the `errors` vector allow the `commit` call to be retried until the
-    ///   process succeeds completely.
-    ///
-    /// ## Failure
-    /// If the commit process fails entirely due to a system-level issue:
-    /// - The function returns a `HolonError`.
-    /// - No changes are made to the staged holons.
-    ///
-    /// # Arguments
-    /// - `context`: The context to retrieve holon services.
-    ///
-    /// # Returns
-    /// - `Ok(CommitResponse)`:
-    ///     - If the commit process is successful (either completely or partially).
-    ///     - Status distinguishes `Complete`, operationally `Incomplete`, and semantically `Rejected`.
-    /// - `Err(HolonError)`:
-    ///     - If a system-level failure prevents the commit process from proceeding.
-    ///
-    /// # Errors
-    /// - Returns a `HolonError` if the commit operation encounters a system-level issue.
-    ///
+    /// Complete closes the transaction. Semantic Rejected retains findings for correction.
+    /// A verified abort leaves the host workset available for reassessment. An uncertain
+    /// attempt keeps the workset available for inspection and fences further mutations.
     pub fn commit(self: &Arc<Self>) -> Result<TransientReference, HolonError> {
         self.assert_allowed(TransactionOperation::CommitExecution)?;
         let staged_references = self.nursery.get_staged_references()?;
         let commit_response = self.get_holon_service().commit_internal(self, &staged_references)?;
-        if self.should_transition_from_commit_response(&commit_response)? {
+        // Transport-backed publication settles at response adoption. Local services
+        // return their result directly and still need the transaction to settle it.
+        if self.is_open() && self.should_transition_from_commit_response(&commit_response)? {
             self.transition_to_committed()?;
         }
 
@@ -385,8 +439,8 @@ impl TransactionContext {
     ) -> Result<TransientReference, HolonError> {
         self.assert_allowed(TransactionOperation::CommitExecution)?;
         let load_response = self.get_holon_service().load_holons_internal(self, load_set)?;
-        if self.should_transition_from_load_response(&load_response)? {
-            self.transition_to_committed_if_needed()?;
+        if self.is_open() && self.should_transition_from_load_response(&load_response)? {
+            self.transition_to_committed()?;
         }
         Ok(load_response)
     }
@@ -398,12 +452,16 @@ impl TransactionContext {
     ) -> Result<crate::dances::DanceResponseReference, HolonError> {
         self.assert_allowed(TransactionOperation::CommitExecution)?;
         let response = self.get_holon_service().invoke_load_holons_internal(self, invocation)?;
-        let reference: HolonReference = response.clone().into();
-        let HolonReference::Transient(reference) = reference else {
-            return Err(HolonError::InvalidParameter("HolonLoadResponse must be transient".into()));
-        };
-        if self.should_transition_from_load_response(&reference)? {
-            self.transition_to_committed_if_needed()?;
+        if self.is_open() {
+            let reference: HolonReference = response.clone().into();
+            let HolonReference::Transient(reference) = reference else {
+                return Err(HolonError::InvalidParameter(
+                    "HolonLoadResponse must be transient".into(),
+                ));
+            };
+            if self.should_transition_from_load_response(&reference)? {
+                self.transition_to_committed()?;
+            }
         }
         Ok(response)
     }
@@ -475,10 +533,6 @@ impl TransactionContext {
         self: &Arc<Self>,
     ) -> Result<Option<HolonReference>, HolonError> {
         self.get_holon_service().discover_local_holon_space_internal(self)
-    }
-
-    pub fn ensure_local_holon_space(self: &Arc<Self>) -> Result<HolonReference, HolonError> {
-        self.get_holon_service().ensure_local_holon_space_internal(self)
     }
 
     /// Queries the context-specific implementation backend without materializing code.
@@ -571,6 +625,7 @@ impl TransactionContext {
     /// Returns whether host ingress currently holds the commit guard for this transaction.
     fn is_host_commit_in_progress(&self) -> bool {
         self.host_commit_in_progress.load(Ordering::Acquire)
+            || self.persistence_in_flight.load(Ordering::Acquire)
     }
 
     /// Attempts to begin host-side commit ingress.
@@ -598,6 +653,28 @@ impl TransactionContext {
         let guard = HostCommitExecutionGuard::acquire(self)?;
         self.assert_allowed(TransactionOperation::CommitExecution)?;
         Ok(guard)
+    }
+
+    /// Claims the transport boundary immediately before possibly dispatching persistence.
+    pub fn begin_persistence_attempt(
+        self: &Arc<Self>,
+    ) -> Result<super::PersistenceAttemptGuard<'_>, HolonError> {
+        self.assert_allowed(TransactionOperation::CommitExecution)?;
+        self.persistence_in_flight
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| HolonError::TransactionCommitInProgress { tx_id: self.tx_id.value() })?;
+        let guard = super::PersistenceAttemptGuard::new(self);
+        self.assert_allowed(TransactionOperation::CommitExecution)?;
+        Ok(guard)
+    }
+
+    pub(super) fn finish_persistence_attempt(&self) {
+        self.persistence_in_flight.store(false, Ordering::Release);
+    }
+
+    /// Records accepted completion before optional host work or IPC can fail.
+    pub fn accept_publication(&self) -> Result<(), HolonError> {
+        self.transition_to_committed()
     }
 
     /// Fail-fast admission check for host-side external mutation ingress.
@@ -681,15 +758,23 @@ impl TransactionContext {
         self: &Arc<Self>,
         request: DanceRequest,
     ) -> Result<DanceResponse, HolonError> {
+        if matches!(request.dance_name.0.as_str(), "commit" | "load_holons" | "delete_holon") {
+            self.assert_allowed(TransactionOperation::CommitExecution)?;
+        }
         let initiator = self.get_dance_initiator()?;
         Ok(initiator.initiate_dance(self, request).await)
     }
 
     /// Routes a canonical invocation through this Space's configured transport.
+    ///
     pub async fn initiate_invocation(
         self: &Arc<Self>,
         invocation: crate::dances::DanceInvocation,
     ) -> Result<HolonReference, HolonError> {
+        let name = invocation.dance_name()?;
+        if matches!(name.0 .0.as_str(), "Commit" | "LoadHolons" | "DeleteHolon") {
+            self.assert_allowed(TransactionOperation::CommitExecution)?;
+        }
         self.get_dance_initiator()?.initiate_invocation(self, invocation).await
     }
 
@@ -747,7 +832,14 @@ impl TransactionContext {
         let maybe_holon_id = self.space_manager.get_space_holon_id()?;
 
         let Some(holon_id) = maybe_holon_id else {
-            return Ok(None);
+            let id = self
+                .bootstrap_space
+                .lock()
+                .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+            return id
+                .as_ref()
+                .map(|id| self.nursery.to_validated_staged_reference(id).map(Into::into))
+                .transpose();
         };
 
         Ok(Some(HolonReference::Smart(SmartReference::new_from_id(
@@ -789,15 +881,6 @@ impl TransactionContext {
         Arc::clone(&self.nursery) as Arc<dyn NurseryAccess + Send + Sync>
     }
 
-    // Internal privileged accessors for reference resolution.
-    fn transition_to_committed_if_needed(&self) -> Result<(), HolonError> {
-        match self.transition_to_committed() {
-            Ok(()) => Ok(()),
-            Err(HolonError::TransactionAlreadyCommitted { .. }) => Ok(()),
-            Err(err) => Err(err),
-        }
-    }
-
     fn should_transition_from_commit_response(
         &self,
         commit_response_reference: &TransientReference,
@@ -808,7 +891,7 @@ impl TransactionContext {
         match status_value {
             Some(BaseValue::StringValue(status)) => match status.0.as_str() {
                 "Complete" => Ok(true),
-                "Incomplete" | "Rejected" => Ok(false),
+                "Rejected" => Ok(false),
                 other => Err(HolonError::InvalidParameter(format!(
                     "Unexpected CommitRequestStatus value on CommitResponse: {}",
                     other
@@ -832,7 +915,7 @@ impl TransactionContext {
         match status_value {
             Some(BaseValue::StringValue(status)) => match status.0.as_str() {
                 "Complete" => Ok(true),
-                "Incomplete" | "Rejected" | "Skipped" => Ok(false),
+                "Rejected" | "Skipped" => Ok(false),
                 other => Err(HolonError::InvalidParameter(format!(
                     "Unexpected LoadCommitStatus value on HolonLoadResponse: {}",
                     other
@@ -855,7 +938,45 @@ impl TransactionContext {
     }
 
     pub fn import_staged_holons(&self, staged_holons: HolonPool) -> Result<(), HolonError> {
+        let _transfer = self
+            .state_transfer
+            .lock()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+        self.ensure_state_transfer_allowed()?;
         self.nursery.import_staged_holons(staged_holons)
+    }
+
+    /// Installs prevalidated returned pools while holding both pool locks.
+    pub fn adopt_dance_state(
+        &self,
+        staged: HolonPool,
+        transient: HolonPool,
+        space_id: Option<HolonId>,
+    ) -> Result<(), HolonError> {
+        let _transfer = self
+            .state_transfer
+            .lock()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+        self.ensure_state_transfer_allowed()?;
+        let staged = staged.try_into()?;
+        self.nursery.with_staged_pool(|staged_pool| {
+            self.transient_manager.with_transient_pool(|transient_pool| {
+                if let Some(id) = space_id {
+                    self.set_space_holon_id(id)?;
+                }
+                *transient_pool = transient;
+                *staged_pool = staged;
+                Ok(())
+            })
+        })
+    }
+
+    /// A retained completed update still reserves its exact source during admission.
+    pub fn committed_source_registration(
+        &self,
+        source: &core_types::LocalId,
+    ) -> Result<Option<core_types::TemporaryId>, HolonError> {
+        self.nursery.committed_registration(source)
     }
 
     /// Returns the exact nursery-staged set that `commit` will process.
@@ -875,6 +996,11 @@ impl TransactionContext {
     }
 
     pub fn import_transient_holons(&self, transient_holons: HolonPool) -> Result<(), HolonError> {
+        let _transfer = self
+            .state_transfer
+            .lock()
+            .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?;
+        self.ensure_state_transfer_allowed()?;
         self.transient_manager.import_transient_holons(transient_holons)
     }
 }
@@ -1013,8 +1139,52 @@ mod tests {
     }
 
     #[test]
+    fn lost_persistence_attempt_fences_mutations_and_preserves_inspection() {
+        use crate::WritableHolon;
+        let context = build_context();
+        let mut transient = context.mutation().new_holon(Some("draft".into())).unwrap();
+        let mut staged = context.mutation().stage_new_holon(transient.clone()).unwrap();
+        let tx_guard = context.begin_host_commit_ingress_guard().unwrap();
+        let mut attempt = context.begin_persistence_attempt().unwrap();
+        attempt.dispatch();
+        drop(attempt);
+        drop(tx_guard);
+
+        assert_eq!(context.lifecycle_state(), TransactionLifecycleState::OutcomeUnknown);
+        assert_eq!(transient.key().unwrap(), Some("draft".into()));
+        assert_eq!(staged.key().unwrap(), Some("draft".into()));
+        assert!(staged.with_property_value("Title", "changed").is_err());
+        assert!(transient.with_property_value("Title", "changed").is_err());
+        assert!(staged.abandon_staged_changes(&context).is_err());
+        assert!(context.commit().is_err());
+        assert!(context.load_holons_and_commit(transient.clone()).is_err());
+        assert!(context.mutation().stage_new_holon(transient).is_err());
+        assert!(context.mutation().delete_holon(core_types::LocalId(vec![1])).is_err());
+        assert!(context.import_staged_holons(HolonPool::new()).is_err());
+        assert!(context.adopt_dance_state(HolonPool::new(), HolonPool::new(), None).is_err());
+        assert!(context.accept_publication().is_err());
+        assert_eq!(context.staged_references().unwrap().len(), 1);
+        context.dispose().unwrap();
+        assert_eq!(context.lifecycle_state(), TransactionLifecycleState::Disposed);
+    }
+
+    #[test]
+    fn predispatch_and_known_outcomes_release_the_fence() {
+        let context = build_context();
+        drop(context.begin_persistence_attempt().unwrap());
+        assert!(context.is_open());
+        let mut attempt = context.begin_persistence_attempt().unwrap();
+        attempt.dispatch();
+        assert!(context.begin_persistence_attempt().is_err());
+        attempt.settle();
+        drop(attempt);
+        assert!(context.is_open());
+        assert!(context.ensure_host_mutation_entry_allowed().is_ok());
+    }
+
+    #[test]
     fn commit_response_status_controls_transaction_lifecycle() {
-        for status in ["Rejected", "Incomplete", "Complete"] {
+        for status in ["Rejected", "Complete"] {
             let context = build_context_with_status(status);
             context.commit().expect("recognized status must return a response");
             assert_eq!(context.is_open(), status != "Complete", "status: {status}");
@@ -1023,7 +1193,7 @@ mod tests {
 
     #[test]
     fn load_response_status_controls_transaction_lifecycle() {
-        for status in ["Rejected", "Incomplete", "Skipped", "Complete"] {
+        for status in ["Rejected", "Skipped", "Complete"] {
             let context = build_context_with_status(status);
             let set = context.mutation().new_holon(Some("LoadSet".into())).expect("load set");
             context.load_holons_and_commit(set).expect("recognized status must return a response");
@@ -1035,7 +1205,7 @@ mod tests {
     fn canonical_load_response_controls_lifecycle_and_retains_evidence() {
         use crate::dances::DanceInvocation;
         use crate::descriptors::test_support::new_descriptor_holon;
-        for status in ["Rejected", "Incomplete", "Skipped", "Complete"] {
+        for status in ["Rejected", "Skipped", "Complete"] {
             let context = build_context_with_status(status);
             let request = context.mutation().new_holon(Some("request".into())).unwrap();
             let evidence = context.mutation().new_holon(Some("evidence".into())).unwrap();
@@ -1209,68 +1379,23 @@ mod tests {
     }
 
     #[test]
-    fn current_space_follows_renames_and_merges_but_rejects_forks_and_cycles() {
+    fn current_personal_space_keeps_the_designated_identity_after_commit() {
         use crate::core_shared_objects::holon::SavedHolon;
-        use crate::descriptors::test_support::{
-            build_context_with_saved_holons, replace_saved_relationship,
-        };
+        use crate::descriptors::test_support::build_context_with_saved_holons;
         use crate::{agent_spaces::current_personal_space, ReadableHolon};
-        use base_types::{MapInteger, ToBaseValue};
         use core_types::{HolonId, PropertyMap};
-        use std::collections::HashMap;
-        use type_names::ToPropertyName;
-        use type_names::ToRelationshipName;
-        let ids: Vec<_> = (1..=4).map(|n| LocalId(vec![n; 39])).collect();
+        let id = LocalId(vec![1; 39]);
         let context = build_context_with_saved_holons(
-            ids.iter()
-                .enumerate()
-                .map(|(index, id)| {
-                    let mut properties = PropertyMap::new();
-                    properties.insert(
-                        type_names::CorePropertyTypeName::Key.to_property_name(),
-                        format!("space-{index}").to_base_value(),
-                    );
-                    SavedHolon::new(
-                        id.clone(),
-                        properties,
-                        (index != 0).then(|| ids[0].clone()),
-                        MapInteger(index as i64 + 1),
-                    )
-                })
-                .collect(),
-            HashMap::new(),
+            vec![SavedHolon::new(id.clone(), PropertyMap::new(), None, base_types::MapInteger(1))],
+            Default::default(),
         );
-        let holon_ids: Vec<_> = ids.into_iter().map(HolonId::Local).collect();
-        context.set_space_holon_id(holon_ids[0].clone()).unwrap();
-        let successor = type_names::CoreRelationshipTypeName::Successor.to_relationship_name();
-        let set = |source: usize, targets: &[usize]| {
-            replace_saved_relationship(
-                &context,
-                holon_ids[source].clone(),
-                successor.clone(),
-                targets.iter().map(|index| holon_ids[*index].clone()).collect(),
-            )
-        };
-        set(0, &[1]);
-        assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), holon_ids[1]);
-        set(0, &[1, 2]);
-        assert!(current_personal_space(&context).is_err());
-        set(1, &[3]);
-        set(2, &[3]);
-        assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), holon_ids[3]);
-        set(3, &[0]);
-        assert!(current_personal_space(&context).is_err());
-        set(3, &[]);
+        let id = HolonId::Local(id);
+        context.set_space_holon_id(id.clone()).unwrap();
+        assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), id);
         context.transition_to_committed().unwrap();
-        for _ in 0..2 {
-            assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), holon_ids[3]);
-            crate::dahn::PersonalPreferences::for_context(&context).unwrap();
-        }
+        assert_eq!(current_personal_space(&context).unwrap().holon_id().unwrap(), id);
+        crate::dahn::PersonalPreferences::for_context(&context).unwrap();
         assert!(!context.is_open());
-        assert!(matches!(
-            context.lookup().get_saved_holon_by_key(&"space-3".into()),
-            Err(HolonError::TransactionAlreadyCommitted { .. })
-        ));
     }
 
     #[test]

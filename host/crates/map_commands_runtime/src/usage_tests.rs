@@ -35,7 +35,7 @@ struct Store {
     fail_on_attempt: AtomicUsize,
     unavailable: AtomicBool,
     rejected: AtomicBool,
-    incomplete: AtomicBool,
+    abort: AtomicBool,
     block_commit: AtomicBool,
     artifact_missing: AtomicBool,
     commit_gate: Mutex<bool>,
@@ -224,7 +224,9 @@ impl HolonServiceApi for Store {
             }
         }
         if self.unavailable.swap(false, Ordering::SeqCst) {
-            return Err(HolonError::ServiceNotAvailable("offline".into()));
+            return Err(HolonError::PersistenceNotExecuted(Box::new(
+                HolonError::ServiceNotAvailable("offline".into()),
+            )));
         }
         if self.rejected.swap(false, Ordering::SeqCst) {
             let mut response = context.mutation().new_holon(Some("rejected-response".into()))?;
@@ -237,6 +239,12 @@ impl HolonServiceApi for Store {
             return Err(HolonError::Misc("injected commit failure".into()));
         }
         self.commits.lock().unwrap().push(context.tx_id().value());
+        if self.abort.swap(false, Ordering::SeqCst) {
+            return Err(HolonError::CommitAborted {
+                error: Box::new(HolonError::CommitFailure("injected rollback".into())),
+                candidate: staged.first().map(|reference| reference.temporary_id().0.to_string()),
+            });
+        }
         for staged in staged {
             let model = staged.get_holon_to_commit(context)?;
             let mut model = model.write().unwrap();
@@ -268,10 +276,7 @@ impl HolonServiceApi for Store {
             }
         }
         let mut response = context.mutation().new_holon(Some("commit-response".into()))?;
-        response.with_property_value(
-            "CommitRequestStatus",
-            if self.incomplete.swap(false, Ordering::SeqCst) { "Incomplete" } else { "Complete" },
-        )?;
+        response.with_property_value("CommitRequestStatus", "Complete")?;
         Ok(response)
     }
     fn delete_holon_internal(
@@ -333,13 +338,33 @@ fn setup() -> (Arc<Store>, Arc<HolonSpaceManager>, Arc<TransactionContext>) {
             BaseValue::StringValue(format!("role-{slot}").into()),
         );
     }
+    // Role keys identify the relationship roots for direction and fixed-membership walks.
+    store.property(
+        111,
+        "Key",
+        BaseValue::StringValue("InverseRelationshipType.RelationshipType".into()),
+    );
     store.property(111, "TypeName", BaseValue::StringValue("InverseRelationshipType".into()));
     store.property(112, "TypeName", BaseValue::StringValue("UsedByVisualizerUsage".into()));
     store.edge(112, "Extends", &[111]);
     store.edge(112, "SourceType", &[10]);
     store.edge(112, "TargetType", &[100]);
     // Saved cloning retains only relationships declared by the source descriptor.
+    store.property(
+        110,
+        "Key",
+        BaseValue::StringValue("DeclaredRelationshipType.RelationshipType".into()),
+    );
     store.property(110, "TypeName", BaseValue::StringValue("DeclaredRelationshipType".into()));
+    store.property(110, "MembershipFixedAtFirstCommit", BaseValue::BooleanValue(false.into()));
+    // Lifecycle facts that bootstrap default completion supplies to real descriptors.
+    for descriptor in [100, 101] {
+        store.property(
+            descriptor,
+            "InstanceVersioningAllowed",
+            BaseValue::BooleanValue(true.into()),
+        );
+    }
     for (descriptor, names) in [
         (
             100,
@@ -376,6 +401,11 @@ fn setup() -> (Arc<Store>, Arc<HolonSpaceManager>, Arc<TransactionContext>) {
             store.property(n, "IsDefinitional", BaseValue::BooleanValue(false.into()));
             store.property(n, "AllowsDuplicates", BaseValue::BooleanValue(false.into()));
             store.property(n, "IsOrdered", BaseValue::BooleanValue(false.into()));
+            store.property(
+                n,
+                "MembershipFixedAtFirstCommit",
+                BaseValue::BooleanValue(false.into()),
+            );
             store.edge(n, "Extends", &[110]);
             store.edge(n, "SourceType", &[descriptor]);
             declarations.push(n);
@@ -741,11 +771,11 @@ fn single_preferred(reference: &HolonReference) -> Result<HolonReference, HolonE
 }
 
 #[test]
-fn incomplete_commit_resumes_same_transaction_without_duplicate_creation() -> Result<(), HolonError>
+fn verified_abort_resubmits_same_transaction_without_duplicate_creation() -> Result<(), HolonError>
 {
     let (store, space, caller) = setup();
     let service = UsageTransactions::default();
-    store.incomplete.store(true, Ordering::SeqCst);
+    store.abort.store(true, Ordering::SeqCst);
     service.begin(&space, &caller)?;
     service.select(&space, &caller, request(&caller, 2, 30), reference(&caller, 20))?;
     let id = service.submit(&caller)?.unwrap();
@@ -758,8 +788,7 @@ fn incomplete_commit_resumes_same_transaction_without_duplicate_creation() -> Re
 }
 
 #[test]
-fn unknown_failure_is_retained_for_explicit_retry_without_automatic_repetition(
-) -> Result<(), HolonError> {
+fn correctable_preparation_failure_is_retained_for_explicit_retry() -> Result<(), HolonError> {
     let (store, space, caller) = setup();
     let service = UsageTransactions::default();
     store.fail.store(true, Ordering::SeqCst);
@@ -807,7 +836,7 @@ fn service_outage_pauses_following_batches_without_repeated_backend_attempts(
 }
 
 #[test]
-fn rejected_commit_does_not_enter_automatic_incomplete_retry_policy() -> Result<(), HolonError> {
+fn rejected_commit_does_not_enter_automatic_abort_retry_policy() -> Result<(), HolonError> {
     let (store, space, caller) = setup();
     let service = UsageTransactions::default();
     store.rejected.store(true, Ordering::SeqCst);

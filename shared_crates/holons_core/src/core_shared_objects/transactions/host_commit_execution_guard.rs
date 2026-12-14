@@ -28,3 +28,35 @@ impl Drop for HostCommitExecutionGuard<'_> {
         self.context.end_host_commit_ingress();
     }
 }
+
+/// Owns publication uncertainty from possible transport submission through response adoption.
+#[derive(Debug)]
+pub struct PersistenceAttemptGuard<'a> {
+    context: &'a std::sync::Arc<TransactionContext>,
+    dispatched: bool,
+}
+
+impl<'a> PersistenceAttemptGuard<'a> {
+    pub(super) fn new(context: &'a std::sync::Arc<TransactionContext>) -> Self {
+        Self { context, dispatched: false }
+    }
+
+    /// Starts tracking uncertainty immediately before the transport is polled.
+    pub fn dispatch(&mut self) {
+        self.dispatched = true;
+    }
+
+    /// Records a definite outcome. The transport fence remains held until drop.
+    pub fn settle(&mut self) {
+        self.dispatched = false;
+    }
+}
+
+impl Drop for PersistenceAttemptGuard<'_> {
+    fn drop(&mut self) {
+        if self.dispatched {
+            self.context.mark_outcome_unknown();
+        }
+        self.context.finish_persistence_attempt();
+    }
+}

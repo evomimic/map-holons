@@ -18,7 +18,6 @@ import {
   ValidationState,
   BaseValue
 } from './shared-types';
-import { HolonError } from './map.response';
 import { RelationshipMap } from './interface.space';
 
 // ===========================================
@@ -89,7 +88,6 @@ export interface StagedHolon {
     repeated_occurrence: boolean;
   }>;
   relationship_commit_scope: "Full" | "TouchedOnly";
-  errors: HolonError[];
 }
 
 export interface SavedHolon {
@@ -255,8 +253,7 @@ export class StagedHolonFactory {
       versioned_source_id: null,
       touched_relationship_names: [],
       pending_relationship_deltas: {},
-      relationship_commit_scope: "Full",
-      errors: []
+      relationship_commit_scope: "Full"
     };
   }
 
@@ -276,8 +273,7 @@ export class StagedHolonFactory {
       versioned_source_id: originalId,
       touched_relationship_names: [],
       pending_relationship_deltas: {},
-      relationship_commit_scope: "Full",
-      errors: []
+      relationship_commit_scope: "Full"
     };
   }
 }
@@ -519,10 +515,4 @@ export class StagedHolonUtils {
     }
   }
 
-  /**
-   * Adds an error to a StagedHolon's error list
-   */
-  static addError(stagedHolon: StagedHolon, error: HolonError): void {
-    stagedHolon.errors.push(error);
-  }
 }

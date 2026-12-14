@@ -549,6 +549,29 @@ mod tests {
         session.dispose_transaction(&id).await.unwrap();
     }
     #[tokio::test]
+    async fn rollback_readmits_only_the_original_prepared_load() {
+        let session = RuntimeSession::new(build_test_space_manager(), None);
+        let id = session.begin_transaction().await.unwrap();
+        let context = session.get_transaction(&id).unwrap();
+        let request: holons_core::HolonReference =
+            context.mutation().new_holon(Some("prepared".into())).unwrap().into();
+        let different = context.mutation().new_holon(Some("different".into())).unwrap().into();
+        let admission = session.admission(id).unwrap();
+        let lease = admission.enter_load().unwrap();
+        admission.prepared(request.clone()).unwrap();
+        admission.submit(&request).unwrap();
+        admission.allow_resubmission_after_abort().unwrap();
+        drop(lease);
+
+        assert!(admission.enter(true).is_err());
+        let retry = admission.enter_load().unwrap();
+        assert!(admission.submit(&different).is_err());
+        admission.submit(&request).unwrap();
+        drop(retry);
+        assert!(admission.enter_load().is_err());
+    }
+
+    #[tokio::test]
     async fn competing_submission_claims_have_exactly_one_winner() {
         let session = RuntimeSession::new(build_test_space_manager(), None);
         let id = session.begin_transaction().await.unwrap();

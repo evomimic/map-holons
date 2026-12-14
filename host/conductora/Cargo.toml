@@ -38,6 +38,7 @@ tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter", "ansi",
 
 #map dependencies
 holons_client = { path = "../crates/holons_client" }
+holons_loader_client.workspace = true
 client_shared_types = { path = "../crates/shared_types" }
 holochain_receptor = { path = "../crates/holochain_receptor" }
 session_receptor = { path = "../crates/session_receptor" }

@@ -7,7 +7,6 @@ use crate::ExpectedDisposition;
 use core_types::LocalId;
 use holons_core::core_shared_objects::holon::StagedState;
 use holons_prelude::prelude::*;
-use integrity_core_types::HolonErrorKind;
 use std::{collections::HashMap, fmt};
 
 /// Retained candidate identity and lifecycle observations for one Commit attempt.
@@ -176,61 +175,6 @@ pub fn disposition_report(
     for (identity, key, expected, observed) in rows {
         report.push_str(&format!(
             "\nCandidate {identity} (key {key:?}): declared {expected}, observed {observed}"
-        ));
-    }
-    Some(report)
-}
-
-fn error_counts(kinds: &[HolonErrorKind]) -> HashMap<HolonErrorKind, usize> {
-    let mut counts = HashMap::new();
-    for kind in kinds {
-        *counts.entry(*kind).or_default() += 1;
-    }
-    counts
-}
-
-/// Multiset difference against an append-only pre-attempt baseline.
-/// Preserves post-attempt order and counts a repeated kind as a new occurrence.
-pub fn new_error_occurrences(
-    before: &[HolonErrorKind],
-    after: &[HolonErrorKind],
-) -> Vec<HolonErrorKind> {
-    let mut remaining = error_counts(before);
-    let mut new = Vec::new();
-    for kind in after {
-        match remaining.get_mut(kind) {
-            Some(count) if *count > 0 => *count -= 1,
-            _ => new.push(*kind),
-        }
-    }
-    new
-}
-
-fn sorted_error_kinds(kinds: &[HolonErrorKind]) -> Vec<HolonErrorKind> {
-    let mut sorted = kinds.to_vec();
-    sorted.sort_by_key(|kind| format!("{kind:?}"));
-    sorted
-}
-
-/// Reports mismatched new operational errors by kind and multiplicity, including
-/// unexpected errors on candidates or retained retry participants declaring none.
-/// Includes only mismatching rows because error deltas are independent per-candidate facts.
-pub fn error_delta_report(
-    rows: &[(String, Vec<HolonErrorKind>, Vec<HolonErrorKind>)],
-) -> Option<String> {
-    let mismatches: Vec<_> = rows
-        .iter()
-        .filter(|(_, expected, observed)| error_counts(expected) != error_counts(observed))
-        .collect();
-    if mismatches.is_empty() {
-        return None;
-    }
-    let mut report = String::from("Commit new operational-error occurrence mismatch:");
-    for (identity, expected, observed) in mismatches {
-        report.push_str(&format!(
-            "\nCandidate {identity}: declared {:?}, observed {:?}",
-            sorted_error_kinds(expected),
-            sorted_error_kinds(observed)
         ));
     }
     Some(report)
@@ -464,60 +408,5 @@ mod tests {
             assert_eq!(candidates[0].saved_holons_id, Some(id(8)));
             assert_eq!(candidates[1].saved_holons_id, Some(id(9)));
         }
-    }
-
-    #[test]
-    fn repeated_retry_error_is_a_new_occurrence() {
-        let before = [HolonErrorKind::CommitFailure];
-        let after = [HolonErrorKind::CommitFailure, HolonErrorKind::CommitFailure];
-        let delta = new_error_occurrences(&before, &after);
-        assert_eq!(delta, vec![HolonErrorKind::CommitFailure]);
-        assert!(error_delta_report(&[(
-            "retry-participant".into(),
-            vec![HolonErrorKind::CommitFailure],
-            delta
-        )])
-        .is_none());
-    }
-
-    #[test]
-    fn error_difference_preserves_kind_and_multiplicity() {
-        use HolonErrorKind::{CommitFailure, PvlViolation};
-        assert_eq!(
-            new_error_occurrences(
-                &[CommitFailure, PvlViolation],
-                &[PvlViolation, CommitFailure, CommitFailure, PvlViolation, PvlViolation]
-            ),
-            vec![CommitFailure, PvlViolation, PvlViolation]
-        );
-        assert!(new_error_occurrences(&[CommitFailure], &[CommitFailure]).is_empty());
-        assert_eq!(
-            new_error_occurrences(&[], &[CommitFailure, CommitFailure]),
-            vec![CommitFailure, CommitFailure]
-        );
-    }
-
-    #[test]
-    fn error_reports_compare_multisets_and_sort_diagnostics() {
-        use HolonErrorKind::{CommitFailure, PvlViolation};
-        assert!(error_delta_report(&[]).is_none());
-        assert!(error_delta_report(&[(
-            "ordered".into(),
-            vec![PvlViolation, CommitFailure],
-            vec![CommitFailure, PvlViolation]
-        )])
-        .is_none());
-        let rows = vec![
-            ("wrong-kind".into(), vec![CommitFailure], vec![PvlViolation]),
-            ("wrong-count".into(), vec![CommitFailure], vec![CommitFailure, CommitFailure]),
-            ("unexpected".into(), vec![], vec![PvlViolation, CommitFailure]),
-            ("missing".into(), vec![CommitFailure], vec![]),
-        ];
-        let report = error_delta_report(&rows).unwrap();
-        for name in ["wrong-kind", "wrong-count", "unexpected", "missing"] {
-            assert!(report.contains(name));
-        }
-        assert!(report.contains("observed [CommitFailure, PvlViolation]"));
-        assert!(report.contains("observed [CommitFailure, CommitFailure]"));
     }
 }

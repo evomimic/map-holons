@@ -43,6 +43,18 @@ impl SmartLinkTestControl {
             .await
     }
 
+    /// Reads local chain counts for node writes, link creates, link deletes, and node deletes.
+    pub async fn action_counts(&self) -> (u32, u32, u32, u32) {
+        self.backend
+            .conductor
+            .call(
+                &self.backend.cell.zome("holons_test_probes"),
+                "persistence_action_counts_for_test",
+                (),
+            )
+            .await
+    }
+
     /// Reads live storage rows, including canonical keys hidden by staged content.
     pub async fn live_links(
         &self,

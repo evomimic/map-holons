@@ -344,6 +344,17 @@ impl EffectiveHolonDescriptor {
         })
     }
 
+    /// Reads the prepared restrictive permission to publish successors of described instances.
+    pub fn instance_versioning_allowed(&self) -> Result<bool, HolonError> {
+        self.derived.read(|| {
+            self.prepared_schema()?.instance_versioning_allowed.ok_or_else(|| {
+                HolonError::InvalidParameter(
+                    "Missing prepared instance versioning permission".into(),
+                )
+            })?
+        })
+    }
+
     pub fn get_dance_by_name(
         &self,
         name: impl type_names::ToDanceName,
@@ -1702,8 +1713,19 @@ mod tests {
 
     fn fixture() -> Result<(Arc<TransactionContext>, HolonReference, HolonReference), HolonError> {
         let context = build_key_rule_context()?;
-        let descriptor_root = canonical(&context, "TypeDescriptor", "TypeDescriptor")?;
-        let mut root = new_descriptor_holon(&context, "HolonType.TypeDescriptor", "HolonType", "")?;
+        // Core holon types carry the lifecycle permissions completed by bootstrap defaults.
+        let completed = |key: &str, name: &str| -> Result<_, HolonError> {
+            let mut descriptor = new_descriptor_holon(&context, key, name, "")?;
+            descriptor
+                .with_property_value(CorePropertyTypeName::InstanceDeletionAllowed, true)?
+                .with_property_value(CorePropertyTypeName::InstanceVersioningAllowed, true)?;
+            Ok(descriptor)
+        };
+        let descriptor_root: HolonReference = context
+            .mutation()
+            .stage_new_holon(completed("TypeDescriptor", "TypeDescriptor")?)?
+            .into();
+        let mut root = completed("HolonType.TypeDescriptor", "HolonType")?;
         root.add_related_holons(CoreRelationshipTypeName::Extends, vec![descriptor_root])?;
         let root: HolonReference = context.mutation().stage_new_holon(root)?.into();
         canonical(

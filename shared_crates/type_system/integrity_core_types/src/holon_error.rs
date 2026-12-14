@@ -26,6 +26,12 @@ pub enum HolonError {
     CommitFailure(String),
     #[error("Conductor call failed: {0}")]
     ConductorError(String),
+    #[error("Persistence request did not execute: {0}")]
+    PersistenceNotExecuted(Box<HolonError>),
+    #[error("Persistence attempt rolled back: {error}")]
+    CommitAborted { error: Box<HolonError>, candidate: Option<String> },
+    #[error("Persistence outcome is unknown: {0}")]
+    PersistenceOutcomeUnknown(String),
     #[error(
         "Cross-transaction reference: {reference_kind}({reference_id}) belongs to tx {reference_tx}, \
         but the active transaction is tx {context_tx}."
@@ -241,6 +247,9 @@ pub enum HolonErrorKind {
     CacheError,
     CommitFailure,
     ConductorError,
+    PersistenceNotExecuted,
+    CommitAborted,
+    PersistenceOutcomeUnknown,
     CrossTransactionReference,
     DeletionNotAllowed,
     DowncastFailure,
@@ -315,6 +324,9 @@ impl From<&HolonError> for HolonErrorKind {
             HolonError::CacheError(_) => Self::CacheError,
             HolonError::CommitFailure(_) => Self::CommitFailure,
             HolonError::ConductorError(_) => Self::ConductorError,
+            HolonError::PersistenceNotExecuted(_) => Self::PersistenceNotExecuted,
+            HolonError::CommitAborted { .. } => Self::CommitAborted,
+            HolonError::PersistenceOutcomeUnknown(_) => Self::PersistenceOutcomeUnknown,
             HolonError::CrossTransactionReference { .. } => Self::CrossTransactionReference,
             HolonError::DeletionNotAllowed(_) => Self::DeletionNotAllowed,
             HolonError::DowncastFailure(_) => Self::DowncastFailure,

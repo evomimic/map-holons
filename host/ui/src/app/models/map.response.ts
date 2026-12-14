@@ -9,6 +9,7 @@ import {
   HolonReference,
   HolonCollection,
   NodeCollection,
+  StagedReference,
   TemporaryId,
   MapInteger,
   PropertyMap,
@@ -16,6 +17,7 @@ import {
   TxId,
   DEFAULT_TX_ID
 } from './shared-types';
+import type { HolonError as HolonErrorWire } from '../../dahn/deps/map-sdk';
 import { Holon, TransientHolon, StagedHolon, SavedHolon, HolonState, StagedState, StagedRelationshipMap } from './holon';
 
 // ===========================================
@@ -26,6 +28,7 @@ export interface MapResponse {
   space_id: string; //from here we can confirm the store space
   status_code: ResponseStatusCode;
   description: string;
+  error?: HolonErrorWire | null;
   body: ResponseBody;
   descriptor?: HolonReference | null;
   state?: SessionState | null;
@@ -76,6 +79,7 @@ export type SessionState = {
     transient_holons: SerializableHolonPool,
     staged_holons: SerializableHolonPool,
     local_holon_space?: HolonReference | null,
+    bootstrap_space?: StagedReference | null,
 }
 // ===========================================
 // UTILITY TYPE GUARDS FOR RESPONSE BODY
@@ -502,6 +506,8 @@ export interface HolonError {
 
 export enum HolonErrorType {
   CacheError = "CacheError",
+  CacheResetAfterCommit = "CacheResetAfterCommit",
+  CommitAborted = "CommitAborted",
   CommitFailure = "CommitFailure",
   DeletionNotAllowed = "DeletionNotAllowed",
   DowncastFailure = "DowncastFailure",
@@ -521,6 +527,8 @@ export enum HolonErrorType {
   MissingStagedCollection = "MissingStagedCollection",
   NotAccessible = "NotAccessible",
   NotImplemented = "NotImplemented",
+  PersistenceNotExecuted = "PersistenceNotExecuted",
+  PersistenceOutcomeUnknown = "PersistenceOutcomeUnknown",
   RecordConversion = "RecordConversion",
   UnableToAddHolons = "UnableToAddHolons",
   UnexpectedValueType = "UnexpectedValueType",
@@ -532,6 +540,8 @@ export enum HolonErrorType {
 export function mapHolonErrorToStatusCode(errorType: HolonErrorType): ResponseStatusCode {
   switch (errorType) {
     case HolonErrorType.CacheError:
+    case HolonErrorType.CacheResetAfterCommit:
+    case HolonErrorType.CommitAborted:
     case HolonErrorType.CommitFailure:
     case HolonErrorType.DowncastFailure:
     case HolonErrorType.FailedToBorrow:
@@ -541,6 +551,8 @@ export function mapHolonErrorToStatusCode(errorType: HolonErrorType): ResponseSt
     case HolonErrorType.InvalidType:
     case HolonErrorType.InvalidUpdate:
     case HolonErrorType.Misc:
+    case HolonErrorType.PersistenceNotExecuted:
+    case HolonErrorType.PersistenceOutcomeUnknown:
     case HolonErrorType.RecordConversion:
     case HolonErrorType.UnableToAddHolons:
     case HolonErrorType.UnexpectedValueType:
@@ -589,8 +601,7 @@ const mockStagedHolon: StagedHolon = {
   versioned_source_id: null,
   touched_relationship_names: [],
   pending_relationship_deltas: {},
-  relationship_commit_scope: "Full",
-  errors: []
+  relationship_commit_scope: "Full"
 };
 
 // Create mock staged holons pool

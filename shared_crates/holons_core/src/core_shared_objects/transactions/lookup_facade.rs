@@ -27,13 +27,30 @@ impl LookupFacade {
         key: &MapString,
     ) -> Result<Vec<LocalId>, HolonError> {
         self.context.assert_allowed(TransactionOperation::ReadState)?;
+        if self.has_unpublished_space()? {
+            return Ok(Vec::new());
+        }
         self.holon_service.get_saved_lineage_roots_by_key_internal(&self.context, key)
     }
 
     /// Resolves an exact key in the current persisted holon space to its sole visible head.
     pub fn get_saved_holon_by_key(&self, key: &MapString) -> Result<SmartReference, HolonError> {
         self.context.assert_allowed(TransactionOperation::ReadState)?;
+        if self.has_unpublished_space()? {
+            return Err(HolonError::HolonNotFound(key.to_string()));
+        }
         self.holon_service.get_saved_holon_by_key_internal(&self.context, key)
+    }
+
+    /// Bootstrap can resolve staged definitions before there is a saved namespace.
+    /// Avoid dispatching a separate host lookup during this interval.
+    fn has_unpublished_space(&self) -> Result<bool, HolonError> {
+        if self.context.is_bootstrap_provisioning() {
+            if let Some(crate::HolonReference::Staged(space)) = self.context.get_space_holon()? {
+                return Ok(space.saved_lookup_id()?.is_none());
+            }
+        }
+        Ok(false)
     }
 
     /// Convenience method for retrieving a single StagedReference for a base key, when the caller expects there to only be one.

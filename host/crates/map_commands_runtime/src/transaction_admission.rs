@@ -15,6 +15,7 @@ struct State {
     active: usize,
     disposed: bool,
     submitted: bool,
+    retry_after_abort: bool,
     preparing: bool,
     prepared: Option<HolonReference>,
 }
@@ -37,9 +38,25 @@ impl Drop for CommandLease {
 
 impl TransactionAdmission {
     pub fn enter(self: &Arc<Self>, mutating: bool) -> Result<CommandLease, HolonError> {
+        self.enter_command(mutating, false)
+    }
+
+    /// Admits the prepared load itself after an explicit verified rollback.
+    pub fn enter_load(self: &Arc<Self>) -> Result<CommandLease, HolonError> {
+        self.enter_command(true, true)
+    }
+
+    fn enter_command(
+        self: &Arc<Self>,
+        mutating: bool,
+        load: bool,
+    ) -> Result<CommandLease, HolonError> {
         let mut state =
             self.state.lock().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
-        if state.disposed || (mutating && (state.submitted || state.preparing)) {
+        if state.disposed
+            || (mutating
+                && (state.preparing || (state.submitted && !(load && state.retry_after_abort))))
+        {
             return Err(HolonError::InvalidState(
                 "Transaction is disposed or its load has already been submitted".into(),
             ));
@@ -75,15 +92,26 @@ impl TransactionAdmission {
         let mut state =
             self.state.lock().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
         if state.disposed
-            || state.submitted
+            || (state.submitted && !state.retry_after_abort)
             || state.prepared.as_ref() != Some(request)
             || state.active != 1
         {
             return Err(HolonError::InvalidState(
-                "Load requires its prepared request and exclusive, first submission".into(),
+                "Load requires its prepared request and exclusive admission".into(),
             ));
         }
         state.submitted = true;
+        state.retry_after_abort = false;
+        Ok(())
+    }
+
+    /// Reopens only the admitted request's submission after proven rollback.
+    pub fn allow_resubmission_after_abort(&self) -> Result<(), HolonError> {
+        let mut state =
+            self.state.lock().map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?;
+        if state.submitted && !state.disposed {
+            state.retry_after_abort = true;
+        }
         Ok(())
     }
 

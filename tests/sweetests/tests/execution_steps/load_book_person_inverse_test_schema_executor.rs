@@ -92,7 +92,5 @@ pub async fn execute_load_inverse_oriented_book_person_instances_expect_failure(
     assert!(target.validation_findings().unwrap().is_empty());
     for reference in staged {
         assert!(reference.is_in_state(&context, StagedState::ForCreate).unwrap());
-        let errors = reference.commit_errors().unwrap();
-        assert!(errors.is_empty(), "rejection must not install persistence errors: {errors:?}");
     }
 }

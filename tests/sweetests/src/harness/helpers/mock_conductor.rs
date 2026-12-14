@@ -78,6 +78,8 @@ impl DanceEnvelopeTransport for MockConductorConfig {
         envelope: DanceRequestEnvelope,
     ) -> Result<DanceResponseEnvelope, HolonError> {
         let dance = envelope.request.transport_label().to_owned();
+        let tx_id = envelope.session.as_ref().and_then(|state| state.get_tx_id());
+        let may_persist = envelope.is_atomic_persistence();
         let is_load_holons = dance == "load_holons";
         let started = Instant::now();
         let result = self
@@ -106,9 +108,19 @@ impl DanceEnvelopeTransport for MockConductorConfig {
 
         match result {
             Ok(response_envelope) => Ok(response_envelope),
+            Err(error) if may_persist => {
+                let message = error.to_string();
+                Err(tx_id
+                    .and_then(|id| {
+                        core_types::commit_abort::CommitAbort::decode_conductor_error(
+                            &message,
+                            id.value(),
+                        )
+                    })
+                    .unwrap_or(HolonError::PersistenceOutcomeUnknown(message)))
+            }
             Err(error) => Err(HolonError::ConductorError(format!(
-                "SweetConductor dance call failed: {:?}",
-                error
+                "SweetConductor dance call failed: {error:?}"
             ))),
         }
     }
@@ -249,7 +261,7 @@ pub async fn setup_test_conductor() -> Arc<MockConductorConfig> {
 
 /// Proves that a production dance cannot run with an unanchored ordinary session.
 ///
-/// Initial CoreSchemaSpace provisioning is host-owned. Guest sessions may use the bootstrap
+/// Initial local Space provisioning is host-owned. Guest sessions may use the bootstrap
 /// marker only when the host explicitly constructs that provisioning transaction.
 pub async fn assert_unanchored_ordinary_session_is_rejected(backend: &MockConductorConfig) {
     let mut session = SessionStateWire::default();

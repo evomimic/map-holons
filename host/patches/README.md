@@ -27,6 +27,11 @@ Local changes are limited to:
   writing a database or changing its encryption key. The native credential
   transition adapter uses it alongside the matching Lair 0.7.1 wrapper adapter.
 - Source-chain action-type/sequence SQL prefilters from the init backport below.
+- An explicit immediate write transaction for conductor-state read-modify-write
+  updates. The state mutex does not cover nonce writes on the same database;
+  reserving SQLite's writer before reading prevents `SQLITE_BUSY_SNAPSHOT`
+  during app-interface attachment. Other transaction entrypoints retain their
+  existing behavior, and state/init-property writes still commit atomically.
 - Regression tests for query plans, inclusive/wrapping/singleton arcs, half-open
   time bounds, warrants and private/unvalidated-op filtering.
 

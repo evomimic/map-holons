@@ -28,7 +28,6 @@ describe('source-aligned holon wire guards', () => {
       staged_relationships: { map: {} }, original_id: null,
       pending_relationship_deltas: {},
       relationship_commit_scope: 'Full',
-      errors: [{ NotImplemented: 'persistence' }],
     };
     expect(isStagedHolonWire(staged)).toBe(true);
     expect(isStagedHolonWire({ ...staged, validation_findings: [] })).toBe(true);
@@ -70,15 +69,13 @@ describe('source-aligned holon wire guards', () => {
       expect(isStagedHolonWire({ ...staged, validation_findings: [invalid] })).toBe(false);
     }
     expect(isStagedHolonWire({ ...staged, validation_findings: null })).toBe(false);
-    expect(isStagedHolonWire({ ...staged, validation_findings: staged.errors })).toBe(false);
-    expect(isStagedHolonWire({ ...staged, errors: [finding] })).toBe(false);
   });
 
   it('requires and validates pending graph deltas, including retained replay evidence', () => {
     const staged = {
       version: 1, holon_state: 'Immutable', staged_state: { Committed: [1] },
       validation_state: 'Validated', property_map: {}, staged_relationships: { map: {} },
-      original_id: null, relationship_commit_scope: 'TouchedOnly', errors: [],
+      original_id: null, relationship_commit_scope: 'TouchedOnly',
     };
     expect(isStagedHolonWire(staged)).toBe(false);
     const delta = {
@@ -147,7 +144,6 @@ describe('source-aligned holon wire guards', () => {
       touched_relationship_names: ['Properties'],
       pending_relationship_deltas: {},
       relationship_commit_scope: 'TouchedOnly',
-      errors: [],
     };
 
     expect(isStagedHolonWire(stagedHolon)).toBe(true);

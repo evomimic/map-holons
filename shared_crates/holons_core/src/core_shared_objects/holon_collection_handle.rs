@@ -69,6 +69,10 @@ impl HolonCollectionReadGuard<'_> {
         self.guard.clone()
     }
 
+    pub(crate) fn clone_for_transient(&self) -> Result<HolonCollection, HolonError> {
+        self.guard.clone_for_transient()
+    }
+
     pub fn get_members(&self) -> &Vec<HolonReference> {
         self.guard.get_members()
     }

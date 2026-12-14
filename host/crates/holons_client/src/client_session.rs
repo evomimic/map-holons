@@ -70,6 +70,7 @@ impl ClientSession {
 
     /// Undo the last transaction command, if possible.
     pub async fn undo_last(&self) -> Result<(), HolonError> {
+        self.context.ensure_host_mutation_entry_allowed()?;
         let Some(recovery) = self.recovery.as_ref() else {
             return Ok(());
         };
@@ -94,6 +95,7 @@ impl ClientSession {
 
     /// Redo the last undone transaction, if available.
     pub async fn redo_last(&self) -> Result<(), HolonError> {
+        self.context.ensure_host_mutation_entry_allowed()?;
         let Some(recovery) = self.recovery.as_ref() else {
             return Ok(());
         };
@@ -110,6 +112,7 @@ impl ClientSession {
 
     /// Undo all ExperienceUnits back to (and including) the one with `marker_id`.
     pub async fn undo_to_marker(&self, marker_id: &str) -> Result<(), HolonError> {
+        self.context.ensure_host_mutation_entry_allowed()?;
         let Some(recovery) = self.recovery.as_ref() else {
             return Ok(());
         };
@@ -127,6 +130,7 @@ impl ClientSession {
 
     /// Redo all ExperienceUnits up to (and including) the one with `marker_id`.
     pub async fn redo_to_marker(&self, marker_id: &str) -> Result<(), HolonError> {
+        self.context.ensure_host_mutation_entry_allowed()?;
         let Some(recovery) = self.recovery.as_ref() else {
             return Ok(());
         };

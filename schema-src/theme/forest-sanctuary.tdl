@@ -88,7 +88,7 @@ instance Demo1.ForestSanctuaryTheme {
       Demo1.ForestSanctuaryThemeTableCellBorderWidth,
       Demo1.ForestSanctuaryThemeTableCellPadding
     ]
-    OfferedByHolonSpace -> MAP.CoreSchemaSpace
+    OfferedByHolonSpace -> loading_space
   }
 }
 

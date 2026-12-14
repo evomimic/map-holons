@@ -674,11 +674,36 @@ fn create_prepared_smartlink(
 
 /// Runs a prepared `LinkQuery` and decodes every live match into a `SmartLink`.
 fn decode_query(source_id: &LocalId, query: LinkQuery) -> Result<Vec<SmartLink>, HolonError> {
-    let links = {
-        let _cost = crate::read_cost::Scope::enter(crate::read_cost::Component::LinkPrefix);
-        get_links(query, GetStrategy::default()).map_err(holon_error_from_wasm_error)?
-    };
+    let links = query_links(query)?;
+    decode_links(source_id, links)
+}
+
+fn query_links(query: LinkQuery) -> Result<Vec<Link>, HolonError> {
+    let _cost = crate::read_cost::Scope::enter(crate::read_cost::Component::LinkPrefix);
+    let links = get_links(query, GetStrategy::default()).map_err(holon_error_from_wasm_error)?;
     record_reads(1, links.len());
+    Ok(links)
+}
+
+/// A mixed-author bucket cannot be assessed atomically by this source chain.
+pub(crate) fn local_removal_bucket(
+    source_id: &LocalId,
+    name: &RelationshipName,
+    author: &AgentPubKey,
+) -> Result<Option<Vec<SmartLink>>, HolonError> {
+    let prefix = LinkTag(smartlink_relationship_prefix(name).map_err(tag_error)?);
+    let base = try_action_hash_from_local_id(source_id)?;
+    let query = LinkQuery::try_new(base, LinkTypes::SmartLink)
+        .map_err(holon_error_from_wasm_error)?
+        .tag_prefix(prefix);
+    let links = query_links(query)?;
+    if links.iter().any(|link| &link.author != author) {
+        return Ok(None);
+    }
+    decode_links(source_id, links).map(Some)
+}
+
+fn decode_links(source_id: &LocalId, links: Vec<Link>) -> Result<Vec<SmartLink>, HolonError> {
     let _decode_cost = crate::read_cost::Scope::enter(crate::read_cost::Component::LinkDecode);
     let mut out = Vec::with_capacity(links.len());
     for link in links {

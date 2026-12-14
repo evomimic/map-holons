@@ -181,8 +181,10 @@ name = "core_types"
 version = "0.1.0"
 dependencies = [
  "base_types",
+ "hex",
  "integrity_core_types",
  "serde",
+ "serde_json",
  "uuid",
 ]
 

@@ -20,6 +20,7 @@ dependencies = [
  "holons_boundary",
  "holons_client",
  "holons_core",
+ "holons_loader_client",
  "holons_trust_channel",
  "map_commands_contract",
  "map_commands_runtime",
@@ -1395,8 +1396,10 @@ name = "core_types"
 version = "0.1.0"
 dependencies = [
  "base_types",
+ "hex",
  "integrity_core_types",
  "serde",
+ "serde_json",
  "uuid 1.28.0",
 ]
 
@@ -3775,6 +3778,7 @@ dependencies = [
  "core_types",
  "futures-executor",
  "holochain_client",
+ "holochain_conductor_api",
  "holochain_types",
  "holochain_websocket",
  "holochain_zome_types",

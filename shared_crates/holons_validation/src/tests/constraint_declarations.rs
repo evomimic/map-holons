@@ -6,7 +6,6 @@ use crate::{
 };
 use base_types::{BaseValue, MapBoolean, MapInteger, MapString};
 use core_types::{CommitValidationViolationKind, HolonError, ValidationSubjectPath};
-use holons_core::core_shared_objects::Holon;
 use holons_core::{HolonReference, WritableHolon};
 use type_names::{CoreRelationshipTypeName, CoreValidationRuleName};
 
@@ -51,6 +50,7 @@ fn add_constraint_definitions(mut fixture: Fixture) -> Result<Fixture, HolonErro
             "StringValueType.ValueType",
         )?;
     }
+    fixture.complete_versioning(&["ConstraintType.HolonType", CARDINALITY])?;
     fixture.node("Schema.HolonType")?;
     declare_relationship(&mut fixture, "ConstraintType.HolonType", "RuleOf", "Schema.HolonType")?;
     // Fixture metadata belongs to its explicit describing contract as well.
@@ -99,7 +99,8 @@ fn declare_relationship(
         .with_property_value("TypeName", name)?
         .with_property_value("AllowsDuplicates", false)?
         .with_property_value("IsOrdered", false)?
-        .with_property_value("IsDefinitional", true)?;
+        .with_property_value("IsDefinitional", true)?
+        .with_property_value("MembershipFixedAtFirstCommit", false)?;
     fixture.link(&key, CoreRelationshipTypeName::Extends, "DeclaredRelationshipType")?;
     fixture.link(&key, CoreRelationshipTypeName::SourceType, owner)?;
     fixture.link(&key, CoreRelationshipTypeName::TargetType, target)?;
@@ -635,6 +636,18 @@ fn parameter_membership_uses_explicit_staged_constraint_type() -> Result<(), Hol
         CoreRelationshipTypeName::DescribedBy,
         "MetaConstraintType.MetaHolonType",
     )?;
+    fixture.complete_versioning(&[
+        "MetaHolonType.MetaTypeDescriptor",
+        "MetaConstraintType.MetaHolonType",
+    ])?;
+    fixture
+        .node("DeclaredRelationshipType.RelationshipType")?
+        .with_property_value("MembershipFixedAtFirstCommit", false)?;
+    fixture.link(
+        "DeclaredRelationshipType",
+        CoreRelationshipTypeName::Extends,
+        "DeclaredRelationshipType.RelationshipType",
+    )?;
     let mut fixture = fixture.saved_snapshot()?;
 
     let mut collector = ValidationCollector::default();
@@ -770,26 +783,15 @@ fn declaration_backend_errors_remain_operational_through_plain_references() -> R
 }
 
 #[test]
-fn shared_constraint_declaration_findings_reach_every_saved_definition_candidate(
-) -> Result<(), HolonError> {
+fn saved_constraint_declaration_findings_reach_the_update_candidate() -> Result<(), HolonError> {
     let mut fixture = fixture_with_commit_roots()?;
     let mut constraint = configured(&mut fixture, "SharedInvalid", CARDINALITY)?;
     constraint.with_property_value("Minimum", -1_i64)?;
     let fixture = fixture.saved_snapshot()?;
-    let first = fixture.stage_update_of("SharedInvalid")?;
-    let second = fixture.stage_update_of("SharedInvalid")?;
-    {
-        let handle = second.get_holon_to_commit(&fixture.context)?;
-        let mut holon = handle.write().unwrap();
-        let Holon::Staged(staged) = &mut *holon else { unreachable!() };
-        staged.note_relationship_mutation(false)?;
-    }
-    for candidates in [[first.clone(), second.clone()], [second.clone(), first.clone()]] {
-        assert!(!validate_commit_candidates(&fixture.context, &candidates)?.is_accepted());
-        for candidate in &candidates {
-            assert!(candidate.validation_findings()?.iter().any(|finding| matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "DS-CONSTRAINT-003")));
-        }
-    }
+    let candidate = fixture.stage_update_of("SharedInvalid")?;
+    assert!(!validate_commit_candidates(&fixture.context, std::slice::from_ref(&candidate))?
+        .is_accepted());
+    assert!(candidate.validation_findings()?.iter().any(|finding| matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "DS-CONSTRAINT-003")));
     Ok(())
 }
 

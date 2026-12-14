@@ -266,7 +266,7 @@ export class LoadHolonsDialog implements ActionInteraction {
       this.diagnostics = this.mountDiagnostics(this.binding, this.client, () => readLoadDiagnostics(response), {
         transaction: this.transaction, complete: result.loadCommitStatus === 'Complete', response, summary,
       });
-      if (result.loadCommitStatus === 'Complete' || result.loadCommitStatus === 'Incomplete') {
+      if (result.loadCommitStatus === 'Complete') {
         try { this.binding.refreshAfterPersistence?.(); }
         catch (error) {
           const refreshFailure = document.createElement('p');
@@ -293,7 +293,7 @@ export class LoadHolonsDialog implements ActionInteraction {
         this.dialog.focus();
         phase = `Preparation failed: ${loaderFailureDetail(error)}`;
       } else {
-        // Submission admission is terminal after invocation; retained review is inspection only.
+        // Keep the prepared request and available diagnostics while the dialog is open.
         this.content.replaceChildren(...reviewNodes);
         if (retainedRequest && !this.response) {
           this.diagnostics = this.mountDiagnostics(this.binding, this.client, async () => readRequestDiagnostics(retainedRequest!.reference), undefined,

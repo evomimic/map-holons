@@ -44,7 +44,7 @@ pub type SnapshotId = TemporaryId;
 /// Notes:
 /// - A new token is minted with a unique id for each snapshot representation of a state change.
 /// - FixtureHolons::commit() mints saved-intent tokens for advancing candidates;
-///   NoAction under Incomplete retains its staged token for the next attempt.
+///   Aborted attempts preserve their staged tokens for resubmission.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum TestHolonState {
     Transient,

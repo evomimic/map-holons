@@ -40,10 +40,10 @@
 use super::test_case::DancesTestCase;
 use crate::{
     harness::fixtures_support::TestReference, DanceTestStep, ExpectedCommitCandidate,
-    ExpectedCommitStatus, ExpectedLoadStatus, ExpectedPersistedGraph, ExpectedRetryParticipant,
-    ExpectedSnapshot, FixtureHolons, NamedRelationshipSubject, PersistedSubject, QueryExpectation,
-    QueryInputSpec, QueryRoute, RejectionVerification, SourceSnapshot, TestHolonState,
-    TestSessionState, SAVED_LOOKUP_STUB_MARKER,
+    ExpectedCommitStatus, ExpectedLoadStatus, ExpectedPersistedGraph, ExpectedSnapshot,
+    FixtureHolons, NamedRelationshipSubject, PersistedSubject, QueryExpectation, QueryInputSpec,
+    QueryRoute, RejectionVerification, SourceSnapshot, TestHolonState, TestSessionState,
+    SAVED_LOOKUP_STUB_MARKER,
 };
 use holons_boundary::SerializableHolonPool;
 use holons_core::core_shared_objects::transactions::TransactionContext;
@@ -588,46 +588,36 @@ impl DancesTestCase {
             fixture_holons,
             expected_status,
             candidates,
-            Vec::new(),
             expected_error,
             description,
         )
     }
 
-    /// Declares the prepared candidates and retained relationship-retry participants for one attempt.
-    /// Cases opting into `verify_committed_workset` verify fresh membership, inverses and
-    /// lineage on Complete, retaining original expectations through Incomplete retries.
+    /// Declares dispositions for the attempt that is expected to complete.
+    /// Cases opting into `verify_committed_workset` verify fresh relationships and lineage.
     pub fn add_commit_step_with_dispositions(
         &mut self,
         fixture_holons: &mut FixtureHolons,
         expected_status: ExpectedCommitStatus,
         candidates: Vec<ExpectedCommitCandidate>,
-        mut retry_participants: Vec<ExpectedRetryParticipant>,
         expected_error: Option<HolonErrorKind>,
         description: Option<String>,
     ) -> Result<(), HolonError> {
         self.ensure_not_finalized()?;
         let resolved =
             if expected_status == ExpectedCommitStatus::Rejected || expected_error.is_some() {
-                if !candidates.is_empty() || !retry_participants.is_empty() {
+                if !candidates.is_empty() {
                     let message =
-                    "Rejected attempts and command errors use no disposition or retry declarations";
+                        "Rejected attempts and command errors use no disposition declarations";
                     return Err(HolonError::InvalidParameter(message.into()));
                 }
                 Vec::new()
             } else {
-                // Retry declarations may use older candidate tokens; freeze their saved
-                // heads so execution never resolves a committed handle as a Staged token.
-                for participant in &mut retry_participants {
-                    participant.token =
-                        fixture_holons.resolve_target_token_to_head(&participant.token)?;
-                }
-                fixture_holons.commit(expected_status, &candidates, &retry_participants)?
+                fixture_holons.commit(&candidates)?
             };
         self.steps.push(DanceTestStep::Commit {
             rejection_verification: RejectionVerification::ExistingPersistenceSnapshot,
             candidates: resolved,
-            retry_participants,
             expected_status,
             expected_error,
             description: description.unwrap_or_else(|| "Commit".to_string()),
@@ -644,23 +634,6 @@ impl DancesTestCase {
         description: Option<String>,
     ) -> Result<(), HolonError> {
         self.ensure_not_finalized()?;
-        if self
-            .steps
-            .iter()
-            .rev()
-            .take_while(|step| !matches!(step, DanceTestStep::BeginTransaction { .. }))
-            .any(|step| {
-                matches!(
-                    step,
-                    DanceTestStep::Commit { expected_status: ExpectedCommitStatus::Incomplete, .. }
-                )
-            })
-        {
-            return Err(HolonError::InvalidParameter(
-                "Fixture-scoped rejection does not support relationship retries after Incomplete"
-                    .into(),
-            ));
-        }
         let subjects = fixture_holons.rejection_subjects()?;
         for relationship in &mut unchanged_relationships {
             let mut subject = PersistedSubject::Token(relationship.source.clone());
@@ -670,7 +643,6 @@ impl DancesTestCase {
         }
         self.steps.push(DanceTestStep::Commit {
             candidates: Vec::new(),
-            retry_participants: Vec::new(),
             expected_status: ExpectedCommitStatus::Rejected,
             expected_error: None,
             rejection_verification: RejectionVerification::FixtureScoped {
@@ -679,6 +651,22 @@ impl DancesTestCase {
             },
             description: description
                 .unwrap_or_else(|| "Commit with fixture-scoped rejection checks".into()),
+        });
+        Ok(())
+    }
+
+    /// Expects an outer Commit abort and preserves every fixture head for resubmission.
+    pub fn add_commit_abort_step(
+        &mut self,
+        cause: HolonErrorKind,
+        candidate: Option<TestReference>,
+        description: Option<String>,
+    ) -> Result<(), HolonError> {
+        self.ensure_not_finalized()?;
+        self.steps.push(DanceTestStep::CommitAbort {
+            cause,
+            candidate,
+            description: description.unwrap_or_else(|| "Commit abort".into()),
         });
         Ok(())
     }

@@ -48,13 +48,9 @@ impl InverseRelationshipDescriptor {
 
     /// Returns the completed physical-target binding for this relationship direction.
     pub fn target_binding(&self) -> Result<TargetBinding, HolonError> {
-        match accessor_helpers::relationship_target_binding(&self.holon)?.0.as_str() {
-            "Version" => Ok(TargetBinding::Version),
-            "Lineage" => Ok(TargetBinding::Lineage),
-            other => Err(HolonError::InvalidParameter(format!(
-                "Relationship descriptor has invalid TargetBinding enum value {other:?}"
-            ))),
-        }
+        TargetBinding::from_enum_name(
+            accessor_helpers::relationship_target_binding(&self.holon)?.0.as_str(),
+        )
     }
 
     /// Returns the optional deletion semantic declared by this relationship, when populated.

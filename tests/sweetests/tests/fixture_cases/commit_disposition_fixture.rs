@@ -58,7 +58,6 @@ pub fn commit_no_action_fixture() -> Result<DancesTestCase, HolonError> {
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(unchanged.clone(), ExpectedDisposition::NoAction)],
-        vec![],
         None,
         Some("Commit unchanged update with zero SavedHolons".into()),
     )?;
@@ -69,7 +68,6 @@ pub fn commit_no_action_fixture() -> Result<DancesTestCase, HolonError> {
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(next, ExpectedDisposition::NoAction)],
-        vec![],
         None,
         Some("Reuse the unchanged candidate's saved-source identity".into()),
     )?;
@@ -136,7 +134,6 @@ pub fn commit_mixed_dispositions_fixture() -> Result<DancesTestCase, HolonError>
             ExpectedCommitCandidate::new(graph, ExpectedDisposition::GraphOnly),
             ExpectedCommitCandidate::new(version, ExpectedDisposition::NewVersion),
         ],
-        vec![],
         None,
         None,
     )?;
@@ -169,15 +166,11 @@ pub fn commit_same_key_dispositions_fixture() -> Result<DancesTestCase, HolonErr
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(b.clone(), ExpectedDisposition::NewVersion)],
-        vec![],
         None,
         None,
     )?;
     test_case.add_begin_transaction_step(None, None)?;
     let from_b = stage_update(&mut test_case, &mut fixture_holons, b)?;
-    // The staging executor's duplicate-key lookup checks equal property maps.
-    // Prepare that condition before staging the second source, then differentiate them.
-    let from_b = change_title(&mut test_case, &mut fixture_holons, from_b, key)?;
     let from_a = test_case.add_stage_new_version_step(
         &mut fixture_holons,
         a,
@@ -204,7 +197,6 @@ pub fn commit_same_key_dispositions_fixture() -> Result<DancesTestCase, HolonErr
             ExpectedCommitCandidate::new(root, ExpectedDisposition::NewRoot),
             ExpectedCommitCandidate::new(from_b.clone(), ExpectedDisposition::NewVersion),
         ],
-        vec![],
         None,
         None,
     )?;
@@ -217,7 +209,6 @@ pub fn commit_same_key_dispositions_fixture() -> Result<DancesTestCase, HolonErr
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(from_b_probe, ExpectedDisposition::NoAction)],
-        vec![],
         None,
         None,
     )?;
@@ -227,7 +218,6 @@ pub fn commit_same_key_dispositions_fixture() -> Result<DancesTestCase, HolonErr
         &mut fixture_holons,
         ExpectedCommitStatus::Complete,
         vec![ExpectedCommitCandidate::new(from_a_probe, ExpectedDisposition::NoAction)],
-        vec![],
         None,
         None,
     )?;

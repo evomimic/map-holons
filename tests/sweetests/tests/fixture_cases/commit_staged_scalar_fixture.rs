@@ -145,6 +145,7 @@ fn contract(
     let property = relate(case, holons, property, "ValueType", value_type.clone())?;
     let mut fields = descriptor_fields(&format!("{name}Record"));
     fields.insert("InstanceDeletionAllowed".to_property_name(), true.to_base_value());
+    fields.insert("InstanceVersioningAllowed".to_property_name(), true.to_base_value());
     let record_type = definition(
         case,
         context,
@@ -296,7 +297,6 @@ pub fn commit_staged_scalar_fixture() -> Result<DancesTestCase, HolonError> {
             ExpectedCommitCandidate::new(updated_type, ExpectedDisposition::NewVersion),
             ExpectedCommitCandidate::new(record, ExpectedDisposition::NewRoot),
         ],
-        vec![],
         None,
         None,
     )?;

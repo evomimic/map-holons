@@ -152,6 +152,42 @@ impl HolonReference {
         }
     }
 
+    /// Projects the identity used by a declared target binding, without selecting
+    /// a lineage head. Saved identities retain the Space of their bound handles.
+    pub fn relationship_target_identity(
+        &self,
+        binding: crate::descriptors::TargetBinding,
+    ) -> Result<Self, HolonError> {
+        use crate::core_shared_objects::holon::StagedState;
+        use crate::descriptors::TargetBinding;
+        let saved = match self {
+            Self::Smart(saved) => saved.clone(),
+            Self::Staged(staged) => {
+                let (state, source) = staged.staged_state_and_source()?;
+                let id = match state {
+                    StagedState::Committed(id) => id,
+                    StagedState::ForUpdate | StagedState::ForUpdateGraphOnly => {
+                        source.ok_or_else(|| {
+                            HolonError::InvalidState("Staged target has no saved source".into())
+                        })?
+                    }
+                    StagedState::ForUpdateNewVersion if binding == TargetBinding::Lineage => source
+                        .ok_or_else(|| {
+                            HolonError::InvalidState("Staged target has no saved source".into())
+                        })?,
+                    _ => return Ok(self.clone()),
+                };
+                SmartReference::new_from_id(self.space_read_handle(), HolonId::Local(id))
+            }
+            Self::Transient(_) => return Ok(self.clone()),
+        };
+        if binding == TargetBinding::Lineage {
+            Ok(Self::smart_from_id(saved.space_read_handle(), saved.lineage_root_id()?))
+        } else {
+            Ok(saved.into())
+        }
+    }
+
     /// Creates a space-bound `HolonReference::Smart` for the given `HolonId`.
     pub fn smart_from_id(
         space_read_handle: crate::core_shared_objects::SpaceReadHandle,

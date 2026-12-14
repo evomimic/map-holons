@@ -10,7 +10,7 @@ use crate::conductor_dance_caller::ConductorDanceCaller;
 use async_trait::async_trait;
 use base_types::MapString;
 use client_shared_types::holon_space::{DeprecatedHolonSpace, SpaceInfo};
-use core_types::HolonError;
+use core_types::{commit_abort::CommitAbort, HolonError};
 use holochain_client::{
     AdminWebsocket, AgentPubKey, AppInfo, AppWebsocket, CellInfo, ExternIO, SerializedBytes,
     ZomeCallTarget,
@@ -94,6 +94,16 @@ impl ConductorDanceCaller for HolochainConductorClient {
         let is_load_holons = request.request.transport_label() == "load_holons";
         let is_lineage_resolution =
             matches!(request.request.transport_label(), "resolve_lineage" | "refresh_lineage");
+        let may_persist = request.is_atomic_persistence();
+        let tx_id =
+            request.session.as_ref().and_then(|state| state.get_tx_id()).map(|id| id.value());
+        let unsent = |error: HolonError| {
+            if may_persist {
+                HolonError::PersistenceNotExecuted(Box::new(error))
+            } else {
+                error
+            }
+        };
         let profiling = std::env::var_os("MAP_PROFILE").is_some();
         let dance_name = profiling.then(|| request.request.transport_label().to_owned());
         let round_trip_started = Instant::now();
@@ -102,10 +112,9 @@ impl ConductorDanceCaller for HolochainConductorClient {
         let payload: ExternIO = match ExternIO::encode(request) {
             Ok(p) => p,
             Err(e) => {
-                return Err(HolonError::ConductorError(format!(
-                    "Encoding dance envelope failed: {:?}",
-                    e
-                )));
+                return Err(unsent(HolonError::ConductorError(format!(
+                    "Encoding dance envelope failed: {e:?}"
+                ))));
             }
         };
 
@@ -123,12 +132,17 @@ impl ConductorDanceCaller for HolochainConductorClient {
 
         // --- Clone websocket (POC safe) ---
         let ws = {
-            let guard = self.app_ws.lock().unwrap();
+            let guard = self
+                .app_ws
+                .lock()
+                .map_err(|error| unsent(HolonError::FailedToAcquireLock(error.to_string())))?;
             guard.as_ref().cloned()
         };
 
         let Some(app_ws) = ws else {
-            return Err(HolonError::ServiceNotAvailable("AppSocket not initialized".into()));
+            return Err(unsent(HolonError::ServiceNotAvailable(
+                "AppSocket not initialized".into(),
+            )));
         };
 
         // --- Make zome call ---
@@ -161,7 +175,13 @@ impl ConductorDanceCaller for HolochainConductorClient {
                 succeeded = result.is_ok()
             );
         }
-        let extern_io = result.map_err(map_conductor_error)?;
+        let extern_io = result.map_err(|error| {
+            if may_persist {
+                classify_persistence_error(error, tx_id)
+            } else {
+                map_conductor_error(error)
+            }
+        })?;
 
         let decode_started = Instant::now();
         let decoded = ExternIO::decode::<DanceResponseEnvelope>(&extern_io);
@@ -177,10 +197,14 @@ impl ConductorDanceCaller for HolochainConductorClient {
         }
         match decoded {
             Ok(decoded) => Ok(decoded),
-            Err(e) => Err(HolonError::ConductorError(format!(
-                "Failed to decode dance envelope response: {:?}",
-                e
-            ))),
+            Err(error) => {
+                let reason = format!("Failed to decode dance envelope response: {error:?}");
+                Err(if may_persist {
+                    HolonError::PersistenceOutcomeUnknown(reason)
+                } else {
+                    HolonError::ConductorError(reason)
+                })
+            }
         }
     }
 }
@@ -259,6 +283,34 @@ fn to_bytebuf(sb: SerializedBytes) -> ByteBuf {
     ByteBuf::from(v)
 }
 
+/// Classifies typed transport and wire errors before presentation mapping erases evidence.
+fn classify_persistence_error(
+    error: holochain_client::ConductorApiError,
+    tx_id: Option<u64>,
+) -> HolonError {
+    use holochain_client::ConductorApiError::*;
+    match &error {
+        FreshNonceError(_) | SignZomeCallError(_) | CellNotFound | AppNotFound => {
+            HolonError::PersistenceNotExecuted(Box::new(HolonError::ConductorError(
+                error.to_string(),
+            )))
+        }
+        ExternalApiWireError(
+            holochain_conductor_api::ExternalApiWireError::ZomeCallAuthenticationFailed(_)
+            | holochain_conductor_api::ExternalApiWireError::ZomeCallUnauthorized(_),
+        ) => HolonError::PersistenceNotExecuted(Box::new(HolonError::ConductorError(
+            "Conductor rejected zome call credentials".into(),
+        ))),
+        ExternalApiWireError(
+            holochain_conductor_api::ExternalApiWireError::InternalError(message)
+            | holochain_conductor_api::ExternalApiWireError::RibosomeError(message),
+        ) => tx_id
+            .and_then(|id| CommitAbort::decode_conductor_error(message, id))
+            .unwrap_or_else(|| HolonError::PersistenceOutcomeUnknown(error.to_string())),
+        _ => HolonError::PersistenceOutcomeUnknown(error.to_string()),
+    }
+}
+
 /// Preserve a known unavailable service without treating timeouts as failed commits.
 fn map_conductor_error(error: holochain_client::ConductorApiError) -> HolonError {
     match error {
@@ -283,14 +335,48 @@ fn map_conductor_error(error: holochain_client::ConductorApiError) -> HolonError
 mod persistence_error_tests {
     use super::*;
     #[test]
-    fn known_closed_service_is_distinct_from_unknown_commit_outcome() {
-        let closed = holochain_client::ConductorApiError::WebsocketError(
-            holochain_websocket::WebsocketError::Close("closed".into()),
-        );
-        assert!(matches!(map_conductor_error(closed), HolonError::ServiceNotAvailable(_)));
-        let unknown = holochain_client::ConductorApiError::WebsocketError(
-            holochain_websocket::WebsocketError::Other("unknown outcome".into()),
-        );
-        assert!(matches!(map_conductor_error(unknown), HolonError::ConductorError(_)));
+    fn pending_socket_close_is_unknown_and_signing_failure_is_unsent() {
+        use holochain_client::ConductorApiError;
+        let closed = ConductorApiError::WebsocketError(holochain_websocket::WebsocketError::Close(
+            "closed".into(),
+        ));
+        assert!(matches!(
+            classify_persistence_error(closed, Some(7)),
+            HolonError::PersistenceOutcomeUnknown(_)
+        ));
+        let signing = ConductorApiError::SignZomeCallError("missing signer".into());
+        assert!(matches!(
+            classify_persistence_error(signing, Some(7)),
+            HolonError::PersistenceNotExecuted(_)
+        ));
+    }
+
+    #[test]
+    fn internal_and_ribosome_errors_need_the_verified_outer_frame() {
+        use holochain_conductor_api::ExternalApiWireError;
+        let encoded = CommitAbort::encode(7, HolonError::CommitFailure("cause".into())).unwrap();
+        let frame = format!("Wasm runtime error while working with Ribosome: RuntimeError: holons_guest::dances_guest::dance_adapter:5: Guest(\"{encoded}\")");
+        for wire in [
+            ExternalApiWireError::InternalError(frame.clone()),
+            ExternalApiWireError::RibosomeError(frame),
+        ] {
+            assert!(matches!(
+                classify_persistence_error(
+                    holochain_client::ConductorApiError::ExternalApiWireError(wire),
+                    Some(7)
+                ),
+                HolonError::CommitAborted { candidate: None, .. }
+            ));
+        }
+        for message in [encoded, "InvalidCommit: The source chain has moved".into()] {
+            let wire = ExternalApiWireError::InternalError(message);
+            assert!(matches!(
+                classify_persistence_error(
+                    holochain_client::ConductorApiError::ExternalApiWireError(wire),
+                    Some(7)
+                ),
+                HolonError::PersistenceOutcomeUnknown(_)
+            ));
+        }
     }
 }

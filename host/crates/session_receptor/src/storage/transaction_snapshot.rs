@@ -78,6 +78,7 @@ impl TransactionSnapshot {
     /// — `export_staged_holons` / `export_transient_holons` — which are the
     /// authoritative, WASM-safe export methods on `TransactionContext`.
     pub fn from_context(context: &Arc<TransactionContext>) -> Result<Self, HolonError> {
+        context.ensure_state_transfer_allowed()?;
         let staged_pool = context.export_staged_holons()?;
         let transient_pool = context.export_transient_holons()?;
 
@@ -122,10 +123,7 @@ impl TransactionSnapshot {
         let staged = self.staged_holons.clone().bind(context)?;
         let transient = self.transient_holons.clone().bind(context)?;
 
-        context.import_staged_holons(staged)?;
-        context.import_transient_holons(transient)?;
-
-        Ok(())
+        context.adopt_dance_state(staged, transient, None)
     }
 
     fn compute_hash(

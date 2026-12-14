@@ -36,7 +36,7 @@ pub(crate) use crate::{SmartReference, TransientReference};
 
 pub use frozen_validation_scope::FrozenValidationScope;
 pub(crate) use frozen_validation_scope::FrozenValidationToken;
-pub use host_commit_execution_guard::HostCommitExecutionGuard;
+pub use host_commit_execution_guard::{HostCommitExecutionGuard, PersistenceAttemptGuard};
 pub use lookup_facade::LookupFacade;
 pub use mutation_facade::MutationFacade;
 pub use transaction_behavior::TransactionBehavior;

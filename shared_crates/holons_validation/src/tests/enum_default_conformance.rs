@@ -12,6 +12,7 @@ pub(super) fn enum_fixture() -> Result<Fixture, HolonError> {
         .node("DeclaredRelationshipType.RelationshipType")?
         .with_property_value("TypeName", "DeclaredRelationshipType")?;
 
+    fixture.complete_versioning(&["MetaEnumValueType.MetaValueType"])?;
     let root = fixture.nodes["TypeDescriptor"].clone();
     fixture
         .node("MetaEnumValueType.MetaValueType")?
@@ -52,6 +53,11 @@ pub(super) fn enum_fixture() -> Result<Fixture, HolonError> {
     fixture.link("EnumValueType.ValueType", R::DescribedBy, "MetaEnumValueType.MetaValueType")?;
     fixture.link("Color", R::ComponentOf, "CoreOwner")?;
     fixture.link("Color", R::DescribedBy, "MetaEnumValueType.MetaValueType")?;
+    fixture
+        .nodes
+        .get_mut("Variants.Relationship")
+        .unwrap()
+        .with_property_value("MembershipFixedAtFirstCommit", false)?;
     Ok(fixture)
 }
 

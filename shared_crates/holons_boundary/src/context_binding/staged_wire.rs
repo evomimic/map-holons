@@ -28,7 +28,6 @@ pub struct StagedHolonWire {
     touched_relationship_names: BTreeSet<RelationshipName>,
     pending_relationship_deltas: BTreeMap<RelationshipName, PendingDelta>,
     relationship_commit_scope: RelationshipCommitScope,
-    errors: Vec<HolonError>,
 }
 
 impl StagedHolonWire {
@@ -47,7 +46,6 @@ impl StagedHolonWire {
             self.touched_relationship_names,
             self.pending_relationship_deltas,
             self.relationship_commit_scope,
-            self.errors,
         ))
     }
 
@@ -67,7 +65,6 @@ impl StagedHolonWire {
             self.touched_relationship_names,
             self.pending_relationship_deltas,
             self.relationship_commit_scope,
-            self.errors,
         ))
     }
 }
@@ -87,7 +84,6 @@ impl From<&StagedHolon> for StagedHolonWire {
             touched_relationship_names: value.touched_relationship_names().clone(),
             pending_relationship_deltas: value.pending_relationship_deltas().clone(),
             relationship_commit_scope: value.relationship_commit_scope(),
-            errors: value.errors().to_vec(),
         }
     }
 }
@@ -338,7 +334,6 @@ mod tests {
         let context =
             space.get_transaction_manager().open_public_transaction(Arc::clone(&space))?;
         let mut staged = StagedHolon::new_for_create();
-        staged.add_error(HolonError::NotImplemented("persistence".into()))?;
         staged.replace_validation_outcome(
             ValidationState::Invalid,
             vec![CommitValidationViolation {
@@ -358,7 +353,6 @@ mod tests {
             json["validation_findings"][0]["kind"],
             serde_json::json!({"RuleViolation": {"code": "DS-PROP-001"}})
         );
-        assert_eq!(json["errors"], serde_json::json!([{"NotImplemented": "persistence"}]));
         let wire: StagedHolonWire = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(wire.clone().bind(&context)?, staged);
         assert_eq!(wire.rebind(&context)?, staged);
@@ -368,12 +362,11 @@ mod tests {
         let rebound = legacy.bind(&context)?;
         assert!(rebound.validation_findings().is_empty());
         assert_eq!(rebound.validation_state(), staged.validation_state());
-        assert_eq!(rebound.errors(), staged.errors());
 
         json.as_object_mut().unwrap().remove("relationship_commit_scope");
         assert!(
             serde_json::from_value::<StagedHolonWire>(json).is_err(),
-            "relationship_commit_scope is required so an interrupted graph-only retry cannot default to Full"
+            "relationship_commit_scope is required so an graph-only work cannot default to Full"
         );
         Ok(())
     }
@@ -406,7 +399,7 @@ mod tests {
         );
         assert!(
             json.get("relationship_commit_scope").is_some(),
-            "StagedHolonWire must carry relationship_commit_scope so retry preserves its Pass-2 persistence decision"
+            "StagedHolonWire must carry relationship_commit_scope so staged work preserves its relationship persistence scope"
         );
     }
 
@@ -477,7 +470,7 @@ mod tests {
     }
 
     #[test]
-    fn pending_deltas_survive_binding_rebinding_and_committed_replay() -> Result<(), HolonError> {
+    fn pending_deltas_survive_binding_and_rebinding() -> Result<(), HolonError> {
         use holons_core::core_shared_objects::pending_relationship_deltas::PendingRelationshipTarget;
         use holons_core::{HolonReference, SmartReference};
         let space = test_space();
@@ -522,7 +515,7 @@ mod tests {
             missing.as_object_mut().unwrap().remove("pending_relationship_deltas");
             assert!(
                 serde_json::from_value::<StagedHolonWire>(missing).is_err(),
-                "retry evidence must not silently disappear"
+                "pending relationship evidence must survive wire binding"
             );
         }
         Ok(())

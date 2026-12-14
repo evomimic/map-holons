@@ -504,6 +504,36 @@ describe('canonical loader invocation', () => {
     expect(execute).toHaveBeenCalledWith(invocation);
   });
 
+  it.each(['CommitAborted', 'PersistenceOutcomeUnknown'])(
+    'resubmits the same invocation only for %s when it proves rollback',
+    async variant => {
+      const tx = createMapTransaction(txId);
+      const request = createTransientHolonReference(txId, transientReference);
+      const otherRequest = createTransientHolonReference(txId, { Transient: { tx_id: txId, id: 'another' } });
+      const space = createHolonReference(txId, stagedReference);
+      const invocation = createTransientHolonReference(txId, transientReference);
+      vi.spyOn(invocation, 'withDescriptor').mockResolvedValue(undefined);
+      vi.spyOn(invocation, 'withPropertyValue').mockResolvedValue(undefined);
+      vi.spyOn(invocation, 'addRelatedHolons').mockResolvedValue(undefined);
+      vi.spyOn(tx, 'getSavedHolonByBaseKey').mockResolvedValue(space as never);
+      const construct = vi.spyOn(tx, 'newHolon').mockResolvedValue(invocation);
+      const execute = vi.spyOn(tx, 'danceV2')
+        .mockRejectedValueOnce(new DomainError(variant, null))
+        .mockResolvedValueOnce(request);
+      await expect(tx.invokeLoadHolons(space, request)).rejects.toMatchObject({ variant });
+      await expect(tx.invokeLoadHolons(space, otherRequest)).rejects.toThrow('its prepared load');
+      if (variant === 'CommitAborted') {
+        expect(await tx.invokeLoadHolons(space, request)).toBe(request);
+        expect(execute.mock.calls).toEqual([[invocation], [invocation]]);
+      } else {
+        await expect(tx.invokeLoadHolons(space, request)).rejects.toThrow('its prepared load');
+        expect(execute).toHaveBeenCalledTimes(1);
+      }
+      await expect(tx.invokeLoadHolons(space, request)).rejects.toThrow('its prepared load');
+      expect(construct).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('refuses a request owned by a different transaction before construction', async () => {
     const tx = createMapTransaction(txId);
     const request = createTransientHolonReference(42, { Transient: { tx_id: 42, id: 'foreign' } });

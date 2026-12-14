@@ -227,7 +227,8 @@ it.each(['InstanceProperties', 'InstanceRelationships'])('keeps %s members visib
 });
 
 it.each([1])('renders the identity-only projection for %i members, including an unkeyed holon', async count => {
-  const member = { holonDescriptor: async () => ({ hasInstanceKey: async () => false }), key: vi.fn(async () => null), versionedKey: vi.fn(async () => 'unkeyed-reference@1') };
+  // A holon without a key has no versioned key; label its identity-only row by its type.
+  const member = { holonDescriptor: async () => ({ hasInstanceKey: async () => false, displayName: async () => 'Holon Space' }), key: vi.fn(async () => null), versionedKey: vi.fn(async () => { throw new Error('SavedHolon must have a key'); }) };
   const described = { length: count, elementType: {}, propertyDescriptors: async () => [], [Symbol.iterator]: () => (count ? [member] : [])[Symbol.iterator]() };
   const f = fixture(); f.owner.describedRelatedHolons.mockResolvedValue(described as never);
   const updates: CollectionUpdate[] = [];
@@ -236,7 +237,7 @@ it.each([1])('renders the identity-only projection for %i members, including an 
   const element = updates.at(-1)!.content!;
   expect(element.querySelector('th [data-sort-toggle]')?.textContent).toBe('Key');
   expect(element.querySelectorAll('tbody tr')).toHaveLength(count);
-  if (count) expect(element.querySelector('td')?.textContent).toBe('unkeyed-reference@1');
+  if (count) expect(element.querySelector('td')?.textContent).toBe('Holon Space');
   else expect(element.textContent).toContain('No items');
 });
 

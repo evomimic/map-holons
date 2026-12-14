@@ -131,6 +131,13 @@ const MAP_TRANSACTION_CONSTRUCTION = Symbol('MapTransactionConstruction');
  */
 export class MapTransaction {
   private completedLoadSpace?: HolonReference;
+  private loadSubmission?: {
+    space: HolonReference;
+    request: TransientHolonReference;
+    retained?: HolonReference;
+    invocation?: HolonReference;
+    retryable: boolean;
+  };
   private usageBatchDepth = 0;
   private visualizerBindingsInvalidated = false;
   private usageBatchTail: Promise<void> = Promise.resolve();
@@ -568,8 +575,8 @@ export class MapTransaction {
 
   /**
    * Executes a prepared request through the explicitly affording HolonSpace.
-   * Use a dedicated loader transaction: Complete closes it, while other outcomes
-   * leave it open. The response and staged evidence remain available for review.
+   * Complete closes the loader transaction and uncertainty fences further mutations.
+   * A verified rollback permits another explicit call with the same prepared inputs.
    * An optional retained LoadRequest is linked and completed inside the admitted
    * runtime operation, before the response crosses back to the client.
    */
@@ -588,15 +595,41 @@ export class MapTransaction {
         throw new Error('Retained LoadRequest must belong to this transaction');
       }
     }
-    const descriptor = await this.getSavedHolonByBaseKey('DanceInvocation.HolonType');
-    if (descriptor === null) throw new Error('DanceInvocation descriptor is unavailable');
-    const invocation = await this.newHolon('load-holons-invocation');
-    await invocation.withDescriptor(descriptor);
-    await invocation.withPropertyValue('DanceName' as PropertyName, { StringValue: 'LoadHolons' });
-    await invocation.addRelatedHolons('AffordingHolon' as RelationshipName, [affordingSpace]);
-    await invocation.addRelatedHolons('Request' as RelationshipName, [request]);
-    if (retainedRequest) await invocation.addRelatedHolons('LoadRequest' as RelationshipName, [retainedRequest]);
-    const response = await this.danceV2(invocation);
+    let submission = this.loadSubmission;
+    if (submission) {
+      const sameRetained = retainedRequest
+        ? !!submission.retained && retainedRequest.equals(submission.retained)
+        : !submission.retained;
+      if (!submission.retryable || !submission.invocation || !sameRetained
+        || !affordingSpace.equals(submission.space) || !request.equals(submission.request)) {
+        throw new Error('This transaction can only resubmit its prepared load after a verified rollback');
+      }
+      submission.retryable = false;
+    } else {
+      submission = { space: affordingSpace, request, retained: retainedRequest, retryable: false };
+      this.loadSubmission = submission;
+      try {
+        const descriptor = await this.getSavedHolonByBaseKey('DanceInvocation.HolonType');
+        if (descriptor === null) throw new Error('DanceInvocation descriptor is unavailable');
+        const invocation = await this.newHolon('load-holons-invocation');
+        await invocation.withDescriptor(descriptor);
+        await invocation.withPropertyValue('DanceName' as PropertyName, { StringValue: 'LoadHolons' });
+        await invocation.addRelatedHolons('AffordingHolon' as RelationshipName, [affordingSpace]);
+        await invocation.addRelatedHolons('Request' as RelationshipName, [request]);
+        if (retainedRequest) await invocation.addRelatedHolons('LoadRequest' as RelationshipName, [retainedRequest]);
+        submission.invocation = invocation;
+      } catch (error) {
+        this.loadSubmission = undefined;
+        throw error;
+      }
+    }
+    let response: HolonReference;
+    try {
+      response = await this.danceV2(submission.invocation);
+    } catch (error) {
+      submission.retryable = error instanceof DomainError && error.variant === 'CommitAborted';
+      throw error;
+    }
     this.completedLoadSpace = affordingSpace;
     return response;
   }

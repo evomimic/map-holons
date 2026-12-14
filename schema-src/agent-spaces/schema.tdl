@@ -102,6 +102,7 @@ def relationship (BioSocialAgent.Agent)-[HasInterior]->(HolonSpace.HolonType) {
   IsOrdered false
   AllowsDuplicates false
   TargetBinding enum("Version")
+  MembershipFixedAtFirstCommit true
   deletion_semantic enum("Block")
   relationships {
     Constraints -> ExactlyOne.CardinalityConstraint

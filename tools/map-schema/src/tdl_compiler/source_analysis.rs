@@ -133,10 +133,10 @@ fn join_provenance(analysis: &mut SourceAnalysis, source_id: usize, holon: &R6Ho
             }
         }
     }
-    let relationships = std::iter::once(("DescribedBy", vec![holon.descriptor_type.as_str()]))
-        .chain(
+    let relationships =
+        std::iter::once(("DescribedBy", vec![Some(holon.descriptor_type.as_str())])).chain(
             holon.relationships.iter().map(|(name, targets)| {
-                (name.as_str(), targets.iter().map(String::as_str).collect())
+                (name.as_str(), targets.iter().map(LoaderTarget::key).collect())
             }),
         );
     for (name, targets) in relationships {
@@ -146,8 +146,8 @@ fn join_provenance(analysis: &mut SourceAnalysis, source_id: usize, holon: &R6Ho
             let candidates = references.get(name).map(Vec::as_slice).unwrap_or(&[]);
             let matches_target = |index: &usize| {
                 let key = analysis.events[*index].key.as_deref();
-                key == Some(target)
-                    || name == "HasInverse" && key == relationship_name_from_key(target)
+                key == target
+                    || name == "HasInverse" && key == target.and_then(relationship_name_from_key)
             };
             // Lowering can order shorthand before map entries regardless of source order, and
             // can attach multiple facts to one authored token. Never reassign a different key's span.
@@ -162,7 +162,7 @@ fn join_provenance(analysis: &mut SourceAnalysis, source_id: usize, holon: &R6Ho
             let range = if let Some(index) = event {
                 let event = &mut analysis.events[index];
                 event.fact = Some(fact.clone());
-                event.key = Some(target.into());
+                event.key = target.map(str::to_owned);
                 event.range.clone()
             } else {
                 declaration_range.clone()
@@ -276,6 +276,17 @@ impl Parser<'_> {
             key: Some(name.into()),
             role: Some(name.into()),
             range: self.span(self.index, start, start + name.len()),
+            fact: None,
+        });
+    }
+
+    pub(super) fn record_context_target(&mut self, column: usize, raw: &str, role: &str) {
+        self.provenance.events.push(SourceEvent {
+            declaration: self.provenance.current,
+            kind: "reference".into(),
+            key: None,
+            role: Some(role.into()),
+            range: self.span(self.index, column, column + raw.trim_end_matches(',').len()),
             fact: None,
         });
     }

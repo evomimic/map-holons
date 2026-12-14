@@ -167,7 +167,7 @@ mod tests {
     /// Real persistent conductor and packaged hApp; no test keystore, probes or external ingress.
     /// This is a mechanism test, not a packaged WebView/security-assurance test.
     #[tokio::test(flavor = "multi_thread")]
-    async fn native_only_personal_constitution_names_space_and_preserves_lineage() {
+    async fn native_only_personal_constitution_preserves_space_identity_on_reopen() {
         let started = std::time::Instant::now();
         let checkpoint =
             |phase: &str| eprintln!("[personal-space test] {phase}: {:?}", started.elapsed());
@@ -286,14 +286,7 @@ mod tests {
             1,
             "generic Agent staging must not stage a Space rename"
         );
-        assert_eq!(
-            context
-                .lookup()
-                .get_saved_holon_by_key(&"MAP.CoreSchemaSpace".into())
-                .unwrap()
-                .holon_id(),
-            id
-        );
+        assert_eq!(context.get_space_holon().unwrap().unwrap().holon_id().unwrap(), id);
         runtime.session().dispose_transaction(&tx).await.unwrap();
         checkpoint("generic Agent staging verified");
         drop(context);
@@ -324,7 +317,7 @@ mod tests {
         // now observe saved membership instead of reusing that cached absence.
         let after_creation = inspect_target(&runtime).await.unwrap();
         let personal_space_id = after_creation.space.clone();
-        assert_ne!(personal_space_id, id);
+        assert_eq!(personal_space_id, id);
         assert_eq!(
             discoveries.load(Ordering::SeqCst),
             1,
@@ -351,7 +344,7 @@ mod tests {
                 .any(|member| member.holon_id().unwrap() == descriptor_id),
             "the personal Space must retain access to its foundation contents"
         );
-        assert_eq!(space.key().unwrap(), Some("Alex Example's Personal Space".into()));
+        assert_eq!(space.key().unwrap(), None);
         for (relationship, expected) in [("AffordsDancer", 1), ("OffersTheme", 3)] {
             assert_eq!(
                 space
@@ -367,14 +360,8 @@ mod tests {
                 expected
             );
         }
-        for property in [
-            type_names::CorePropertyTypeName::HolonSpaceName,
-            type_names::CorePropertyTypeName::DisplayName,
-        ] {
-            assert_eq!(
-                space.property_value(property).unwrap(),
-                Some("Alex Example's Personal Space".to_base_value())
-            );
+        for property in ["DisplayName", "Description"] {
+            assert_eq!(space.property_value(property).unwrap(), None);
         }
         let current = holons_core::SmartReference::new_from_id(
             verify_context.space_read_handle(),
@@ -401,7 +388,7 @@ mod tests {
                 .holon_id()
                 .unwrap(),
             created_id,
-            "personal configuration authority follows the named Space version"
+            "personal configuration authority follows the designated Space"
         );
         assert_eq!(person.key().unwrap(), Some("Example.Alex".into()));
         assert_eq!(
@@ -445,7 +432,7 @@ mod tests {
         assert_eq!(launch.space, personal_space_id);
         assert_eq!(launch.agent, Some(created_id.clone()));
         assert!(launch.home.is_some());
-        checkpoint("named Space and Navigator verified");
+        checkpoint("designated Space and Navigator verified");
         assert_eq!(loads.load(Ordering::SeqCst), baseline, "Navigator launch does not import");
         assert_eq!(discoveries.load(Ordering::SeqCst), 1, "Navigator reuses adopted Space");
 
@@ -461,7 +448,8 @@ mod tests {
         // saved Space rather than the infrastructure's adopted root version.
         let load_tx = runtime.session().begin_transaction().await.unwrap();
         let load_context = runtime.session().get_transaction(&load_tx).unwrap();
-        let named_space = holons_core::agent_spaces::current_personal_space(&load_context).unwrap();
+        let designated_space =
+            holons_core::agent_spaces::current_personal_space(&load_context).unwrap();
         use holons_core::WritableHolon;
         use map_commands_contract::{MapCommand, MapResult, TransactionAction, TransactionCommand};
         use map_commands_runtime::ExecutionPolicy;
@@ -493,7 +481,7 @@ mod tests {
         let mut invocation = load_context.mutation().new_holon(None).unwrap();
         invocation.with_descriptor(descriptor.into()).unwrap();
         invocation.with_property_value("DanceName", "LoadHolons").unwrap();
-        invocation.add_related_holons("AffordingHolon", vec![named_space]).unwrap();
+        invocation.add_related_holons("AffordingHolon", vec![designated_space]).unwrap();
         invocation.add_related_holons("Request", vec![prepared]).unwrap();
         let invocation = holons_core::dances::DanceInvocation::new(invocation.into()).unwrap();
         let response = runtime
@@ -505,7 +493,7 @@ mod tests {
                 ExecutionPolicy::default(),
             )
             .await
-            .expect("reviewed import must be afforded by the named personal Space");
+            .expect("reviewed import must be afforded by the designated personal Space");
         let MapResult::Reference(response) = response else { panic!("load response") };
         assert_eq!(
             response.property_value("LoadCommitStatus").unwrap(),
@@ -614,7 +602,7 @@ mod tests {
             .expect("reviewed import must be visible through a fresh transaction");
         runtime.session().archive_transaction(&loaded_read_tx).unwrap();
         drop(loaded_read);
-        checkpoint("reviewed import on named Space verified");
+        checkpoint("reviewed import on designated Space verified");
         drop(load_context);
         drop(runtime);
         drop(manager);
@@ -677,7 +665,7 @@ mod tests {
         let tx = runtime.session().begin_transaction().await.unwrap();
         let context = runtime.session().get_transaction(&tx).unwrap();
         let reopened_space = holons_core::agent_spaces::current_personal_space(&context).unwrap();
-        assert_eq!(reopened_space.key().unwrap(), Some("Alex Example's Personal Space".into()));
+        assert_eq!(reopened_space.key().unwrap(), None);
         let reopened_owns = reopened_space
             .related_holons_with_hint(
                 CoreRelationshipTypeName::Owns,

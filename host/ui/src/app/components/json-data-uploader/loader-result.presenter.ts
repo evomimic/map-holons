@@ -75,11 +75,6 @@ export async function presentLoaderResult(holon: ReadableHolon): Promise<LoaderR
   switch (loadCommitStatus) {
     case 'Complete': outcome = 'Load complete'; break;
     case 'Rejected': outcome = 'Load rejected'; break;
-    case 'Incomplete':
-      outcome = holonsCommitted === UNAVAILABLE ? 'Load incomplete — saved count is unavailable'
-        : Number(holonsCommitted) > 0 ? 'Load incomplete — some holons were saved'
-        : 'Load incomplete — no holons were saved';
-      break;
     case 'Skipped':
       outcome = totalLoaderHolons === '0' && errorCount === '0' && validationViolationCount === '0'
         && diagnosticsReadable && loadErrors.length === 0 ? 'Nothing to load' : 'Load skipped';

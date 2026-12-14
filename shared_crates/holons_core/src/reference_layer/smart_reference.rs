@@ -15,7 +15,7 @@ use crate::{
     core_shared_objects::{
         holon::{state::AccessType, HolonCloneModel},
         transient_holon_manager::ToHolonCloneModel,
-        Holon, HolonCollection, ReadableHolonState,
+        Holon, ReadableHolonState,
     },
     reference_layer::{HolonReference, ReadableHolon},
     RelationshipMap,
@@ -436,30 +436,19 @@ impl ToHolonCloneModel for SmartReference {
             .declared_relationships()?
             .into_iter()
             .map(|relationship| relationship.base_relationship_name())
-            .collect::<Result<Vec<_>, HolonError>>()?;
+            .collect::<Result<std::collections::HashSet<_>, HolonError>>()?;
 
         let mut cloned_relationships = RelationshipMap::new_empty();
         for (relationship_name, collection) in self.all_related_holons()?.iter() {
-            let members = collection
-                .read()
-                .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
-                .get_members()
-                .to_vec();
-            let retained_members = if declared_relationship_names
-                .iter()
-                .any(|declared_name| declared_name == &relationship_name)
-            {
-                members
-            } else {
-                Vec::new()
-            };
-
-            if retained_members.is_empty() {
+            if !declared_relationship_names.contains(&relationship_name) {
                 continue;
             }
-
-            let mut cloned_collection = HolonCollection::new_transient();
-            cloned_collection.add_references(retained_members)?;
+            // Preserve occurrence identity until the caller chooses a new source.
+            let members = collection.read()?;
+            if members.get_members().is_empty() {
+                continue;
+            }
+            let cloned_collection = members.clone_for_transient()?;
             cloned_relationships
                 .insert(relationship_name, Arc::new(RwLock::new(cloned_collection)));
         }

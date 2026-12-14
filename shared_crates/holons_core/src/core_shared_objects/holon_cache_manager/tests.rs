@@ -438,6 +438,9 @@ fn all_relationship_reads_preserve_declared_content_outside_prepared_navigation(
                 name: name.to_relationship_name(),
                 policy,
                 updateable: true,
+                membership_fixed_at_first_commit: None,
+                target_binding: None,
+                is_definitional: None,
             })
             .collect(),
             ..PreparedSchema::default()
@@ -538,6 +541,9 @@ fn prepared_cache_fixture() -> Result<
                     name: name.to_relationship_name(),
                     policy,
                     updateable,
+                    membership_fixed_at_first_commit: None,
+                    target_binding: None,
+                    is_definitional: None,
                 })
                 .collect(),
             navigation_members: vec![
@@ -689,6 +695,9 @@ fn descriptor_sources_keep_guest_binding_of_their_own_ancestry() -> Result<(), H
                     name: name.to_relationship_name(),
                     policy: RelationshipCachePolicy::Reuse,
                     updateable: true,
+                    membership_fixed_at_first_commit: None,
+                    target_binding: None,
+                    is_definitional: None,
                 })
                 .collect(),
             ..PreparedSchema::default()
@@ -740,6 +749,9 @@ fn prepared_binding_preserves_exact_versions_and_rejects_ambiguous_names() -> Re
                 name: name.to_relationship_name(),
                 policy: RelationshipCachePolicy::Reuse,
                 updateable: true,
+                membership_fixed_at_first_commit: None,
+                target_binding: None,
+                is_definitional: None,
             })
             .collect(),
         ..PreparedSchema::default()

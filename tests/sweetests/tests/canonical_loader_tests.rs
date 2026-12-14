@@ -1,14 +1,19 @@
 //! Canonical loading crosses the real host/guest boundary through the ordinary command runtime.
-use core_types::{ContentSet, FileData};
+use core_types::{ContentSet, FileData, HolonError};
 use holons_core::agent_spaces::{stage_personal_agent, PersonalName};
 use holons_core::core_shared_objects::transactions::TransactionContext;
 use holons_core::dances::DanceInvocation;
 use holons_core::{HolonReference, ReadableHolon, WritableHolon};
-use holons_test::harness::helpers::init_probe_test_runtime;
+use holons_test::harness::helpers::{
+    init_runtime_with_initiator, runtime_for_bootstrapped_space, setup_probe_enabled_conductor,
+    SmartLinkTestControl,
+};
 use holons_test::DancesTestCase;
 use map_commands_contract::{MapCommand, MapResult, TransactionAction, TransactionCommand};
 use map_commands_runtime::{ExecutionPolicy, Runtime};
 use std::sync::Arc;
+
+mod persistence_client;
 
 async fn command(
     runtime: &Runtime,
@@ -133,8 +138,13 @@ async fn load_navigator_package(runtime: &Runtime) -> Arc<TransactionContext> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
-    let (runtime, initial_tx, control) =
-        init_probe_test_runtime(&mut DancesTestCase::default()).await;
+    let backend = setup_probe_enabled_conductor().await;
+    let control = SmartLinkTestControl::new(backend.clone());
+    let (runtime, initial_tx) = init_runtime_with_initiator(
+        &mut DancesTestCase::default(),
+        Arc::new(holons_trust_channel::TrustChannel::new(backend.clone())),
+    )
+    .await;
     assert_scalar_array_loading(&runtime).await;
     // Personal configuration requires an established principal, independently of caller edits.
     let constitution = new_context(&runtime).await;
@@ -153,14 +163,9 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
     let person_id = person.holon_id().unwrap();
     runtime.session().archive_transaction(&constitution.tx_id()).unwrap();
     let verify_space = new_context(&runtime).await;
-    assert_eq!(
-        verify_space
-            .lookup()
-            .get_saved_holon_by_key(&"MAP.CoreSchemaSpace".into())
-            .expect("staging an Agent must preserve the existing Space's key")
-            .holon_id(),
-        existing_space_id,
-    );
+    let adopted = verify_space.get_space_holon().unwrap().unwrap();
+    assert_eq!(adopted.holon_id().unwrap(), existing_space_id);
+    assert_eq!(adopted.key().unwrap(), None);
     runtime.session().archive_transaction(&verify_space.tx_id()).unwrap();
     // A declared collection target may classify descriptors rather than describe holon instances.
     let columns = new_context(&runtime).await;
@@ -168,7 +173,7 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
         "PropertyType.TypeDescriptor",
         "DeclaredRelationshipType.RelationshipType",
         "RelationshipType.TypeDescriptor",
-        "HolonSpace.HolonType",
+        "SpaceProfile.HolonType",
     ] {
         let target = columns.lookup().get_saved_holon_by_key(&key.into()).unwrap().into();
         let result = runtime
@@ -185,7 +190,7 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
             .await
             .unwrap();
         let MapResult::Collection(properties) = result else { panic!("collection properties") };
-        assert_eq!(properties.get_members().is_empty(), key != "HolonSpace.HolonType");
+        assert_eq!(properties.get_members().is_empty(), key != "SpaceProfile.HolonType");
     }
     runtime.session().archive_transaction(&columns.tx_id()).unwrap();
     let unrelated = runtime.session().get_transaction(&initial_tx).unwrap();
@@ -644,11 +649,14 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
         .contains(&load_visualizer));
     let request = prepare(&runtime, &context, r#"{"holons":[]}"#).await;
     let missing = invocation(&context, request.clone(), None);
+    // The guest refuses the invocation before writing, so LoadHolons reports a verified abort.
     let guest_error = context.initiate_invocation(missing.clone()).await.unwrap_err();
     assert!(
-        matches!(guest_error, core_types::HolonError::MissingRequiredRelationship { .. }),
+        matches!(&guest_error, HolonError::CommitAborted { error, candidate: None }
+            if matches!(**error, HolonError::MissingRequiredRelationship { .. })),
         "{guest_error:?}"
     );
+    assert!(context.is_open());
     assert!(command(&runtime, &context, TransactionAction::DanceV2 { invocation: missing })
         .await
         .is_err());
@@ -898,6 +906,12 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
                     == Some("LoadHolons.DanceImplementation")));
         }
     }
+    // Use the application websocket and the legacy alias of the outer zome adapter.
+    let client = persistence_client::app_client(&backend, "dance").await;
+    let runtime = runtime_for_bootstrapped_space(
+        Arc::new(holons_trust_channel::TrustChannel::new(client.clone())),
+        existing_space_id.clone(),
+    );
     // Use the existing isolated probe to force a real persistence failure after validation.
     // The loader still executes through production ingress and the ordinary controller.
     let schema_context = new_context(&runtime).await;
@@ -955,29 +969,68 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
         target_property_cache_candidates: Vec::new(),
     })
     .unwrap();
-    let planted = control.plant_stale_link(source_id, target_id, tag).await;
-    let request = prepare(&runtime, &context, r#"{"holons":[{"key":"Partial.DanceImplementation","type":"DanceImplementation.HolonType","properties":{"ImplementationName":"Partial"},"relationships":[{"name":"ForDance","target":{"$ref":"QueryDance.DanceType"}}]}]}"#).await;
+    let planted = control.plant_stale_link(source_id.clone(), target_id, tag).await;
+    let request = prepare(&runtime, &context, r#"{"holons":[{"key":"Atomic.DanceImplementation","type":"DanceImplementation.HolonType","properties":{"ImplementationName":"Atomic"},"relationships":[{"name":"ForDance","target":{"$ref":"QueryDance.DanceType"}}]}]}"#).await;
     let invocation = invocation(&context, request, context.get_space_holon().unwrap());
-    let MapResult::Reference(response) =
-        command(&runtime, &context, TransactionAction::DanceV2 { invocation }).await.unwrap()
-    else {
-        panic!("response")
-    };
-    assert_eq!(string(&response, "LoadCommitStatus"), "Incomplete");
-    assert!(
-        matches!(response.property_value("HolonsCommitted").unwrap(), Some(base_types::BaseValue::IntegerValue(value)) if value.0 > 0)
-    );
-    assert!(assert_committed_review(&runtime, &context).await > 0);
+    let before = control.action_counts().await;
+    let pre_call =
+        holons_boundary::session_state::SessionStateWire::from_context(&context).unwrap();
+    let failure =
+        command(&runtime, &context, TransactionAction::DanceV2 { invocation: invocation.clone() })
+            .await
+            .unwrap_err();
+    assert!(matches!(failure, HolonError::CommitAborted { error, candidate: Some(id) }
+        if matches!(*error, HolonError::CommitFailure(_)) && id == staged.temporary_id().0.to_string()));
+    assert_eq!(control.action_counts().await, before);
     assert!(context.is_open());
-    assert!(!response
-        .related_holons("HasLoadError")
-        .unwrap()
-        .read()
-        .unwrap()
-        .get_members()
-        .is_empty());
-    assert!(!staged.commit_errors().unwrap().is_empty());
+    assert_eq!(
+        holons_boundary::session_state::SessionStateWire::from_context(&context).unwrap(),
+        pre_call
+    );
+    let observer = new_context(&runtime).await;
+    assert!(matches!(
+        observer.lookup().get_saved_holon_by_key(&"Atomic.DanceImplementation".into()),
+        Err(HolonError::HolonNotFound(_))
+    ));
     assert_eq!(control.delete_link(planted).await, core_types::DeleteSmartLinkOutcome::Deleted);
+
+    let MapResult::Reference(response) =
+        command(&runtime, &context, TransactionAction::DanceV2 { invocation: invocation.clone() })
+            .await
+            .unwrap()
+    else {
+        panic!("response after resubmission")
+    };
+    assert_eq!(string(&response, "LoadCommitStatus"), "Complete");
+    assert!(assert_committed_review(&runtime, &context).await > 0);
+    assert!(command(&runtime, &context, TransactionAction::DanceV2 { invocation }).await.is_err());
+
+    let corrupt_runtime = runtime_for_bootstrapped_space(
+        Arc::new(holons_trust_channel::TrustChannel::new(Arc::new(
+            persistence_client::MissingPersistenceResult(client),
+        ))),
+        existing_space_id,
+    );
+    let corrupt = new_context(&corrupt_runtime).await;
+    let request = prepare(&corrupt_runtime, &corrupt, r#"{"holons":[]}"#).await;
+    let load = self::invocation(&corrupt, request.clone(), corrupt.get_space_holon().unwrap());
+    let retained_count = corrupt.lookup().transient_count().unwrap();
+    assert!(matches!(
+        command(
+            &corrupt_runtime,
+            &corrupt,
+            TransactionAction::DanceV2 { invocation: load.clone() }
+        )
+        .await,
+        Err(HolonError::PersistenceOutcomeUnknown(_))
+    ));
+    assert_eq!(corrupt.lookup().transient_count().unwrap(), retained_count);
+    assert!(request.key().is_ok());
+    assert!(matches!(
+        command(&corrupt_runtime, &corrupt, TransactionAction::DanceV2 { invocation: load }).await,
+        Err(HolonError::TransactionNotOpen { .. })
+    ));
+    command(&corrupt_runtime, &corrupt, TransactionAction::Dispose).await.unwrap();
 
     assert!(unrelated.is_open());
     assert!(unrelated_staged.holon_id().is_err());
@@ -1320,4 +1373,108 @@ async fn assert_scalar_array_loading(runtime: &Runtime) {
     }
     command(&observer, &fresh, TransactionAction::Dispose).await.unwrap();
     command(runtime, &context, TransactionAction::Dispose).await.unwrap();
+}
+
+/// The same generated instance records must bind to two independently saved Spaces.
+#[tokio::test(flavor = "multi_thread")]
+async fn contextual_packages_load_into_the_designated_space() {
+    use holons_test::harness::helpers::{
+        build_core_schema_bootstrap_content_set, init_runtime_with_bootstrap_content,
+        setup_test_conductor,
+    };
+    let theme_files = [
+        (
+            "deep-ocean.json",
+            include_str!("../../../generated/json-imports/theme/deep-ocean.json"),
+            "Demo1.DeepOceanTheme",
+        ),
+        (
+            "forest-sanctuary.json",
+            include_str!("../../../generated/json-imports/theme/forest-sanctuary.json"),
+            "Demo1.ForestSanctuaryTheme",
+        ),
+        (
+            "warm-parchment.json",
+            include_str!("../../../generated/json-imports/theme/warm-parchment.json"),
+            "Demo1.WarmParchmentTheme",
+        ),
+    ];
+    let mut bootstrap = build_core_schema_bootstrap_content_set().unwrap();
+    // Keep the Theme schema record in bootstrap. The compiler emits it in
+    // deep-ocean.json alongside the demo instances.
+    let mut selected_files = 0;
+    bootstrap.files_to_load.retain_mut(|file| {
+        if !theme_files.iter().any(|(name, _, _)| file.filename.ends_with(name)) {
+            return true;
+        }
+        selected_files += 1;
+        let mut document: serde_json::Value = serde_json::from_str(&file.raw_contents).unwrap();
+        let holons = document["holons"].as_array_mut().unwrap();
+        holons.retain(|holon| holon["type"] == "Schema.HolonType");
+        if holons.is_empty() {
+            return false;
+        }
+        file.raw_contents = document.to_string();
+        true
+    });
+    assert_eq!(selected_files, theme_files.len());
+    let themes = ContentSet {
+        files_to_load: theme_files
+            .iter()
+            .map(|(name, json, _)| {
+                let mut document: serde_json::Value = serde_json::from_str(json).unwrap();
+                document["holons"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|holon| holon["type"] != "Schema.HolonType");
+                FileData { filename: format!("theme/{name}"), raw_contents: document.to_string() }
+            })
+            .collect(),
+    };
+    let mut spaces = Vec::new();
+    for _ in 0..2 {
+        let backend = setup_test_conductor().await;
+        let (runtime, initial_tx) = init_runtime_with_bootstrap_content(
+            &mut DancesTestCase::default(),
+            Arc::new(holons_trust_channel::TrustChannel::new(backend.clone())),
+            bootstrap.clone(),
+        )
+        .await;
+        let context = runtime.session().get_transaction(&initial_tx).unwrap();
+        let space = context.get_space_holon().unwrap().unwrap().holon_id().unwrap();
+        let MapResult::Reference(response) = command(
+            &runtime,
+            &context,
+            TransactionAction::LoadHolons { content_set: themes.clone() },
+        )
+        .await
+        .unwrap() else {
+            panic!("expected Theme load response")
+        };
+        assert_eq!(string(&response, "LoadCommitStatus"), "Complete");
+        runtime.session().archive_transaction(&initial_tx).unwrap();
+        let observer = load_navigator_package(&runtime).await;
+        for (key, edge) in theme_files
+            .iter()
+            .map(|(_, _, key)| (*key, "OfferedByHolonSpace"))
+            .chain([("SpaceNavigator.Dancer", "AffordedByHolonSpace")])
+        {
+            let subject = observer.lookup().get_saved_holon_by_key(&key.into()).unwrap();
+            let links = subject
+                .related_holons_with_hint(edge, holons_core::RelationshipReadHint::RequireFresh)
+                .unwrap();
+            let actual: Vec<_> = links
+                .read()
+                .unwrap()
+                .get_members()
+                .iter()
+                .map(|link| link.holon_id().unwrap())
+                .collect();
+            assert_eq!(actual, [space.clone()], "{key} {edge}");
+        }
+        spaces.push(space);
+        drop(runtime);
+        backend.shutdown().await;
+    }
+    assert_ne!(spaces[0], spaces[1]);
 }
