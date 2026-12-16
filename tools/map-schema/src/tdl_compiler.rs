@@ -84,8 +84,8 @@ struct LiteralRelationship {
 }
 
 #[derive(Debug, Clone)]
-struct DiscoveredFile {
-    source_path: PathBuf,
+pub(crate) struct DiscoveredFile {
+    pub(crate) source_path: PathBuf,
     relative_path: PathBuf,
 }
 
@@ -908,7 +908,7 @@ fn parse_inputs(inputs: &[PathBuf]) -> Result<Vec<ParsedTdlFile>> {
     Ok(parsed)
 }
 
-fn collect_tdl_files(inputs: &[PathBuf]) -> Result<Vec<DiscoveredFile>> {
+pub(crate) fn collect_tdl_files(inputs: &[PathBuf]) -> Result<Vec<DiscoveredFile>> {
     let mut files = Vec::new();
     for input in inputs {
         if input.is_dir() {
