@@ -1,14 +1,16 @@
 //! Static binding of authored TDL keys across a source corpus.
 //!
 //! - Check type (DescribedBy) and every lowered relationship key, including
-//!   ownership and ancestry, within the file's Schema and its dependency closure.
+//!   ownership and ancestry, within the source package and its dependency closure.
 //! - Exclude contextual targets such as loading_space, relationship names,
 //!   property values and materialized inverses.
 //! - Schema DependsOn targets must name defined Schemas. These edges establish
 //!   the transitive closure used for binding.
 //! - Components and Rules need a direct dependency on each external target's
 //!   owner, except for ComponentOf, RuleOf and Predecessor references.
-//! - A target without an explicit owner belongs to its declaring file's Schema.
+//! - ComponentOf and RuleOf must identify a single defined Schema. That owner
+//!   determines the package for both ends of a reference. Only unowned holons
+//!   use their declaring file's Schema.
 
 use crate::{
     editor_service::file_uri,
@@ -34,7 +36,18 @@ struct SourceBindingFinding {
 
 struct Definition<'a> {
     schema: &'a str,
-    owner: Option<&'a str>,
+    owners: BTreeSet<&'a str>,
+}
+
+impl<'a> Definition<'a> {
+    /// Invalid ownership is diagnosed on the ownership references themselves.
+    fn package(&self, dependencies: &Dependencies<'a>) -> Option<&'a str> {
+        match self.owners.len() {
+            0 => Some(self.schema),
+            1 => self.owners.first().copied().filter(|key| dependencies.contains_key(key)),
+            _ => None,
+        }
+    }
 }
 
 fn targets<'a>(holon: &'a LoaderFactProjectionHolon, name: &str) -> impl Iterator<Item = &'a str> {
@@ -63,38 +76,42 @@ struct BindingIndex<'a> {
 }
 
 impl BindingIndex<'_> {
-    fn check(
-        &self,
-        schema: &str,
-        source: &str,
-        name: &str,
-        target: &str,
-    ) -> Option<(&'static str, String)> {
-        if name == "DependsOn" && source == schema {
-            return (!self.dependencies.contains_key(target))
-                .then(|| ("SOURCE_UNRESOLVED_REFERENCE", "expected a defined Schema".into()));
+    fn check(&self, source: &str, name: &str, target: &str) -> Option<(&'static str, String)> {
+        let subject = &self.definitions[source];
+        let ownership = matches!(name, "ComponentOf" | "RuleOf");
+        if ownership || (name == "DependsOn" && source == subject.schema) {
+            if !self.dependencies.contains_key(target) {
+                return Some(("SOURCE_UNRESOLVED_REFERENCE", "expected a defined Schema".into()));
+            }
+            if ownership && subject.owners.len() > 1 {
+                return Some((
+                    "SOURCE_MULTIPLE_OWNERS",
+                    "ComponentOf and RuleOf must identify a single owning Schema".into(),
+                ));
+            }
+            return None;
         }
         let Some(definition) = self.definitions.get(target) else {
             return Some(("SOURCE_UNRESOLVED_REFERENCE", "no definition in source corpus".into()));
         };
-        if !self.closures[schema].contains(definition.schema) {
+        let package = subject.package(&self.dependencies)?;
+        let target_package = definition.package(&self.dependencies)?;
+        if !self.closures[package].contains(target_package) {
             return Some((
                 "SOURCE_REFERENCE_OUTSIDE_CLOSURE",
                 format!(
-                    "Schema `{}` is outside the dependency closure of `{schema}`",
-                    definition.schema
+                    "Schema `{target_package}` is outside the dependency closure of `{package}`"
                 ),
             ));
         }
-        let owner = self.definitions[source].owner?;
-        let target_owner = definition.owner.unwrap_or(definition.schema);
-        if !matches!(name, "ComponentOf" | "RuleOf" | "Predecessor")
-            && owner != target_owner
-            && !self.dependencies.get(owner).is_some_and(|edges| edges.contains(target_owner))
+        if !subject.owners.is_empty()
+            && name != "Predecessor"
+            && package != target_package
+            && !self.dependencies[package].contains(target_package)
         {
             return Some((
                 "SOURCE_MISSING_DIRECT_DEPENDENCY",
-                format!("Schema `{owner}` must declare depends_on \"{target_owner}\""),
+                format!("Schema `{package}` must declare depends_on \"{target_package}\""),
             ));
         }
         None
@@ -112,8 +129,8 @@ fn check_source_binding(analyses: &[SourceAnalysis]) -> Vec<SourceBindingFinding
             if holon.key() == schema {
                 dependencies.insert(schema, targets(holon, "DependsOn").collect());
             }
-            let owner = targets(holon, "ComponentOf").chain(targets(holon, "RuleOf")).next();
-            definitions.insert(holon.key(), Definition { schema, owner });
+            let owners = targets(holon, "ComponentOf").chain(targets(holon, "RuleOf")).collect();
+            definitions.insert(holon.key(), Definition { schema, owners });
         }
     }
 
@@ -128,7 +145,6 @@ fn check_source_binding(analyses: &[SourceAnalysis]) -> Vec<SourceBindingFinding
             }
         }
         for file in analysis.loader_facts.files() {
-            let schema = file.schema_key();
             for holon in file.holons() {
                 let source = holon.key();
                 let relationships = holon.relationships().iter().flat_map(|(name, endpoints)| {
@@ -138,7 +154,7 @@ fn check_source_binding(analyses: &[SourceAnalysis]) -> Vec<SourceBindingFinding
                 });
                 let descriptor = ("DescribedBy", 0, holon.descriptor_type());
                 for (name, occurrence, target) in std::iter::once(descriptor).chain(relationships) {
-                    if let Some((code, reason)) = index.check(schema, source, name, target) {
+                    if let Some((code, reason)) = index.check(source, name, target) {
                         findings.push(SourceBindingFinding {
                             code,
                             message: format!("`{source}` {name} -> `{target}`: {reason}"),
@@ -331,6 +347,62 @@ holon Child {
             .replace("Predecessor -> Schema.HolonType", "Predecessor -> Missing");
         let findings = check(&[MIDDLE, APP, &broken]);
         assert_eq!(findings.iter().filter(|f| f.code == "SOURCE_UNRESOLVED_REFERENCE").count(), 2);
+    }
+
+    #[test]
+    fn rule_owner_controls_both_ends_of_binding() {
+        let reader = "schema Core
+instance Reader {
+ type Schema.HolonType
+ relationships {
+  Links -> R
+ }
+}";
+        let rules = "schema App
+holon Old {
+ type Base
+}
+instance R {
+ type Schema.HolonType
+ rule_of Core
+ relationships {
+  Predecessor -> Old
+ }
+}";
+        let findings = check(&[MIDDLE, APP, reader, rules]);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].code, "SOURCE_REFERENCE_OUTSIDE_CLOSURE");
+        assert!(findings[0].message.contains("`R` Predecessor -> `Old`"));
+        assert!(findings[0].message.contains("closure of `Core`"));
+    }
+
+    #[test]
+    fn direct_dependency_is_required_from_the_rule_owner() {
+        let rule = "schema Middle\ninstance R {\n type Schema.HolonType\n rule_of App\n}";
+        let findings = check(&[MIDDLE, APP, rule]);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].code, "SOURCE_MISSING_DIRECT_DEPENDENCY");
+        assert!(findings[0].message.contains("Schema `App` must declare depends_on \"Core\""));
+    }
+
+    #[test]
+    fn invalid_owners_are_reported_without_guessing_a_package() {
+        let rules = "schema Middle
+instance R {
+ type Schema.HolonType
+ rule_of Base
+}
+instance Conflicting {
+ type Schema.HolonType
+ relationships {
+  RuleOf -> [Middle, Core]
+ }
+}";
+        let findings = check(&[MIDDLE, rules]);
+        assert_eq!(findings.len(), 3, "{findings:?}");
+        assert_eq!(findings[0].code, "SOURCE_UNRESOLVED_REFERENCE");
+        assert!(findings[0].message.contains("`R` RuleOf -> `Base`: expected a defined Schema"));
+        assert!(findings[1..].iter().all(|f| f.code == "SOURCE_MULTIPLE_OWNERS"));
     }
 
     #[test]
