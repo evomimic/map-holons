@@ -1,16 +1,19 @@
 //! Static binding of authored TDL keys across a source corpus.
 //!
-//! - Check type (DescribedBy) and every lowered relationship key, including
-//!   ownership and ancestry, within the source package and its dependency closure.
-//! - Exclude contextual targets such as loading_space, relationship names,
-//!   property values and materialized inverses.
-//! - Schema DependsOn targets must name defined Schemas. These edges establish
-//!   the transitive closure used for binding.
+//! This provisional summary is subordinate to the specifications in DevDocs.
+//!
+//! - Keys must be unique across the entire corpus, a stricter requirement than
+//!   the per-closure uniqueness in Schema Design §9.6.
+//! - ComponentOf and RuleOf identify the owning Schema. For either end of a
+//!   reference, use the declaring file's Schema only when there is no owner.
+//! - Check type (DescribedBy) and every lowered relationship key within the
+//!   source package and its transitive dependency closure. Exclude contextual
+//!   targets, relationship names, property values and materialized inverses.
+//! - Infrastructure records ancestry. TDL rejects authored Predecessor edges.
+//! - Schema DependsOn targets must name defined Schemas. Report each cycle
+//!   and continue checking references.
 //! - Components and Rules need a direct dependency on each external target's
-//!   owner, except for ComponentOf, RuleOf and Predecessor references.
-//! - ComponentOf and RuleOf must identify a single defined Schema. That owner
-//!   determines the package for both ends of a reference. Only unowned holons
-//!   use their declaring file's Schema.
+//!   owner, except for the ownership references themselves.
 
 use crate::{
     editor_service::file_uri,
@@ -69,6 +72,35 @@ fn closure<'a>(schema: &'a str, dependencies: &Dependencies<'a>) -> BTreeSet<&'a
     reachable
 }
 
+/// Group simple cycles by closing edge. Starting only at the smallest key in
+/// each cycle avoids rotations. Skip branches that cannot reach the start.
+fn dependency_cycles<'a>(
+    dependencies: &Dependencies<'a>,
+    closures: &Dependencies<'a>,
+) -> BTreeMap<(&'a str, &'a str), Vec<String>> {
+    let mut cycles = BTreeMap::new();
+    for &start in dependencies.keys() {
+        let mut pending = vec![vec![start]];
+        while let Some(path) = pending.pop() {
+            let current = path[path.len() - 1];
+            for &next in &dependencies[current] {
+                if next == start {
+                    let message = format!("{} -> {start}", path.join(" -> "));
+                    cycles.entry((current, start)).or_insert_with(Vec::new).push(message);
+                } else if next > start
+                    && !path.contains(&next)
+                    && closures.get(next).is_some_and(|reachable| reachable.contains(start))
+                {
+                    let mut branch = path.clone();
+                    branch.push(next);
+                    pending.push(branch);
+                }
+            }
+        }
+    }
+    cycles
+}
+
 struct BindingIndex<'a> {
     definitions: BTreeMap<&'a str, Definition<'a>>,
     dependencies: Dependencies<'a>,
@@ -105,7 +137,6 @@ impl BindingIndex<'_> {
             ));
         }
         if !subject.owners.is_empty()
-            && name != "Predecessor"
             && package != target_package
             && !self.dependencies[package].contains(target_package)
         {
@@ -135,6 +166,7 @@ fn check_source_binding(analyses: &[SourceAnalysis]) -> Vec<SourceBindingFinding
     }
 
     let closures = dependencies.keys().map(|&key| (key, closure(key, &dependencies))).collect();
+    let mut cycles = dependency_cycles(&dependencies, &closures);
     let index = BindingIndex { definitions, dependencies, closures };
     let mut findings = Vec::new();
     for analysis in analyses {
@@ -154,6 +186,19 @@ fn check_source_binding(analyses: &[SourceAnalysis]) -> Vec<SourceBindingFinding
                 });
                 let descriptor = ("DescribedBy", 0, holon.descriptor_type());
                 for (name, occurrence, target) in std::iter::once(descriptor).chain(relationships) {
+                    // Repeated declarations of the same edge close the same cycles.
+                    if name == "DependsOn" {
+                        if let Some(messages) = cycles.remove(&(source, target)) {
+                            for message in messages {
+                                findings.push(SourceBindingFinding {
+                                    code: "SOURCE_DEPENDENCY_CYCLE",
+                                    message,
+                                    uri: analysis.uri.clone(),
+                                    range: ranges[&(source, name, occurrence)].clone(),
+                                });
+                            }
+                        }
+                    }
                     if let Some((code, reason)) = index.check(source, name, target) {
                         findings.push(SourceBindingFinding {
                             code,
@@ -255,11 +300,58 @@ mod tests {
     }
 
     #[test]
-    fn direct_and_local_targets_bind_even_in_a_cycle() {
+    fn cycle_reports_only_the_closing_edge_when_bindings_are_valid() {
         let app =
             "schema App {\n depends_on Middle\n}\nholon Child {\n type Base\n extends Child\n}\n";
         let cycle = MIDDLE.replace("depends_on Core", "depends_on Core\n depends_on App");
-        assert!(check(&[&cycle, app]).is_empty());
+        let findings = check(&[&cycle, app]);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        let finding = &findings[0];
+        assert_eq!(finding.code, "SOURCE_DEPENDENCY_CYCLE");
+        assert_eq!(finding.message, "App -> Middle -> App");
+        assert_eq!(finding.uri, "file:///1-root.tdl");
+        assert_eq!((finding.range.start.line, finding.range.start.character), (2, 12));
+    }
+
+    #[test]
+    fn self_dependency_does_not_suppress_binding_errors() {
+        let source = "schema App {\n depends_on App\n depends_on Core\n depends_on Missing\n}";
+        let findings = check(&[source]);
+        assert_eq!(findings.len(), 2, "{findings:?}");
+        assert_eq!(findings[0].code, "SOURCE_DEPENDENCY_CYCLE");
+        assert_eq!(findings[0].message, "App -> App");
+        assert_eq!(findings[1].code, "SOURCE_UNRESOLVED_REFERENCE");
+    }
+
+    #[test]
+    fn three_schema_cycle_is_reported_once() {
+        let middle = MIDDLE.replace("depends_on Core", "depends_on Third");
+        let third = "schema Third {\n depends_on Core\n depends_on App\n}";
+        let findings = check(&[APP, &middle, third]);
+        assert_eq!(findings.len(), 2, "{findings:?}");
+        assert_eq!(findings[0].code, "SOURCE_MISSING_DIRECT_DEPENDENCY");
+        assert_eq!(findings[1].code, "SOURCE_DEPENDENCY_CYCLE");
+        assert_eq!(findings[1].message, "App -> Middle -> Third -> App");
+        assert_eq!(findings[1].uri, "file:///3-root.tdl");
+    }
+
+    #[test]
+    fn authored_predecessor_is_rejected_on_every_declaration_form() {
+        for (header, line) in [
+            ("schema S {", 0),
+            ("schema S\nholon H {\n type T", 1),
+            ("schema S\ninstance I {\n type T", 1),
+        ] {
+            let source = format!("{header}\n relationships {{\n  Predecessor -> Old\n }}\n}}");
+            let sources = BTreeMap::from([("example.tdl".into(), source)]);
+            let analyses = analyze_sources(&sources);
+            let diagnostics = &analyses[0].diagnostics;
+            assert_eq!(diagnostics.len(), 1, "{header}: {diagnostics:?}");
+            assert_eq!(diagnostics[0].code, "TDL_LOWERING");
+            assert!(diagnostics[0].message.contains("must not author Predecessor"));
+            assert_eq!(diagnostics[0].range.start.line, line);
+            assert!(diagnostics[0].range.start < diagnostics[0].range.end);
+        }
     }
 
     #[test]
@@ -329,24 +421,14 @@ instance Example {
     }
 
     #[test]
-    fn ownership_and_predecessor_still_require_binding_but_no_direct_edge() {
-        let members = "schema App
-instance Rule {
- type Schema.HolonType
- rule_of Core
-}
-holon Child {
- type Base
- relationships {
-  Predecessor -> Schema.HolonType
- }
-}";
-        assert!(check(&[MIDDLE, APP, members]).is_empty());
-        let broken = members
-            .replace("rule_of Core", "rule_of Missing")
-            .replace("Predecessor -> Schema.HolonType", "Predecessor -> Missing");
+    fn ownership_requires_a_defined_schema_but_no_direct_edge() {
+        let rule = "schema App\ninstance Rule {\n type Schema.HolonType\n rule_of Core\n}";
+        assert!(check(&[MIDDLE, APP, rule]).is_empty());
+        let broken = rule.replace("rule_of Core", "rule_of Missing");
         let findings = check(&[MIDDLE, APP, &broken]);
-        assert_eq!(findings.iter().filter(|f| f.code == "SOURCE_UNRESOLVED_REFERENCE").count(), 2);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].code, "SOURCE_UNRESOLVED_REFERENCE");
+        assert!(findings[0].message.contains("`Rule` RuleOf -> `Missing`"));
     }
 
     #[test]
@@ -366,13 +448,13 @@ instance R {
  type Schema.HolonType
  rule_of Core
  relationships {
-  Predecessor -> Old
+  Links -> Old
  }
 }";
         let findings = check(&[MIDDLE, APP, reader, rules]);
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert_eq!(findings[0].code, "SOURCE_REFERENCE_OUTSIDE_CLOSURE");
-        assert!(findings[0].message.contains("`R` Predecessor -> `Old`"));
+        assert!(findings[0].message.contains("`R` Links -> `Old`"));
         assert!(findings[0].message.contains("closure of `Core`"));
     }
 

@@ -407,6 +407,17 @@ impl R6Holon {
         self.relationships.entry(name.into()).or_default().push(LoaderTarget::Key(target.into()));
     }
 
+    fn lower_literal_relationship(&mut self, relationship: &LiteralRelationship) -> Result<()> {
+        if relationship.name == "Predecessor" {
+            return Err(anyhow!(
+                "`{}` must not author Predecessor; stage_new_version records ancestry",
+                self.key
+            ));
+        }
+        self.relationship_targets(relationship.name.clone(), relationship.targets.clone());
+        Ok(())
+    }
+
     fn relationship_targets(
         &mut self,
         name: impl Into<String>,
@@ -441,7 +452,7 @@ fn lower_r6_schema_holon(schema: &TdlSchema) -> Result<R6Holon> {
         holon.relationship("DependsOn", dependency.clone());
     }
     for relationship in &schema.literal_relationships {
-        holon.relationship_targets(relationship.name.clone(), relationship.targets.clone());
+        holon.lower_literal_relationship(relationship)?;
     }
     Ok(holon)
 }
@@ -589,7 +600,7 @@ fn lower_r6_descriptor_holon(descriptor: &TdlDescriptor, schema_name: &str) -> R
             // second, unresolved loader reference such as `AuthorOf`.
             continue;
         }
-        holon.relationship_targets(relationship.name.clone(), relationship.targets.clone());
+        holon.lower_literal_relationship(relationship)?;
     }
     if descriptor.kind == DescriptorKind::Enum && !descriptor.variants.is_empty() {
         holon.relationship_targets(
