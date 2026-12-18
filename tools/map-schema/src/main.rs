@@ -7,6 +7,7 @@ use map_schema_tool::{
     inspect_loader_facts,
     lsp::run_stdio,
     roundtrip_json_inputs,
+    source_binding::verify_source_roots,
     tdl_compiler::{
         check_input_string, check_inputs, compile_input_string, compile_inputs,
         render_check_output, type_definition_counts,
@@ -61,6 +62,13 @@ enum Commands {
         /// Output directory for the bootstrap bundle.
         #[arg(short = 'o', long = "out-dir", visible_alias = "out")]
         out_dir: PathBuf,
+    },
+
+    /// Verify key binding and direct schema dependencies across all supplied TDL roots.
+    VerifyReferences {
+        /// TDL roots analyzed together. Include every root that supplies referenced definitions.
+        #[arg(required = true)]
+        roots: Vec<PathBuf>,
     },
 
     /// Validate TDL syntax and lowering diagnostics.
@@ -150,6 +158,16 @@ fn main() -> Result<()> {
             generate_core_schema_bootstrap_bundle(&import_root, &manifest, &out_dir)?;
             println!("wrote Core Schema bootstrap bundle to {}", out_dir.display());
         }
+        Commands::VerifyReferences { roots } => {
+            let findings = verify_source_roots(&roots)?;
+            if !findings.is_empty() {
+                for finding in &findings {
+                    eprintln!("{finding}");
+                }
+                anyhow::bail!("{} source-binding findings", findings.len());
+            }
+            println!("no source-binding findings");
+        }
         Commands::Check { inputs } => {
             let diagnostics = if inputs.is_empty() {
                 if io::stdin().is_terminal() {
@@ -220,6 +238,9 @@ Commands:
 
   check [TDL_FILE_OR_DIR ...]
       Validate TDL syntax and lowering constraints without writing JSON.
+
+  verify-references TDL_ROOT ...
+      Verify key binding and direct schema dependencies across the combined sources.
 
   roundtrip-json [JSON_FILE_OR_DIR ...] --tdl-out <DIR> --json-out <DIR>
       Decompile JSON to scratch TDL, recompile that TDL to canonical JSON,

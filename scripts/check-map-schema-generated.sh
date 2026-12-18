@@ -5,6 +5,7 @@ scratch_dir="$(mktemp -d)"
 trap 'rm -rf "$scratch_dir"' EXIT
 
 npm run map-schema:check:coreschema
+npm run map-schema:verify:references
 npm run map-schema:compile -- schema-src --out-dir "$scratch_dir/imports"
 
 if ! diff -ru \

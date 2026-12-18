@@ -15,6 +15,8 @@ pub mod lsp;
 mod property_literals;
 /// Read-only authored relationship graph for source tooling.
 pub mod relationship_graph;
+/// Static binding of authored keys within each Schema's dependency closure.
+pub mod source_binding;
 /// Compiler-owned source locations joined to canonical loader facts.
 pub mod source_provenance;
 /// TDL parser, checker, and compiler entry points.
