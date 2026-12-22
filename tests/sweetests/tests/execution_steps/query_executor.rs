@@ -824,10 +824,12 @@ fn assert_related_count<T: ToRelationshipName + std::fmt::Debug + Clone>(
     assert_eq!(related_members(holon, name.clone()).len(), expected, "unexpected {name:?} count");
 }
 
+/// Compares exact identity; the abbreviated `reference_id_string` cannot tell
+/// distinct keyless transients apart.
 fn assert_same_holon(actual: &HolonReference, expected: &HolonReference, what: &str) {
     assert_eq!(
-        actual.reference_id_string(),
-        expected.reference_id_string(),
+        actual.full_reference_id_string(),
+        expected.full_reference_id_string(),
         "{what} should reference the expected holon"
     );
 }
