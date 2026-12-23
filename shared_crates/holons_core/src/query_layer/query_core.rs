@@ -116,7 +116,9 @@ use crate::descriptors::accessor_helpers::{
 use crate::descriptors::{
     classify_holon_type, require_holon_type, resolve_core_descriptor, Descriptor, HolonDescriptor,
 };
-use crate::reference_layer::{HolonReference, ReadableHolon, TransientReference, WritableHolon};
+use crate::reference_layer::{
+    DefinitionIdentity, HolonReference, ReadableHolon, TransientReference, WritableHolon,
+};
 
 /// Keys of the transient runtime records created per invocation.
 const EXECUTION_INSTANCE_KEY: &str = "execution-instance";
@@ -358,9 +360,11 @@ impl QueryExecution {
         // both `Next` and `Previous` as ZeroOrOne), which no schema or commit
         // check rejects. Terminate on the repeated expression rather than
         // looping forever; this is not a result-size guard — fan-out across a
-        // chain is expected until the predicate/operator track lands.
-        let mut visited = HashSet::new();
-        visited.insert(expression.reference_id_string());
+        // chain is expected until the predicate/operator track lands. Visits are
+        // keyed by definition identity: diagnostic reference strings abbreviate
+        // temporary ids, so distinct keyless expressions would collide.
+        let mut visited: HashSet<DefinitionIdentity> = HashSet::new();
+        visited.insert(DefinitionIdentity::for_reference(&expression, &context)?);
         // The predecessor's published schema; a root never has one.
         let mut input_schema: Option<BindingSchema> = None;
 
@@ -543,7 +547,7 @@ impl QueryExecution {
                 )?;
                 return Ok(HolonCollectionReference(result_reference));
             };
-            if !visited.insert(next.reference_id_string()) {
+            if !visited.insert(DefinitionIdentity::for_reference(&next, &context)?) {
                 return Err(HolonError::InvalidParameter(format!(
                     "QueryExpression chain revisits {} through Next; the expression graph is cyclic",
                     next.summarize()?
@@ -1340,15 +1344,31 @@ mod tests {
 
         /// An `Expand` definition navigating `relationship_name`.
         fn expand(&self, key: &str, relationship_name: &str) -> TransientReference {
-            let mut expression = self.described_as(key, Q::Expand);
-            expression
-                .with_property_value(
-                    QueryPropertyTypeName::ExpansionRelationshipName,
-                    MapString(relationship_name.to_string()),
-                )
-                .unwrap();
-            expression
+            navigating(self.described_as(key, Q::Expand), relationship_name)
         }
+
+        /// A keyless `Expand` definition navigating `relationship_name`. Keyless
+        /// transients share one abbreviated diagnostic id, so distinct ones are
+        /// told apart only by exact identity.
+        fn keyless_expand(&self, relationship_name: &str) -> TransientReference {
+            let mut expression = self.context.mutation().new_holon(None).unwrap();
+            expression.with_descriptor(self.type_descriptor(&Q::Expand.as_holon_name().0)).unwrap();
+            navigating(expression, relationship_name)
+        }
+    }
+
+    /// Sets the relationship an `Expand` definition navigates.
+    fn navigating(
+        mut expression: TransientReference,
+        relationship_name: &str,
+    ) -> TransientReference {
+        expression
+            .with_property_value(
+                QueryPropertyTypeName::ExpansionRelationshipName,
+                MapString(relationship_name.to_string()),
+            )
+            .unwrap();
+        expression
     }
 
     /// The declared element type of a result or input collection holon.
@@ -1734,10 +1754,65 @@ mod tests {
     #[test]
     fn cyclic_next_chain_terminates_with_a_contract_error() {
         let fixture = build_fixture();
+        let first = fixture.expand("first", "AuthoredBy");
+        let second = fixture.expand("second", "AuthorOf");
+        assert_cyclic_chain_terminates(&fixture, first, second);
+    }
+
+    #[test]
+    fn keyless_cyclic_next_chain_terminates_with_a_contract_error() {
+        let fixture = build_fixture();
+        let first = fixture.keyless_expand("AuthoredBy");
+        let second = fixture.keyless_expand("AuthorOf");
+        assert_cyclic_chain_terminates(&fixture, first, second);
+    }
+
+    #[test]
+    fn keyless_next_chain_runs_to_completion() {
+        let fixture = build_fixture();
+        // Distinct keyless expressions print the same abbreviated reference id;
+        // the cycle guard must not mistake the successor for a revisit.
+        let mut first = fixture.keyless_expand("AuthoredBy");
+        let second = fixture.keyless_expand("AuthorOf");
+        assert_eq!(first.reference_id_string(), second.reference_id_string());
+        chain(&mut first, &second);
+        let query = fixture.query_with_root(&first);
+        let input = fixture.collection_of("chain-input", BOOK, &[20]);
+
+        let execution = query
+            .begin_execution(&fixture.context, fixture.focal_space(), Some(input), Vec::new())
+            .unwrap();
+        let instance: HolonReference = execution.instance().clone().into();
+        execution.run().unwrap();
+
+        assert_eq!(
+            instance.property_value(QueryPropertyTypeName::ExecutionStatus).unwrap(),
+            Some(BaseValue::EnumValue(ExecutionStatus::Complete.as_enum_value()))
+        );
+        let records =
+            related_members(&instance, QueryRelationshipTypeName::ExpressionExecutions).unwrap();
+        assert_eq!(records.len(), 2, "one record per step");
+        for record in &records {
+            assert_eq!(
+                record.property_value(QueryPropertyTypeName::ExecutionStatus).unwrap(),
+                Some(BaseValue::EnumValue(ExecutionStatus::Complete.as_enum_value()))
+            );
+        }
+        assert_eq!(
+            related_members(&instance, QueryRelationshipTypeName::ExecutionResult).unwrap().len(),
+            1
+        );
+    }
+
+    /// Links `first -Next-> second -Next-> first` and checks that execution stops
+    /// at the revisit with a contract error, keeping both completed step records.
+    fn assert_cyclic_chain_terminates(
+        fixture: &Fixture,
+        mut first: TransientReference,
+        mut second: TransientReference,
+    ) {
         // `Next`/`Previous` are both ZeroOrOne, so A -> B -> A is structurally
         // legal; the walk must terminate rather than loop forever.
-        let mut first = fixture.expand("first", "AuthoredBy");
-        let mut second = fixture.expand("second", "AuthorOf");
         chain(&mut second, &first);
         chain(&mut first, &second);
         let query = fixture.query_with_root(&first);
