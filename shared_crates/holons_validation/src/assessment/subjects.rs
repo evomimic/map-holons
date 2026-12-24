@@ -7,6 +7,7 @@ use crate::{
     dispatch::{
         registration, RuleImplementation, RuleRegistration, SubjectApplicability, SubjectLevel,
     },
+    policy::{enforcement_policy, EnforcementPolicy},
     DescriptorRuleProducts, PreparedRuleSubject, ResolvedValidationBinding, RuleOutcome,
     ValidationCollector, ValidationInvocation, ValueValidationContext,
 };
@@ -105,6 +106,13 @@ pub(crate) struct PreparedBinding {
     registration: RuleRegistration,
 }
 
+#[cfg(test)]
+impl PreparedBinding {
+    pub(crate) fn rule(&self) -> &HolonReference {
+        &self.binding.rule
+    }
+}
+
 pub(crate) fn prepare_bindings(
     descriptor: &HolonReference,
     level: SubjectLevel,
@@ -154,6 +162,13 @@ pub(crate) fn prepare_bindings(
         if !compatible {
             rule_violation(collector, &binding, path, "IncompatibleValidationBinding",
                 "The selected rule needs one compatible describing family and a compatible declaring descriptor before dispatch.".into())?;
+            continue;
+        }
+        // Keep the first compatible contribution for attribution. Later bindings still
+        // undergo discovery and placement checks even when they share an obligation.
+        if enforcement_policy(name) == EnforcementPolicy::AlwaysOn
+            && result.iter().any(|prepared: &PreparedBinding| prepared.name == name)
+        {
             continue;
         }
         result.push(PreparedBinding { binding, name, registration });
