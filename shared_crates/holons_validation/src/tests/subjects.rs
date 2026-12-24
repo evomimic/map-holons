@@ -2237,26 +2237,44 @@ fn ordinary_unparented_holon_has_no_termination_finding() -> Result<(), HolonErr
 }
 
 #[test]
-fn every_builtin_rule_has_a_registration_with_explicit_deferred_implementations() {
+fn registrations_distinguish_construction_guarantees_from_missing_implementations() {
+    use crate::dispatch::RuleImplementation;
     for name in CoreValidationRuleName::all() {
-        let registration = crate::dispatch::registration(name);
+        let implementation = crate::dispatch::registration(name).implementation;
         assert_eq!(
-            registration.implementation.is_none(),
-            matches!(
-                name,
-                CoreValidationRuleName::CrossSchemaDependenciesDeclared
-                    | CoreValidationRuleName::EnumTokenNonRetroactivity
-            ),
+            implementation.is_none(),
+            name == CoreValidationRuleName::CrossSchemaDependenciesDeclared,
+            "{name:?}"
+        );
+        assert_eq!(
+            matches!(implementation, Some(RuleImplementation::GuaranteedByConstruction)),
+            name == CoreValidationRuleName::EnumTokenNonRetroactivity,
             "{name:?}"
         );
     }
 }
 
 #[test]
-fn unsupported_bindings_prepare_no_family_reads() -> Result<(), HolonError> {
+fn historical_enum_guarantee_is_discovered_without_dispatch() -> Result<(), HolonError> {
+    let mut fixture = readiness_fixture()?;
+    let key = CoreValidationRuleName::EnumTokenNonRetroactivity.as_str();
+    fixture.node(key)?;
+    fixture.link("Contract", CoreRelationshipTypeName::ValidationBindings, key)?;
+    let mut subject = fixture.staged_subject("historical-binding")?;
+    subject.with_property_value("Title", "ready")?;
+    let assessment = assess_commit_candidates(&fixture.context, &[subject])?;
+    assert!(assessment.observations.discovered_rule_keys.contains(key));
+    assert!(!assessment.observations.dispatched_rule_keys.contains(key));
+    assert!(assessment.report.is_accepted(), "{:?}", assessment.report);
+    Ok(())
+}
+
+#[test]
+fn non_executable_bindings_prepare_no_family_reads() -> Result<(), HolonError> {
     use holons_core::EffectiveRelationshipMember;
     for key in [
         "Extension.ValidationRule",
+        CoreValidationRuleName::EnumTokenNonRetroactivity.as_str(),
         CoreValidationRuleName::CrossSchemaDependenciesDeclared.as_str(),
     ] {
         for describers in [0, 1, 2] {
@@ -2665,6 +2683,10 @@ fn registrations_match_independent_core_placement_expectations() {
         ),
         (
             "BaseValueKindMatchesEnum.ValidationRule",
+            ("EnumValueValidationRule.HolonType", "EnumValueType.ValueType", Value),
+        ),
+        (
+            "EnumTokenNonRetroactivity.ValidationRule",
             ("EnumValueValidationRule.HolonType", "EnumValueType.ValueType", Value),
         ),
         (

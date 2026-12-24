@@ -5,7 +5,8 @@ use crate::{
     commitments::required_key,
     diagnostics::{finding, rule_violation},
     dispatch::{
-        registration, RuleImplementation, RuleRegistration, SubjectApplicability, SubjectLevel,
+        binding_support, BindingSupport, RuleImplementation, RuleRegistration,
+        SubjectApplicability, SubjectLevel,
     },
     policy::{enforcement_policy, EnforcementPolicy},
     DescriptorRuleProducts, PreparedRuleSubject, ResolvedValidationBinding, RuleOutcome,
@@ -44,11 +45,8 @@ impl BindingRoleMemo {
         for contribution in contributions {
             // Unsupported or malformed keys need no placement inputs. Required key errors
             // are still returned when the binding itself is consumed.
-            let Some(registration) = required_key(&contribution.member)
-                .ok()
-                .and_then(|key| CoreValidationRuleName::from_key(&key))
-                .map(registration)
-                .filter(|registration| registration.implementation.is_some())
+            let Some(BindingSupport::Executable(_, registration)) =
+                required_key(&contribution.member).ok().as_deref().map(binding_support)
             else {
                 continue;
             };
@@ -128,19 +126,20 @@ pub(crate) fn prepare_bindings(
         let binding = ResolvedValidationBinding::from(contribution);
         let key = required_key(&binding.rule)?;
         collector.observations.discovered_rule_keys.insert(key.clone());
-        let registered = CoreValidationRuleName::from_key(&key)
-            .map(|name| (name, registration(name)))
-            .filter(|(_, registration)| registration.implementation.is_some());
-        let Some((name, registration)) = registered else {
-            finding(
-                collector,
-                CommitValidationViolationKind::UnsupportedValidationRule,
-                Some(key),
-                path,
-                Some(binding.declaring_descriptor.holon().reference_id_string()),
-                "Mandatory validation binding has no registered handler.".into(),
-            );
-            continue;
+        let (name, registration) = match binding_support(&key) {
+            BindingSupport::Executable(name, registration) => (name, registration),
+            BindingSupport::Guaranteed => continue,
+            BindingSupport::Unsupported => {
+                finding(
+                    collector,
+                    CommitValidationViolationKind::UnsupportedValidationRule,
+                    Some(key),
+                    path,
+                    Some(binding.declaring_descriptor.holon().reference_id_string()),
+                    "Mandatory validation binding has no registered handler.".into(),
+                );
+                continue;
+            }
         };
         match registration.applicability {
             SubjectApplicability::AnySubject => {}

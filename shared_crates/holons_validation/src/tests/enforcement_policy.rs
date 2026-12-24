@@ -128,3 +128,12 @@ fn historical_bindings_prepare_once_only_for_always_on_rules() -> Result<(), Hol
     }
     Ok(())
 }
+
+#[test]
+fn every_always_on_rule_has_an_implementation_or_guarantee() {
+    for rule in CoreValidationRuleName::all() {
+        if enforcement_policy(rule) == AlwaysOn {
+            assert!(crate::dispatch::registration(rule).implementation.is_some(), "{rule:?}");
+        }
+    }
+}

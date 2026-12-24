@@ -66,6 +66,8 @@ impl StaticConstraintEvaluator {
 /// Execution route selected by a built-in rule's registration.
 #[derive(Clone, Copy)]
 pub(crate) enum RuleImplementation {
+    /// Exact-version references preserve historical interpretation without an evaluator.
+    GuaranteedByConstruction,
     Subject(StaticRuleHandler),
     DescriptorProduct,
     ContractGuard,
@@ -81,6 +83,7 @@ pub(crate) enum SubjectApplicability {
 /// Implementation semantics of one rule key; these fields confer no definition identity.
 #[derive(Clone, Copy)]
 pub(crate) struct RuleRegistration {
+    /// None means no implementation is available.
     pub implementation: Option<RuleImplementation>,
     pub level: SubjectLevel,
     pub family: CoreDefinitionRole,
@@ -89,6 +92,26 @@ pub(crate) struct RuleRegistration {
     pub code: &'static str,
     pub prerequisite: bool,
     pub applicability: SubjectApplicability,
+}
+
+/// Only executable bindings need family and placement evidence.
+pub(crate) enum BindingSupport {
+    Executable(CoreValidationRuleName, RuleRegistration),
+    Guaranteed,
+    Unsupported,
+}
+
+/// Distinguishes historical bindings that require no execution from unsupported rules.
+pub(crate) fn binding_support(key: &str) -> BindingSupport {
+    let Some(name) = CoreValidationRuleName::from_key(key) else {
+        return BindingSupport::Unsupported;
+    };
+    let registration = registration(name);
+    match registration.implementation {
+        Some(RuleImplementation::GuaranteedByConstruction) => BindingSupport::Guaranteed,
+        Some(_) => BindingSupport::Executable(name, registration),
+        None => BindingSupport::Unsupported,
+    }
 }
 
 /// Supplies all built-in rule metadata without resolving a catalog of definitions.
@@ -209,7 +232,7 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             applicability: SubjectApplicability::AnySubject,
         },
         EnumTokenNonRetroactivity => RuleRegistration {
-            implementation: None,
+            implementation: Some(GuaranteedByConstruction),
             level: Value,
             family: Role::EnumValueValidationRule,
             declaring: Role::EnumValueType,

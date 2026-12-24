@@ -469,13 +469,13 @@ impl DescriptorPackages {
                     if matches!(role, Governing | Property | Value) {
                         definitions[&identity].bindings_prepared.set(true);
                         for entry in schema.contributions(R::ValidationBindings) {
-                            // Reject unknown keys without acquiring family or declaring-role inputs.
-                            if crate::commitments::required_key(&entry.member)
-                                .ok()
-                                .and_then(|key| type_names::CoreValidationRuleName::from_key(&key))
-                                .map(crate::dispatch::registration)
-                                .is_some_and(|r| r.implementation.is_some())
-                            {
+                            if matches!(
+                                crate::commitments::required_key(&entry.member)
+                                    .ok()
+                                    .as_deref()
+                                    .map(crate::dispatch::binding_support),
+                                Some(crate::dispatch::BindingSupport::Executable(..))
+                            ) {
                                 pending.push_back((entry.member.clone(), Binding));
                                 pending.push_back((entry.declared_on.clone(), Evidence));
                             } else {
