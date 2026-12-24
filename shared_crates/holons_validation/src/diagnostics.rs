@@ -13,7 +13,7 @@ use crate::ResolvedValidationBinding;
 pub struct ValidationObservations {
     /// Effective rule keys discovered, including unsupported commitments.
     pub discovered_rule_keys: BTreeSet<String>,
-    /// Rule keys whose compatible handlers actually ran.
+    /// Rules dispatched through bindings and checks that reported without a binding.
     pub dispatched_rule_keys: BTreeSet<String>,
     /// Number of effective constraints reached during subject evaluation.
     pub effective_constraint_count: usize,
@@ -137,6 +137,25 @@ pub(crate) fn finding(
         descriptor_identity,
         message,
     });
+}
+
+/// The rule supplies identity even when no compatible binding supplies provenance.
+pub(crate) fn rule_finding(
+    collector: &mut ValidationCollector,
+    rule: type_names::CoreValidationRuleName,
+    binding: Option<&ResolvedValidationBinding>,
+    path: &ValidationSubjectPath,
+    kind: CommitValidationViolationKind,
+    message: String,
+) {
+    finding(
+        collector,
+        kind,
+        Some(rule.as_str().into()),
+        path,
+        binding.map(declaring_identity),
+        message,
+    );
 }
 
 pub(crate) fn rule_violation(

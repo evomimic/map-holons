@@ -2394,40 +2394,159 @@ fn wrong_declaring_role_and_native_kind_prevent_dispatch() -> Result<(), HolonEr
 }
 
 #[test]
-fn prerequisite_products_remain_reported_without_compatible_bindings() -> Result<(), HolonError> {
+fn unbound_descriptor_products_reject_under_their_own_rules() -> Result<(), HolonError> {
     use CoreValidationRuleName::*;
     let fixture = readiness_fixture()?;
-    let subject = fixture.nodes["Contract"].clone();
-    let mut products = DescriptorRuleProducts::new(fixture.diagnoses());
-    let prerequisites = [
+    let subject = &fixture.nodes["Contract"];
+    for (name, expected_code) in [
+        (ConcreteDescribingType, "DS-CONFORM-001"),
         (AtMostOneDirectParent, "DS-STRUCT-002"),
+        (AbstractPropertyParent, "DS-STRUCT-006"),
         (AcyclicExtendsLineage, "DS-STRUCT-003"),
         (ExtendsLineageTerminatesAtTypeDescriptor, "DS-STRUCT-004"),
         (UniqueTypeDescriptorRoot, "DS-STRUCT-005"),
+        (LocalInstanceKindAnchorDesignation, "DS-KIND-001"),
+        (InstanceKindAnchorsAreAbstract, "DS-KIND-002"),
+        (TypeDescriptorRootKindException, "DS-KIND-003"),
         (DescribingCategoryCompatibility, "DS-KIND-004"),
         (DescriptorMetaTypeCorrespondence, "DS-KIND-005"),
+        (NoInheritedMemberRedeclaration, "DS-CONTRACT-001"),
+        (UniqueSemanticMemberNames, "DS-CONTRACT-002"),
+        (WellFormedEffectiveMemberDefinitions, "DS-CONTRACT-003"),
+        (ContractMemberKindCompatibility, "DS-CONTRACT-004"),
+        (InheritedValueConstraintNonRelaxation, "DS-CONSTRAINT-001"),
+    ] {
+        let mut products = DescriptorRuleProducts::new(fixture.diagnoses());
+        products.violation(name, "violation".into());
+        products.unresolved(name, "unusable input".into());
+        let mut collector = ValidationCollector::default();
+        crate::assessment::subjects::dispatch_descriptor(&[], &products, subject, &mut collector);
+        assert!(collector.observations().dispatched_rule_keys.contains(name.as_str()));
+        let report = collector.into_report();
+        assert!(!report.is_accepted(), "{name:?}");
+        assert_eq!(report.violation_count(), 2);
+        for finding in &report.violations {
+            assert_eq!(finding.rule_key.as_deref(), Some(name.as_str()));
+            assert!(finding.descriptor_identity.is_none());
+        }
+        assert_eq!(
+            report.violations[0].kind,
+            CommitValidationViolationKind::RuleViolation { code: expected_code.into() }
+        );
+        assert_eq!(
+            report.violations[1].kind,
+            CommitValidationViolationKind::UnresolvedLocalDependency
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn staged_descriptor_findings_are_independent_of_binding_count() -> Result<(), HolonError> {
+    use holons_core::HolonCollection;
+    use CoreRelationshipTypeName as R;
+    use CoreValidationRuleName::*;
+
+    let rules = [
+        (LocalInstanceKindAnchorDesignation, "DS-KIND-001"),
+        (WellFormedEffectiveMemberDefinitions, "DS-CONTRACT-003"),
     ];
-    for (name, _) in prerequisites {
-        products.violation(name, "prerequisite violation".into());
+    for (count, incompatible) in [(0, false), (1, false), (2, false), (1, true)] {
+        let mut fixture = readiness_fixture()?;
+        fixture.nodes.get_mut("Title.PropertyType").unwrap().remove_property_value("TypeName")?;
+        if incompatible {
+            for (rule, _) in rules {
+                let family = fixture.nodes["HolonValidationRule.HolonType"].clone();
+                fixture
+                    .nodes
+                    .get_mut(rule.as_str())
+                    .unwrap()
+                    .remove_related_holons(R::DescribedBy, vec![family])?;
+            }
+        }
+        let fixture = fixture.saved_snapshot()?;
+        let mut bindings = HolonCollection::new_transient();
+        for (rule, _) in rules {
+            if count > 0 {
+                bindings.add_references(vec![fixture.nodes[rule.as_str()].clone()])?;
+            }
+            if count == 2 {
+                let successor = fixture.stage_update_of_with(rule.as_str(), |_| Ok(()))?;
+                bindings.add_references(vec![successor.into()])?;
+            }
+        }
+        let governor: HolonReference = fixture
+            .stage_update_of_with("MetaTypeDescriptor.HolonType", |model| {
+                super::support::replace_relationship(
+                    model.relationships.as_mut().unwrap(),
+                    R::ValidationBindings.as_relationship_name(),
+                    bindings,
+                )
+            })?
+            .into();
+        let mut descriptor =
+            fixture.context.mutation().new_holon(Some("IncompleteDescriptor".into()))?;
+        for (edge, target) in [
+            (R::DescribedBy, &governor),
+            (R::Extends, &fixture.nodes["HolonType.TypeDescriptor"]),
+            (R::InstanceProperties, &fixture.nodes["Title.PropertyType"]),
+        ] {
+            descriptor.add_related_holons(edge, vec![target.clone()])?;
+        }
+        let candidate = fixture.context.mutation().stage_new_holon(descriptor)?;
+        let report = assess_commit_candidates(&fixture.context, &[candidate])?.report;
+        for (rule, expected) in rules {
+            let findings: Vec<_> = report
+                .violations
+                .iter()
+                .filter(|f| f.rule_key.as_deref() == Some(rule.as_str()))
+                .collect();
+            assert_eq!(findings.len(), 1 + usize::from(incompatible), "{rule:?}: {report:#?}");
+            let by_code = |code: &str| {
+                let kind = CommitValidationViolationKind::RuleViolation { code: code.into() };
+                findings.iter().find(|finding| finding.kind == kind)
+            };
+            let violation = by_code(expected).expect("descriptor violation");
+            assert_eq!(
+                violation.descriptor_identity,
+                (count > 0 && !incompatible).then(|| governor.reference_id_string())
+            );
+            assert_eq!(by_code("IncompatibleValidationBinding").is_some(), incompatible);
+        }
     }
-    products.unresolved(DescribingCategoryCompatibility, "unresolved prerequisite".into());
-    products.violation(LocalInstanceKindAnchorDesignation, "not a prerequisite".into());
-    let mut collector = ValidationCollector::default();
-    crate::assessment::subjects::dispatch_descriptor(&[], &products, &subject, &mut collector)?;
-    let report = collector.into_report();
-    assert_eq!(report.violation_count(), 8);
-    assert!(report.violations.iter().any(|finding| finding.rule_key.as_deref()
-        == Some(LocalInstanceKindAnchorDesignation.as_str())
-        && finding.kind == CommitValidationViolationKind::UnresolvedLocalDependency));
-    for (name, expected_code) in prerequisites {
-        assert!(report.violations.iter().any(|finding| finding.rule_key.as_deref() == Some(name.as_str())
-            && matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == expected_code)));
+    Ok(())
+}
+
+#[test]
+fn saved_governor_defects_are_aggregated_once_across_consumers() -> Result<(), HolonError> {
+    let mut fixture = readiness_fixture()?;
+    let value = fixture.nodes["StringValueType.ValueType"].clone();
+    fixture
+        .nodes
+        .get_mut("Title.PropertyType")
+        .unwrap()
+        .remove_related_holons(CoreRelationshipTypeName::ValueType, vec![value])?;
+    let fixture = fixture.saved_snapshot()?;
+    let mut candidates = Vec::new();
+    for key in ["first", "second"] {
+        let mut input = fixture.context.mutation().new_holon(Some(key.into()))?;
+        input.add_related_holons(
+            CoreRelationshipTypeName::DescribedBy,
+            vec![fixture.nodes["Contract"].clone()],
+        )?;
+        candidates.push(fixture.context.mutation().stage_new_holon(input)?);
     }
-    assert!(report
-        .violations
-        .iter()
-        .any(|finding| finding.kind == CommitValidationViolationKind::UnresolvedLocalDependency));
-    assert!(report.violations.iter().all(|finding| finding.descriptor_identity.is_none()));
+    let report = assess_commit_candidates(&fixture.context, &candidates)?.report;
+    assert_eq!(
+        report
+            .violations
+            .iter()
+            .filter(|f| f.kind == CommitValidationViolationKind::UnresolvedLocalDependency
+                && f.message.contains("Saved governing contract"))
+            .count(),
+        1
+    );
+    assert!(!report.violations.iter().any(|f| matches!(&f.kind, CommitValidationViolationKind::RuleViolation { code } if code.starts_with("DS-CONTRACT-"))));
     Ok(())
 }
 
@@ -2468,12 +2587,7 @@ fn direct_descriptor_dispatch_preserves_binding_provenance_and_diagnostic_kinds(
     let mut products = DescriptorRuleProducts::new(fixture.diagnoses());
     products.violation(name, "multiple parents".into());
     products.unresolved(name, "unresolved input".into());
-    crate::assessment::subjects::dispatch_descriptor(
-        &bindings,
-        &products,
-        subject,
-        &mut collector,
-    )?;
+    crate::assessment::subjects::dispatch_descriptor(&bindings, &products, subject, &mut collector);
     let report = collector.into_report();
     assert_eq!(report.violation_count(), 2, "fallback must not duplicate dispatched products");
     assert!(
@@ -3419,7 +3533,7 @@ fn property_extension_requires_an_abstract_parent() -> Result<(), HolonError> {
                 &products,
                 &subject,
                 &mut collector,
-            )?;
+            );
             assert!(collector
                 .into_report()
                 .violations

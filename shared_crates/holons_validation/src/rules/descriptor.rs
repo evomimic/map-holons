@@ -13,15 +13,14 @@ use holons_core::{
         same_definition, ContractContributions, DescriptorKindSemantics, ExtendsLineageDefect,
         KindResolutionError, StructuralPrerequisites,
     },
-    Descriptor, HolonReference, ReadableHolon,
+    HolonReference, ReadableHolon,
 };
 use type_names::{
     CoreDefinitionRole, CorePropertyTypeName, CoreRelationshipTypeName, CoreValidationRuleName,
 };
 
-use crate::commitments::required_key;
-use crate::diagnostics::{finding, rule_violation};
-use crate::{ResolvedValidationBinding, RuleOutcome, ValidationCollector};
+use crate::diagnostics::rule_finding;
+use crate::{ResolvedValidationBinding, ValidationCollector};
 
 #[derive(Clone, Copy, Debug)]
 enum DiagnosticKind {
@@ -64,7 +63,7 @@ impl Default for ContractInterpretation {
 }
 
 /// Findings prepared from kernel products, keyed by their canonical rule identity.
-/// Each bound handler translates only its own entries into the common finding model.
+/// Each rule translates only its own entries into the common finding model.
 /// Prepare each family once per subject, using the same unchanged input
 /// snapshot that supplied its kernel products. Discard the products on a read error.
 #[derive(Clone)]
@@ -695,79 +694,31 @@ impl DescriptorRuleProducts {
         !self.diagnostics.is_empty()
     }
 
-    /// Universal prerequisites remain reachable without bindings. Other diagnosed defects
-    /// explain why mandatory assessment could not complete when their handler is unavailable.
-    /// A defect never makes another candidate's acceptance a prerequisite.
-    pub(crate) fn emit_prerequisites(
-        &self,
-        path: &core_types::ValidationSubjectPath,
-        dispatched: &std::collections::HashSet<CoreValidationRuleName>,
-        collector: &mut ValidationCollector,
-    ) {
-        for rule in CoreValidationRuleName::all() {
-            let registration = crate::dispatch::registration(rule);
-            if dispatched.contains(&rule) {
-                continue;
-            }
-            for diagnostic in self.diagnostics.get(&rule).into_iter().flatten() {
-                let kind = if !registration.prerequisite {
-                    CommitValidationViolationKind::UnresolvedLocalDependency
-                } else {
-                    match diagnostic.kind {
-                        DiagnosticKind::Violation => CommitValidationViolationKind::RuleViolation {
-                            code: registration.code.into(),
-                        },
-                        DiagnosticKind::UnresolvedDependency => {
-                            CommitValidationViolationKind::UnresolvedLocalDependency
-                        }
-                    }
-                };
-                finding(
-                    collector,
-                    kind,
-                    Some(rule.as_str().into()),
-                    path,
-                    None,
-                    if registration.prerequisite {
-                        diagnostic.message.clone()
-                    } else {
-                        format!(
-                            "Cannot complete {} without a compatible mandatory binding: {}",
-                            rule.as_str(),
-                            diagnostic.message
-                        )
-                    },
-                );
-            }
-        }
+    /// Preserve canonical rule order for diagnostics without a compatible binding.
+    pub(crate) fn rules_with_findings(&self) -> impl Iterator<Item = CoreValidationRuleName> + '_ {
+        self.diagnostics.keys().copied()
     }
 
+    /// A missing binding affects provenance only. Unusable inputs remain dependencies.
     pub(crate) fn emit(
         &self,
         rule: CoreValidationRuleName,
-        code: &str,
-        binding: &ResolvedValidationBinding,
+        binding: Option<&ResolvedValidationBinding>,
         path: &core_types::ValidationSubjectPath,
         collector: &mut ValidationCollector,
-    ) -> Result<RuleOutcome, HolonError> {
+    ) {
+        collector.observations.dispatched_rule_keys.insert(rule.as_str().into());
         for diagnostic in self.diagnostics.get(&rule).into_iter().flatten() {
-            match diagnostic.kind {
-                DiagnosticKind::Violation => {
-                    rule_violation(collector, binding, path, code, diagnostic.message.clone())?;
-                }
+            let kind = match diagnostic.kind {
+                DiagnosticKind::Violation => CommitValidationViolationKind::RuleViolation {
+                    code: crate::dispatch::registration(rule).code.into(),
+                },
                 DiagnosticKind::UnresolvedDependency => {
-                    finding(
-                        collector,
-                        CommitValidationViolationKind::UnresolvedLocalDependency,
-                        Some(required_key(&binding.rule)?),
-                        path,
-                        Some(binding.declaring_descriptor.holon().reference_id_string()),
-                        diagnostic.message.clone(),
-                    );
+                    CommitValidationViolationKind::UnresolvedLocalDependency
                 }
-            }
+            };
+            rule_finding(collector, rule, binding, path, kind, diagnostic.message.clone());
         }
-        Ok(RuleOutcome::Continue)
     }
 }
 

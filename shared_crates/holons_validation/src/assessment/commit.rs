@@ -716,7 +716,7 @@ fn assess_candidate(
         &subject.products,
         &subject.subject,
         collector,
-    )?;
+    );
     let inputs = crate::assessment::phases::observe_operation(
         observer,
         "InterpretationGuards",

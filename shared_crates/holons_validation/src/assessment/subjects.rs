@@ -242,27 +242,23 @@ pub(crate) fn dispatch_descriptor(
     products: &DescriptorRuleProducts,
     subject: &HolonReference,
     collector: &mut ValidationCollector,
-) -> Result<(), HolonError> {
+) {
+    let path = path(subject);
     let mut dispatched = HashSet::new();
     for prepared in bindings {
-        if !matches!(
+        if matches!(
             prepared.registration.implementation,
             Some(RuleImplementation::DescriptorProduct)
         ) {
-            continue;
+            dispatched.insert(prepared.name);
+            products.emit(prepared.name, Some(&prepared.binding), &path, collector);
         }
-        collector.observations.dispatched_rule_keys.insert(prepared.name.as_str().into());
-        dispatched.insert(prepared.name);
-        products.emit(
-            prepared.name,
-            prepared.registration.code,
-            &prepared.binding,
-            &path(subject),
-            collector,
-        )?;
     }
-    products.emit_prerequisites(&path(subject), &dispatched, collector);
-    Ok(())
+    for rule in products.rules_with_findings() {
+        if !dispatched.contains(&rule) {
+            products.emit(rule, None, &path, collector);
+        }
+    }
 }
 
 fn dispatch_subject(

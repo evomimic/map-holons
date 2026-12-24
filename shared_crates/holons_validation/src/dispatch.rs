@@ -90,7 +90,6 @@ pub(crate) struct RuleRegistration {
     pub declaring: CoreDefinitionRole,
     pub native_kind: Option<BaseValueKind>,
     pub code: &'static str,
-    pub prerequisite: bool,
     pub applicability: SubjectApplicability,
 }
 
@@ -128,7 +127,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::PropertyType,
             native_kind: None,
             code: "DS-PROP-001",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         PropertyValueConformance => RuleRegistration {
@@ -138,7 +136,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::PropertyType,
             native_kind: None,
             code: "DS-PROP-002",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         NoUndescribedProperties => RuleRegistration {
@@ -148,7 +145,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::HolonType,
             native_kind: None,
             code: "DS-PROP-003",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         KeyUniqueness => RuleRegistration {
@@ -158,7 +154,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::HolonType,
             native_kind: None,
             code: "DS-KEY-006",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         BaseValueKindMatchesString => RuleRegistration {
@@ -168,7 +163,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::StringValueType,
             native_kind: Some(BaseValueKind::String),
             code: "BaseValueKindMismatch",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         BaseValueKindMatchesInteger => RuleRegistration {
@@ -178,7 +172,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::IntegerValueType,
             native_kind: Some(BaseValueKind::Integer),
             code: "BaseValueKindMismatch",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         BaseValueKindMatchesBoolean => RuleRegistration {
@@ -188,7 +181,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::BooleanValueType,
             native_kind: Some(BaseValueKind::Boolean),
             code: "BaseValueKindMismatch",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         BaseValueKindMatchesBytes => RuleRegistration {
@@ -198,7 +190,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::BytesValueType,
             native_kind: Some(BaseValueKind::Bytes),
             code: "BaseValueKindMismatch",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         BaseValueKindMatchesEnum => RuleRegistration {
@@ -208,7 +199,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::EnumValueType,
             native_kind: Some(BaseValueKind::Enum),
             code: "BaseValueKindMismatch",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         EnumTokenMembership => RuleRegistration {
@@ -218,7 +208,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::EnumValueType,
             native_kind: Some(BaseValueKind::Enum),
             code: "DS-ENUM-002",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         EnumMemberNamesUnique => RuleRegistration {
@@ -228,7 +217,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaEnumValueType,
             native_kind: None,
             code: "DS-ENUM-001",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         // Exact-version references preserve the interpretation of historical enum tokens.
@@ -239,7 +227,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::EnumValueType,
             native_kind: Some(BaseValueKind::Enum),
             code: "DS-ENUM-003",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         DefaultsRequireRequiredProperties => RuleRegistration {
@@ -251,7 +238,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaPropertyType,
             native_kind: None,
             code: "DS-DEFAULT-001",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         DefaultValueConformance => RuleRegistration {
@@ -263,7 +249,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaPropertyType,
             native_kind: None,
             code: "DS-DEFAULT-002",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         ConcreteDescribingType => RuleRegistration {
@@ -273,7 +258,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::HolonType,
             native_kind: None,
             code: "DS-CONFORM-001",
-            prerequisite: true,
             applicability: SubjectApplicability::AnySubject,
         },
         UniquePropertyMemberBinding => RuleRegistration {
@@ -283,7 +267,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::HolonType,
             native_kind: None,
             code: "DS-BIND-001",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         AbstractMemberMinimumEnforcement => RuleRegistration {
@@ -295,7 +278,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-CONFORM-002",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
 
@@ -306,7 +288,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-STRUCT-002",
-            prerequisite: true,
             applicability: SubjectApplicability::AnySubject,
         },
         AbstractPropertyParent => RuleRegistration {
@@ -316,7 +297,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-STRUCT-006",
-            prerequisite: true,
             applicability: SubjectApplicability::AnySubject,
         },
         AcyclicExtendsLineage => RuleRegistration {
@@ -326,7 +306,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-STRUCT-003",
-            prerequisite: true,
             applicability: SubjectApplicability::AnySubject,
         },
         ExtendsLineageTerminatesAtTypeDescriptor => RuleRegistration {
@@ -336,7 +315,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-STRUCT-004",
-            prerequisite: true,
             applicability: SubjectApplicability::AnySubject,
         },
         UniqueTypeDescriptorRoot => RuleRegistration {
@@ -346,7 +324,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-STRUCT-005",
-            prerequisite: true,
             applicability: SubjectApplicability::AnySubject,
         },
         LocalInstanceKindAnchorDesignation => RuleRegistration {
@@ -356,7 +333,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-KIND-001",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         InstanceKindAnchorsAreAbstract => RuleRegistration {
@@ -366,7 +342,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-KIND-002",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         TypeDescriptorRootKindException => RuleRegistration {
@@ -376,7 +351,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-KIND-003",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         DescribingCategoryCompatibility => RuleRegistration {
@@ -386,7 +360,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::HolonType,
             native_kind: None,
             code: "DS-KIND-004",
-            prerequisite: true,
             applicability: SubjectApplicability::AnySubject,
         },
         DescriptorMetaTypeCorrespondence => RuleRegistration {
@@ -396,7 +369,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::HolonType,
             native_kind: None,
             code: "DS-KIND-005",
-            prerequisite: true,
             applicability: SubjectApplicability::AnySubject,
         },
         NoInheritedMemberRedeclaration => RuleRegistration {
@@ -406,7 +378,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-CONTRACT-001",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         UniqueSemanticMemberNames => RuleRegistration {
@@ -416,7 +387,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-CONTRACT-002",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         WellFormedEffectiveMemberDefinitions => RuleRegistration {
@@ -426,7 +396,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-CONTRACT-003",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         ContractMemberKindCompatibility => RuleRegistration {
@@ -436,7 +405,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-CONTRACT-004",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         InheritedValueConstraintNonRelaxation => RuleRegistration {
@@ -446,7 +414,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::MetaTypeDescriptor,
             native_kind: None,
             code: "DS-CONSTRAINT-001",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         SchemaDependenciesAcyclic => RuleRegistration {
@@ -458,7 +425,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::Schema,
             native_kind: None,
             code: "DS-SCHEMA-001",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
         CrossSchemaDependenciesDeclared => RuleRegistration {
@@ -468,7 +434,6 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             declaring: Role::HolonType,
             native_kind: None,
             code: "DS-SCHEMA-002",
-            prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
     }
