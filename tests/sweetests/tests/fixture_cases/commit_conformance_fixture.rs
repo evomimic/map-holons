@@ -1,9 +1,66 @@
-use super::{described_instance_helpers::saved, enum_default_helpers::*};
+use super::{
+    described_instance_helpers::saved, enum_default_helpers::*,
+    schema_authoring_helpers::stage_definition,
+};
+use holons_core::core_shared_objects::holon::ValidationState;
 use holons_prelude::prelude::*;
 use holons_test::*;
 
 pub fn commit_conformance_fixture() -> Result<DancesTestCase, HolonError> {
     let mut init = start("Holon conformance")?;
+    // Extends establishes a descriptor even when no describing type supplies bindings.
+    let parent = saved(
+        &init.fixture_context,
+        &mut init.test_case,
+        &mut init.fixture_holons,
+        "HolonType.TypeDescriptor",
+    )?;
+    let owner = saved(
+        &init.fixture_context,
+        &mut init.test_case,
+        &mut init.fixture_holons,
+        "BookAuthorInverseSchema",
+    )?;
+    let descriptor = stage_definition(
+        &init.fixture_context,
+        &mut init.test_case,
+        &mut init.fixture_holons,
+        "ConformanceAcceptance.Undescribed",
+        PropertyMap::new(),
+        &[("Extends", &parent), ("ComponentOf", &owner)],
+    )?;
+    init.test_case.add_commit_step(
+        &mut init.fixture_holons,
+        ExpectedCommitStatus::Rejected,
+        None,
+        None,
+    )?;
+    init.test_case.add_verify_commit_rejection_step(
+        vec![ExpectedRejectedHolon {
+            token: descriptor.clone(),
+            validation_state: ValidationState::NoDescriptor,
+            findings: vec![
+                ExpectedValidationFinding {
+                    kind: core_types::CommitValidationViolationKind::NoDescriptor.into(),
+                    rule_key: None,
+                    subject: ExpectedValidationSubject::Holon,
+                },
+                finding(
+                    "DS-KIND-001",
+                    "LocalInstanceKindAnchorDesignation",
+                    ExpectedValidationSubject::Holon,
+                ),
+            ],
+        }],
+        MapInteger(2),
+        None,
+    )?;
+    init.test_case.add_abandon_staged_changes_step(
+        &mut init.fixture_holons,
+        descriptor,
+        None,
+        None,
+    )?;
     let string = saved(
         &init.fixture_context,
         &mut init.test_case,

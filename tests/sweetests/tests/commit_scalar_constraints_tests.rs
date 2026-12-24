@@ -88,7 +88,7 @@ async fn scalar_create_rejection_and_clean_bootstrap() {
         );
     }
     // The vocabulary guard attributes this rule only when a populated name is ambiguous,
-    // and the retained historical-token rule has no implementation.
+    // and exact-version references guarantee historical token interpretation without dispatch.
     for rule in [Rule::UniquePropertyMemberBinding, Rule::EnumTokenNonRetroactivity] {
         assert!(
             !dispatched.contains(&rule.as_str()),

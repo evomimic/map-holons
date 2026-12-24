@@ -102,7 +102,7 @@ impl DescriptorRuleProducts {
     /// Translate every drained subject-lineage defect, independently of classification.
     /// A rootless non-root holon is not a descriptor by kernel classification;
     /// incompatible meta-type selection is handled separately by DS-KIND-005.
-    /// Governing-descriptor diagnosis is assessed separately by the prerequisite pass.
+    /// Structural preparation diagnoses the governing descriptor separately.
     pub fn prepare_structure(&mut self, prerequisites: &StructuralPrerequisites) {
         use CoreValidationRuleName::*;
         let lineage = &prerequisites.subject_lineage;

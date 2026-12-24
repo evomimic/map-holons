@@ -3526,7 +3526,7 @@ fn property_extension_requires_an_abstract_parent() -> Result<(), HolonError> {
                 matches!(&findings[0].kind, CommitValidationViolationKind::RuleViolation { code } if code == "DS-STRUCT-006")
             );
             assert!(findings[0].message.contains("only abstract property descriptors"));
-            // This prerequisite cannot be bypassed by omitting a validation binding.
+            // The abstract-parent check also applies without a validation binding.
             let mut collector = ValidationCollector::default();
             crate::assessment::subjects::dispatch_descriptor(
                 &[],

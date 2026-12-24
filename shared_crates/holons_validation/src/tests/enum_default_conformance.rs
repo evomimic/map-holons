@@ -738,7 +738,7 @@ fn abstract_describer_has_one_conformance_finding() -> Result<(), HolonError> {
     Ok(())
 }
 
-fn contract_guard_fixture(
+pub(super) fn contract_guard_fixture(
     binding_count: usize,
     extra_members: &[(&str, &str)],
 ) -> Result<Fixture, HolonError> {

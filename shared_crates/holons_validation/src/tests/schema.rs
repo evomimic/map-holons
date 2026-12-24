@@ -425,7 +425,7 @@ fn commit_assessment_operational_failure_preserves_prior_outcomes() -> Result<()
     Ok(())
 }
 
-fn cyclic_owner_fixture(binding_count: usize) -> Result<Fixture, HolonError> {
+pub(super) fn cyclic_owner_fixture(binding_count: usize) -> Result<Fixture, HolonError> {
     use CoreRelationshipTypeName as R;
     let mut fixture = readiness_fixture()?;
     prepare_meta_contract(&mut fixture)?;

@@ -1,5 +1,6 @@
-use super::support::readiness_fixture;
+use super::support::{readiness_fixture, Fixture};
 use crate::{
+    assess_commit_candidates,
     assessment::{
         descriptor_package::DescriptorPackages,
         schema_view::SchemaWorkset,
@@ -8,10 +9,13 @@ use crate::{
     },
     dispatch::SubjectLevel,
     policy::{enforcement_policy, EnforcementPolicy::*},
-    ValidationCollector, ValueValidationContext,
+    validate_commit_candidates, ValidationCollector, ValueValidationContext,
 };
-use core_types::HolonError;
-use holons_core::{same_definition, HolonCollection, HolonReference, ReadableHolon};
+use core_types::{CommitValidationViolationKind, HolonError};
+use holons_core::core_shared_objects::holon::ValidationState;
+use holons_core::{
+    same_definition, HolonCollection, HolonReference, ReadableHolon, StagedReference, WritableHolon,
+};
 use type_names::{CoreRelationshipTypeName, CoreValidationRuleName};
 
 #[test]
@@ -136,4 +140,112 @@ fn every_always_on_rule_has_an_implementation_or_guarantee() {
             assert!(crate::dispatch::registration(rule).implementation.is_some(), "{rule:?}");
         }
     }
+}
+
+/// Compare complete reports and require each expected defect to have its own unbound finding.
+fn assert_unbound_reports(
+    fixture: &Fixture,
+    candidate: &StagedReference,
+    expected: &[(CoreValidationRuleName, &str)],
+) -> Result<(), HolonError> {
+    let candidates = std::slice::from_ref(candidate);
+    let assessment = assess_commit_candidates(&fixture.context, candidates)?;
+    let report = validate_commit_candidates(&fixture.context, candidates)?;
+    assert_eq!(report, assessment.report);
+    for &(rule, expected_code) in expected {
+        assert!(!assessment.observations.discovered_rule_keys.contains(rule.as_str()));
+        assert!(report.violations.iter().any(|f| {
+            f.rule_key.as_deref() == Some(rule.as_str())
+                && f.descriptor_identity.is_none()
+                && matches!(&f.kind, CommitValidationViolationKind::RuleViolation { code } if code == expected_code)
+        }), "missing {expected_code}: {report:#?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn unbound_kind_reports_match_commit() -> Result<(), HolonError> {
+    use CoreRelationshipTypeName as R;
+    use CoreValidationRuleName::*;
+    for (designation, parent, rule, code) in [
+        (None, "HolonType.TypeDescriptor", LocalInstanceKindAnchorDesignation, "DS-KIND-001"),
+        (Some(true), "HolonType.TypeDescriptor", InstanceKindAnchorsAreAbstract, "DS-KIND-002"),
+        (Some(false), "TypeDescriptor", TypeDescriptorRootKindException, "DS-KIND-003"),
+    ] {
+        let mut fixture = readiness_fixture()?;
+        fixture.link("Schema.HolonType", R::Extends, "HolonType.TypeDescriptor")?;
+        fixture.node("Owner")?;
+        fixture.link("Owner", R::DescribedBy, "Schema.HolonType")?;
+        let mut descriptor = fixture.context.mutation().new_holon(Some("Incomplete".into()))?;
+        if let Some(value) = designation {
+            descriptor.with_property_value("DefinesInstanceTypeKind", value)?;
+        }
+        descriptor.add_related_holons(R::Extends, vec![fixture.nodes[parent].clone()])?;
+        descriptor.add_related_holons(R::ComponentOf, vec![fixture.nodes["Owner"].clone()])?;
+        let candidate = fixture.context.mutation().stage_new_holon(descriptor)?;
+        assert_unbound_reports(&fixture, &candidate, &[(rule, code)])?;
+        let findings = candidate.validation_findings()?;
+        assert_eq!(findings.len(), 2, "{findings:?}");
+        assert_eq!(candidate.validation_state()?, ValidationState::NoDescriptor);
+        assert_eq!(findings[0].kind, CommitValidationViolationKind::NoDescriptor);
+        assert_eq!(findings[1].rule_key.as_deref(), Some(rule.as_str()));
+    }
+    Ok(())
+}
+
+#[test]
+fn unbound_contract_reports_match_commit() -> Result<(), HolonError> {
+    use CoreRelationshipTypeName as R;
+    use CoreValidationRuleName::*;
+    let mut fixture = readiness_fixture()?;
+    let HolonReference::Staged(candidate) = fixture.node("Subtype")? else { unreachable!() };
+    fixture.link("Subtype", R::Extends, "Contract")?;
+    fixture.link("Subtype", R::InstanceProperties, "Title.PropertyType")?;
+    fixture
+        .node("Alias")?
+        .with_property_value("TypeName", "Title")?
+        .with_property_value("DefinesInstanceTypeKind", false)?;
+    fixture.link("Alias", R::Extends, "PropertyType.TypeDescriptor")?;
+    fixture.link("Subtype", R::InstanceProperties, "Alias")?;
+    fixture.node("WrongKind")?.with_property_value("DefinesInstanceTypeKind", true)?;
+    fixture.link("WrongKind", R::Extends, "StringValueType.ValueType")?;
+    fixture.link("WrongKind", R::ValueType, "StringValueType.ValueType")?;
+    fixture.link("Subtype", R::InstanceProperties, "WrongKind")?;
+    assert_unbound_reports(
+        &fixture,
+        &candidate,
+        &[
+            (NoInheritedMemberRedeclaration, "DS-CONTRACT-001"),
+            (UniqueSemanticMemberNames, "DS-CONTRACT-002"),
+            (WellFormedEffectiveMemberDefinitions, "DS-CONTRACT-003"),
+            (ContractMemberKindCompatibility, "DS-CONTRACT-004"),
+        ],
+    )
+}
+
+#[test]
+fn unbound_collision_report_matches_commit() -> Result<(), HolonError> {
+    let fixture =
+        super::enum_default_conformance::contract_guard_fixture(0, &[("OtherTitle", "Title")])?;
+    let mut candidate = fixture.staged_subject("ambiguous")?;
+    candidate.with_property_value("Title", "present")?;
+    assert_unbound_reports(
+        &fixture,
+        &candidate,
+        &[(CoreValidationRuleName::UniquePropertyMemberBinding, "DS-BIND-001")],
+    )
+}
+
+#[test]
+fn unbound_cycle_report_matches_commit() -> Result<(), HolonError> {
+    let mut fixture = super::schema::cyclic_owner_fixture(0)?;
+    fixture.link("OwnerA", CoreRelationshipTypeName::DescribedBy, "Schema.HolonType")?;
+    let HolonReference::Staged(component) = &fixture.nodes["StagedComponent"] else {
+        unreachable!()
+    };
+    assert_unbound_reports(
+        &fixture,
+        component,
+        &[(CoreValidationRuleName::SchemaDependenciesAcyclic, "DS-SCHEMA-001")],
+    )
 }
