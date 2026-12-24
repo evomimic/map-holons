@@ -738,40 +738,68 @@ fn abstract_describer_has_one_conformance_finding() -> Result<(), HolonError> {
     Ok(())
 }
 
+fn contract_guard_fixture(
+    binding_count: usize,
+    extra_members: &[(&str, &str)],
+) -> Result<Fixture, HolonError> {
+    let mut fixture = readiness_fixture()?;
+    for &(key, name) in extra_members {
+        fixture
+            .node(key)?
+            .with_property_value("TypeName", name)?
+            .with_property_value("DefinesInstanceTypeKind", false)?;
+        fixture.link(key, R::Extends, "PropertyType.TypeDescriptor")?;
+        fixture.link(key, R::ValueType, "StringValueType.ValueType")?;
+        fixture.link("Contract", R::InstanceProperties, key)?;
+    }
+    let rule = Rule::UniquePropertyMemberBinding.as_str();
+    if binding_count > 0 {
+        fixture.node(rule)?;
+        fixture.link(rule, R::DescribedBy, "HolonValidationRule.HolonType")?;
+        fixture.link("HolonType.TypeDescriptor", R::ValidationBindings, rule)?;
+    }
+    if binding_count == 2 {
+        // Inherit the saved rule and bind its exact successor locally.
+        fixture = fixture.saved_snapshot()?;
+        let successor = fixture.stage_update_of_with(rule, |_| Ok(()))?;
+        let contract = fixture.stage_update_of_with("Contract", |model| {
+            let mut bindings = holons_core::HolonCollection::new_transient();
+            bindings.add_references(vec![successor.into()])?;
+            replace_relationship(
+                model.relationships.as_mut().unwrap(),
+                R::ValidationBindings.as_relationship_name(),
+                bindings,
+            )
+        })?;
+        fixture.nodes.insert("Contract".into(), contract.into());
+    }
+    Ok(fixture)
+}
+
 #[test]
-fn contract_guard_attributes_only_bound_populated_collisions() -> Result<(), HolonError> {
-    for bound in [false, true] {
+fn clean_contract_discovers_the_guard_without_dispatching_it() -> Result<(), HolonError> {
+    let fixture = contract_guard_fixture(1, &[])?;
+    let mut subject = fixture.staged_subject("unambiguous")?;
+    subject.with_property_value("Title", "present")?;
+    let assessment = assess_commit_candidates(&fixture.context, &[subject])?;
+    let rule = Rule::UniquePropertyMemberBinding.as_str();
+    assert!(assessment.report.is_accepted(), "{:?}", assessment.report);
+    assert!(assessment.observations.discovered_rule_keys.contains(rule));
+    assert!(!assessment.observations.dispatched_rule_keys.contains(rule));
+    Ok(())
+}
+
+#[test]
+fn contract_guard_attributes_populated_collisions_independently_of_bindings(
+) -> Result<(), HolonError> {
+    let rule = Rule::UniquePropertyMemberBinding.as_str();
+    for count in 0..=2 {
         for (populated, unnamed_member) in [(false, false), (true, false), (true, true)] {
-            let mut fixture = readiness_fixture()?;
-            fixture
-                .node("OtherTitle")?
-                .with_property_value("TypeName", "Title")?
-                .with_property_value("DefinesInstanceTypeKind", false)?;
-            fixture.link("OtherTitle", R::Extends, "PropertyType.TypeDescriptor")?;
-            fixture.link("OtherTitle", R::ValueType, "StringValueType.ValueType")?;
-            fixture.link("Contract", R::InstanceProperties, "OtherTitle")?;
+            let mut members = vec![("OtherTitle", "Title")];
             if unnamed_member {
-                fixture
-                    .node("Unnamed")?
-                    .with_property_value("TypeName", "")?
-                    .with_property_value("DefinesInstanceTypeKind", false)?;
-                fixture.link("Unnamed", R::Extends, "PropertyType.TypeDescriptor")?;
-                fixture.link("Unnamed", R::ValueType, "StringValueType.ValueType")?;
-                fixture.link("Contract", R::InstanceProperties, "Unnamed")?;
+                members.push(("Unnamed", ""));
             }
-            if bound {
-                fixture.node(Rule::UniquePropertyMemberBinding.as_str())?;
-                fixture.link(
-                    Rule::UniquePropertyMemberBinding.as_str(),
-                    R::DescribedBy,
-                    "HolonValidationRule.HolonType",
-                )?;
-                fixture.link(
-                    "HolonType.TypeDescriptor",
-                    R::ValidationBindings,
-                    Rule::UniquePropertyMemberBinding.as_str(),
-                )?;
-            }
+            let fixture = contract_guard_fixture(count, &members)?;
             let mut subject = fixture.staged_subject("ambiguous")?;
             if populated {
                 subject.with_property_value("Title", 12_i64)?;
@@ -779,19 +807,13 @@ fn contract_guard_attributes_only_bound_populated_collisions() -> Result<(), Hol
             let assessment = assess_commit_candidates(&fixture.context, &[subject])?;
             assert_eq!(
                 findings(&assessment, "DS-BIND-001"),
-                usize::from(bound && populated),
+                usize::from(populated),
                 "{:?}",
                 assessment.report
             );
             assert!(!assessment.report.is_accepted());
             assert_eq!(findings(&assessment, "BaseValueKindMismatch"), 0);
-            assert_eq!(
-                assessment
-                    .observations
-                    .dispatched_rule_keys
-                    .contains(Rule::UniquePropertyMemberBinding.as_str()),
-                bound && populated
-            );
+            assert_eq!(assessment.observations.dispatched_rule_keys.contains(rule), populated);
             assert_eq!(
                 assessment
                     .report
@@ -799,29 +821,57 @@ fn contract_guard_attributes_only_bound_populated_collisions() -> Result<(), Hol
                     .iter()
                     .any(|f| f.kind == CommitValidationViolationKind::UnresolvedLocalDependency
                         && f.message.contains("ambiguous or unnamed effective members")),
-                !bound || !populated || unnamed_member,
+                !populated || unnamed_member,
                 "{:?}",
                 assessment.report
             );
-            if bound && populated {
+            if populated {
                 let finding = assessment
                     .report
                     .violations
                     .iter()
-                    .find(|f| {
-                        f.rule_key.as_deref() == Some(Rule::UniquePropertyMemberBinding.as_str())
-                    })
+                    .find(|f| f.rule_key.as_deref() == Some(rule))
                     .unwrap();
+                assert_eq!(
+                    finding.descriptor_identity,
+                    (count > 0)
+                        .then(|| fixture.nodes["HolonType.TypeDescriptor"].reference_id_string())
+                );
                 for key in ["Title.PropertyType", "OtherTitle", "Contract"] {
-                    assert!(finding.message.contains(&fixture.nodes[key].reference_id_string()));
+                    let identity = holons_core::DefinitionIdentity::for_reference(
+                        &fixture.nodes[key],
+                        &fixture.context,
+                    )?;
+                    assert!(finding.message.contains(&identity.to_string()), "{}", finding.message);
                 }
-            } else {
-                assert!(assessment
-                    .report
-                    .violations
-                    .iter()
-                    .any(|f| f.kind == CommitValidationViolationKind::UnresolvedLocalDependency));
             }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn contract_guard_reports_each_populated_name_once_with_all_claimants() -> Result<(), HolonError> {
+    let fixture = contract_guard_fixture(
+        0,
+        &[("SecondTitle", "Title"), ("ThirdTitle", "Title"), ("OtherKey", "Key")],
+    )?;
+    let mut subject = fixture.staged_subject("ambiguous")?;
+    subject.with_property_value("Title", "present")?;
+    let assessment = assess_commit_candidates(&fixture.context, &[subject])?;
+    assert_eq!(findings(&assessment, "DS-BIND-001"), 2);
+    for (name, claimants) in [
+        ("Title", &["Title.PropertyType", "SecondTitle", "ThirdTitle"][..]),
+        ("Key", &["Key.PropertyType", "OtherKey"][..]),
+    ] {
+        let finding = assessment
+            .report
+            .violations
+            .iter()
+            .find(|f| f.message.contains(&format!("Populated property {name} ")))
+            .unwrap();
+        for key in claimants {
+            assert!(finding.message.contains(&fixture.nodes[*key].reference_id_string()));
         }
     }
     Ok(())

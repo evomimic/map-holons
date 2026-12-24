@@ -3,7 +3,7 @@ use crate::constraints::values::{assess_subject_constraints, evaluate_value_cons
 use crate::{
     assessment::support::{blocked, path},
     commitments::required_key,
-    diagnostics::{finding, rule_violation},
+    diagnostics::{finding, rule_finding, rule_violation},
     dispatch::{
         binding_support, BindingSupport, RuleImplementation, RuleRegistration,
         SubjectApplicability, SubjectLevel,
@@ -683,31 +683,33 @@ pub(crate) fn dispatch_contract_guard(
     interpretation: &crate::rules::descriptor::ContractInterpretation,
     collector: &mut ValidationCollector,
 ) -> Result<bool, HolonError> {
+    let rule = CoreValidationRuleName::UniquePropertyMemberBinding;
+    let binding =
+        bindings.iter().find(|prepared| prepared.name == rule).map(|prepared| &prepared.binding);
     let mut attributed = false;
-    for prepared in bindings {
-        if !matches!(prepared.registration.implementation, Some(RuleImplementation::ContractGuard))
-        {
+    for (name, claims) in &interpretation.property_name_collisions {
+        if subject.property_value(name.as_str())?.is_none() {
             continue;
         }
-        for (name, claims) in &interpretation.property_name_collisions {
-            if subject.property_value(name.as_str())?.is_none() {
-                continue;
-            }
-            let claimants = claims
-                .iter()
-                .map(|claim| format!("{} declared on {}", claim.member, claim.declared_on))
-                .collect::<Vec<_>>()
-                .join(", ");
-            rule_violation(
-                collector,
-                &prepared.binding,
-                &path(subject),
-                prepared.registration.code,
-                format!("Populated property {name} has ambiguous bindings: {claimants}."),
-            )?;
-            collector.observations.dispatched_rule_keys.insert(prepared.name.as_str().into());
-            attributed = true;
-        }
+        let claimants = claims
+            .iter()
+            .map(|claim| format!("{} declared on {}", claim.member, claim.declared_on))
+            .collect::<Vec<_>>()
+            .join(", ");
+        rule_finding(
+            collector,
+            rule,
+            binding,
+            &path(subject),
+            CommitValidationViolationKind::RuleViolation {
+                code: crate::dispatch::registration(rule).code.into(),
+            },
+            format!("Populated property {name} has ambiguous bindings: {claimants}."),
+        );
+        attributed = true;
+    }
+    if attributed {
+        collector.observations.dispatched_rule_keys.insert(rule.as_str().into());
     }
     Ok(attributed && !interpretation.other_vocabulary_defect)
 }
