@@ -1,9 +1,9 @@
 //! Schema rule products over the bounded Commit workset.
 use crate::{
-    assessment::schema_view::ProspectiveSchema, diagnostics::rule_violation, RuleOutcome,
+    assessment::schema_view::ProspectiveSchema, diagnostics::rule_finding, RuleOutcome,
     ValidationCollector, ValidationInvocation,
 };
-use core_types::HolonError;
+use core_types::{CommitValidationViolationKind, HolonError};
 use holons_core::{
     core_shared_objects::transactions::TransactionContext, descriptors::schema_dependencies,
     DefinitionIdentity, HolonReference,
@@ -14,7 +14,7 @@ use std::{
 };
 use type_names::CoreValidationRuleName;
 
-/// Prepared once per affected Schema; bound handlers never repeat graph traversal.
+/// Prepared once per affected Schema; handlers never repeat graph traversal.
 #[derive(Default)]
 pub struct SchemaRuleProducts {
     diagnostics: BTreeMap<CoreValidationRuleName, Vec<String>>,
@@ -23,9 +23,6 @@ pub struct SchemaRuleProducts {
 impl SchemaRuleProducts {
     pub(crate) fn record(&mut self, rule: CoreValidationRuleName, message: String) {
         self.diagnostics.entry(rule).or_default().push(message);
-    }
-    pub(crate) fn rules_with_findings(&self) -> impl Iterator<Item = CoreValidationRuleName> + '_ {
-        self.diagnostics.keys().copied()
     }
 }
 
@@ -76,7 +73,14 @@ fn run(
         ));
     };
     for message in products.diagnostics.get(&rule).into_iter().flatten() {
-        rule_violation(collector, binding, path, code, message.clone())?;
+        rule_finding(
+            collector,
+            rule,
+            binding,
+            path,
+            CommitValidationViolationKind::RuleViolation { code: code.into() },
+            message.clone(),
+        );
     }
     Ok(RuleOutcome::Continue)
 }

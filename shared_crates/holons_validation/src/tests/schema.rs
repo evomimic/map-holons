@@ -1,5 +1,5 @@
 use base_types::MapString;
-use core_types::{CommitValidationViolationKind, HolonError};
+use core_types::{CommitValidationViolation, CommitValidationViolationKind, HolonError};
 use holons_core::{
     core_shared_objects::holon::ValidationState, DefinitionIdentity, HolonCollection,
     HolonReference, ReadableHolon, SchemaOwnershipKind, StagedReference, ValueDescriptor,
@@ -425,60 +425,201 @@ fn commit_assessment_operational_failure_preserves_prior_outcomes() -> Result<()
     Ok(())
 }
 
-#[test]
-fn owning_schema_cycle_and_staged_component_are_assessed_independently() -> Result<(), HolonError> {
+pub(super) fn cyclic_owner_fixture(binding_count: usize) -> Result<Fixture, HolonError> {
+    use CoreRelationshipTypeName as R;
     let mut fixture = readiness_fixture()?;
     prepare_meta_contract(&mut fixture)?;
-    for rule in [CoreValidationRuleName::SchemaDependenciesAcyclic] {
-        fixture.link(
-            "Schema.HolonType",
-            CoreRelationshipTypeName::ValidationBindings,
-            rule.as_str(),
-        )?;
+    fixture.link(
+        "MetaHolonType.MetaTypeDescriptor",
+        R::InstanceProperties,
+        "Title.PropertyType",
+    )?;
+    fixture.link("Rule.HolonType", R::Extends, "HolonType.TypeDescriptor")?;
+    fixture.link("Rule.HolonType", R::InstanceProperties, "Title.PropertyType")?;
+    let rule = CoreValidationRuleName::SchemaDependenciesAcyclic.as_str();
+    if binding_count > 0 {
+        fixture.link("Schema.HolonType", R::ValidationBindings, rule)?;
+    }
+    if binding_count == 2 {
+        fixture = fixture.saved_snapshot()?;
+        let successor = fixture.stage_update_of_with(rule, |_| Ok(()))?;
+        let descriptor = fixture.stage_update_of_with("Schema.HolonType", |model| {
+            let mut bindings = HolonCollection::new_transient();
+            bindings.add_references(vec![fixture.nodes[rule].clone(), successor.into()])?;
+            super::support::replace_relationship(
+                model.relationships.as_mut().unwrap(),
+                R::ValidationBindings.as_relationship_name(),
+                bindings,
+            )
+        })?;
+        fixture.nodes.insert("Schema.HolonType".into(), descriptor.into());
     }
     for key in ["OwnerA", "OwnerB", "StagedComponent"] {
         fixture.node(key)?;
     }
-    fixture.link("OwnerA", CoreRelationshipTypeName::DependsOn, "OwnerB")?;
-    fixture.link("OwnerB", CoreRelationshipTypeName::DependsOn, "OwnerA")?;
-    for key in ["OwnerA", "OwnerB"] {
-        fixture.link(key, CoreRelationshipTypeName::DescribedBy, "Schema.HolonType")?;
-    }
-    fixture.link(
-        "StagedComponent",
-        CoreRelationshipTypeName::Extends,
-        "HolonType.TypeDescriptor",
-    )?;
-    fixture.link("StagedComponent", CoreRelationshipTypeName::ComponentOf, "OwnerA")?;
+    fixture.link("OwnerA", R::DependsOn, "OwnerB")?;
+    fixture.link("OwnerB", R::DependsOn, "OwnerA")?;
+    fixture.link("OwnerB", R::DescribedBy, "Schema.HolonType")?;
+    fixture.link("StagedComponent", R::Extends, "HolonType.TypeDescriptor")?;
+    fixture.link("StagedComponent", R::ComponentOf, "OwnerA")?;
     fixture
         .nodes
         .get_mut("StagedComponent")
         .unwrap()
         .with_property_value("DefinesInstanceTypeKind", false)?;
-    fixture.link(
-        "StagedComponent",
-        CoreRelationshipTypeName::DescribedBy,
-        "MetaHolonType.MetaTypeDescriptor",
+    fixture.link("StagedComponent", R::DescribedBy, "MetaHolonType.MetaTypeDescriptor")?;
+    fixture.node("StagedRule")?;
+    fixture.link("StagedRule", R::RuleOf, "OwnerA")?;
+    fixture.link("StagedRule", R::DescribedBy, "Rule.HolonType")?;
+    Ok(fixture)
+}
+
+fn has_code(finding: &CommitValidationViolation, expected: &str) -> bool {
+    matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == expected)
+}
+
+fn assert_owner_cycle(report: &CommitValidationReport, fixture: &Fixture, bound: bool) {
+    let cycles: Vec<_> =
+        report.violations.iter().filter(|f| has_code(f, "DS-SCHEMA-001")).collect();
+    assert_eq!(cycles.len(), 1, "{report:?}");
+    let cycle = cycles[0];
+    assert_eq!(cycle.subject, path(&fixture.nodes["OwnerA"]));
+    assert_eq!(
+        cycle.rule_key.as_deref(),
+        Some(CoreValidationRuleName::SchemaDependenciesAcyclic.as_str())
+    );
+    assert_eq!(
+        cycle.descriptor_identity,
+        bound.then(|| fixture.nodes["Schema.HolonType"].reference_id_string())
+    );
+}
+
+#[test]
+fn cyclic_owner_with_unusable_describer() -> Result<(), HolonError> {
+    use CoreRelationshipTypeName as R;
+    for describers in [&[][..], &["Schema.HolonType", "Contract"], &["Malformed"]] {
+        let mut fixture = cyclic_owner_fixture(0)?;
+        if describers.contains(&"Malformed") {
+            fixture.node("Malformed")?;
+            fixture.link("Malformed", R::Extends, "Malformed")?;
+        }
+        if !describers.is_empty() {
+            let types = describers.iter().map(|key| fixture.nodes[*key].clone()).collect();
+            fixture.nodes.get_mut("OwnerA").unwrap().add_related_holons(R::DescribedBy, types)?;
+        }
+        let fixture = fixture.saved_snapshot()?;
+        let candidate = fixture.stage_update_of_with("StagedComponent", |_| Ok(()))?;
+        let report =
+            assess_commit_candidates(&fixture.context, std::slice::from_ref(&candidate))?.report;
+        assert_owner_cycle(&report, &fixture, false);
+        let component = path(&candidate.into());
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|f| f.subject == component && has_code(f, "SchemaOwnership")),
+            "{describers:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn owning_schema_cycle_and_staged_members_are_assessed_independently() -> Result<(), HolonError> {
+    for count in 0..=2 {
+        let mut fixture = cyclic_owner_fixture(count)?;
+        fixture.link("OwnerA", CoreRelationshipTypeName::DescribedBy, "Schema.HolonType")?;
+        let candidates =
+            [staged(&fixture.nodes["StagedComponent"]), staged(&fixture.nodes["StagedRule"])];
+        let report = validate_commit_candidates(&fixture.context, &candidates)?;
+        assert_owner_cycle(&report, &fixture, count > 0);
+        assert_eq!(
+            report.unattached_findings()?.iter().filter(|f| has_code(f, "DS-SCHEMA-001")).count(),
+            1
+        );
+        for candidate in candidates {
+            let findings = candidate.validation_findings()?;
+            assert!(findings.iter().any(|f| has_code(f, "DS-PROP-001")), "{findings:?}");
+            assert!(!findings
+                .iter()
+                .any(|f| f.kind == CommitValidationViolationKind::UnresolvedLocalDependency));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn directly_staged_schema_reports_unbound_cycle() -> Result<(), HolonError> {
+    let mut fixture = cyclic_owner_fixture(0)?;
+    fixture.link("OwnerA", CoreRelationshipTypeName::DescribedBy, "Schema.HolonType")?;
+    let schema = staged(&fixture.nodes["OwnerA"]);
+    let report = validate_commit_candidates(&fixture.context, std::slice::from_ref(&schema))?;
+    assert_owner_cycle(&report, &fixture, false);
+    assert!(schema.validation_findings()?.iter().any(|f| has_code(f, "DS-SCHEMA-001")));
+    Ok(())
+}
+
+#[test]
+fn cyclic_owner_assessment_skips_unrelated_saved_schema() -> Result<(), HolonError> {
+    use CoreRelationshipTypeName as R;
+    let mut fixture = cyclic_owner_fixture(0)?;
+    fixture.link("OwnerA", R::DescribedBy, "Schema.HolonType")?;
+    fixture.node("Unrelated")?;
+    fixture.link("Unrelated", R::DescribedBy, "Schema.HolonType")?;
+    let fixture = fixture.saved_snapshot_with_read_errors(&[(
+        "Unrelated",
+        HolonError::InvalidState("unrelated Schema read".into()),
+    )])?;
+    let candidate = fixture.stage_update_of_with("StagedComponent", |_| Ok(()))?;
+    let assessment = assess_commit_candidates(&fixture.context, &[candidate])?;
+    assert_owner_cycle(&assessment.report, &fixture, false);
+    assert_eq!(assessment.observations.schema_assessment_count, 1);
+    for edge in [R::DependsOn, R::DescribedBy] {
+        assert_eq!(fixture.backend_reads_for_source("Unrelated", &edge), 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn owner_describer_read_failure_remains_operational() -> Result<(), HolonError> {
+    use CoreRelationshipTypeName as R;
+    let mut fixture = cyclic_owner_fixture(0)?;
+    fixture.link("OwnerA", R::DescribedBy, "Schema.HolonType")?;
+    let fixture = fixture.saved_snapshot()?;
+    let candidate = fixture.stage_update_of_with("StagedComponent", |_| Ok(()))?;
+    let error = HolonError::InvalidState("owner lineage unavailable".into());
+    fixture.control_saved_relationship_reads(
+        "Schema.HolonType",
+        R::Extends,
+        Some(error.clone()),
     )?;
-    fixture.link(
-        "MetaHolonType.MetaTypeDescriptor",
-        CoreRelationshipTypeName::InstanceProperties,
-        "Title.PropertyType",
+    assert_eq!(
+        validate_commit_candidates(&fixture.context, std::slice::from_ref(&candidate)).err(),
+        Some(error)
+    );
+    assert_eq!(candidate.validation_state()?, ValidationState::ValidationRequired);
+    Ok(())
+}
+
+#[test]
+fn missing_schema_aggregate_handler_rejects_even_without_cycle_evidence() -> Result<(), HolonError>
+{
+    use crate::dispatch::{registration, RuleRegistration};
+    let fixture = schema_fixture()?;
+    let rule = CoreValidationRuleName::SchemaDependenciesAcyclic;
+    let mut collector = ValidationCollector::default();
+    crate::assessment::subjects::dispatch_schema_aggregate(
+        rule,
+        RuleRegistration { implementation: None, ..registration(rule) },
+        None,
+        &crate::SchemaRuleProducts::default(),
+        &fixture.nodes["A"],
+        &mut collector,
     )?;
-    let candidate = staged(&fixture.nodes["StagedComponent"]);
-    let report = crate::assessment::commit::validate_commit_candidates(
-        &fixture.context,
-        std::slice::from_ref(&candidate),
-    )?;
-    let aggregates = report.unattached_findings()?;
-    let cycles = aggregates.iter().filter(|finding| matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "DS-SCHEMA-001")).collect::<Vec<_>>();
-    assert_eq!(cycles.len(), 1, "one assessment of the affected owner");
-    assert_eq!(cycles[0].subject, path(&fixture.nodes["OwnerA"]));
-    assert!(candidate.validation_findings()?.iter().any(|finding| matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "DS-PROP-001")), "the component must assess its own required Title");
-    assert!(!candidate
-        .validation_findings()?
-        .iter()
-        .any(|finding| finding.kind == CommitValidationViolationKind::UnresolvedLocalDependency));
+    let report = collector.into_report();
+    assert_eq!(report.violation_count(), 1);
+    assert_eq!(report.violations[0].kind, CommitValidationViolationKind::UnsupportedValidationRule);
+    assert_eq!(report.violations[0].rule_key.as_deref(), Some(rule.as_str()));
     Ok(())
 }
 

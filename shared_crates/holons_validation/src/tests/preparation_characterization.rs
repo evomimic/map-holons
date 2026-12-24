@@ -276,6 +276,35 @@ fn saved_restoration_attempt_does_not_diagnose_lineage() -> Result<(), HolonErro
 }
 
 #[test]
+fn package_retains_guaranteed_binding_without_reading_its_family() -> Result<(), HolonError> {
+    use crate::assessment::{descriptor_package::DescriptorPackages, schema_view::SchemaWorkset};
+
+    let mut fixture = readiness_fixture()?;
+    let key = CoreValidationRuleName::EnumTokenNonRetroactivity.as_str();
+    fixture.node(key)?;
+    fixture.link("Contract", R::ValidationBindings, key)?;
+    let fixture = fixture.saved_snapshot()?;
+    let governor = &fixture.nodes["Contract"];
+    let packages = DescriptorPackages::construct(
+        &fixture.context,
+        std::slice::from_ref(governor),
+        &[],
+        &SchemaWorkset { schemas: Vec::new() },
+    )?;
+
+    let bindings = packages.effective_bindings(governor)?;
+    assert!(bindings.iter().any(|binding| binding.member == fixture.nodes[key]));
+    assert_eq!(fixture.backend_reads_for_source(key, &R::DescribedBy), 0);
+    assert!(
+        fixture.backend_reads_for_source(
+            CoreValidationRuleName::NoUndescribedProperties.as_str(),
+            &R::DescribedBy
+        ) > 0
+    );
+    Ok(())
+}
+
+#[test]
 fn omitted_memberships_do_not_fail_assessment_but_required_reads_do() -> Result<(), HolonError> {
     for (source, edge, required) in [
         ("Contract", R::ValueType, false),

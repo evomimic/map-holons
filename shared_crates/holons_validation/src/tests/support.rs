@@ -1067,7 +1067,7 @@ pub(super) fn emit_descriptor_product_rule(
         registration.implementation,
         Some(crate::dispatch::RuleImplementation::DescriptorProduct)
     ));
-    products.emit(rule, registration.code, &binding, &path, &mut collector)?;
+    products.emit(rule, Some(&binding), &path, &mut collector);
     Ok(collector.into_report().violations)
 }
 

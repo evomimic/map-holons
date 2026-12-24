@@ -11,6 +11,7 @@ mod commitments;
 mod constraints;
 mod diagnostics;
 mod dispatch;
+mod policy;
 mod rules;
 mod transient_contract;
 

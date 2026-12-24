@@ -3,10 +3,12 @@ use crate::constraints::values::{assess_subject_constraints, evaluate_value_cons
 use crate::{
     assessment::support::{blocked, path},
     commitments::required_key,
-    diagnostics::{finding, rule_violation},
+    diagnostics::{finding, rule_finding, rule_violation},
     dispatch::{
-        registration, RuleImplementation, RuleRegistration, SubjectApplicability, SubjectLevel,
+        binding_support, BindingSupport, RuleImplementation, RuleRegistration,
+        SubjectApplicability, SubjectLevel,
     },
+    policy::{enforcement_policy, EnforcementPolicy},
     DescriptorRuleProducts, PreparedRuleSubject, ResolvedValidationBinding, RuleOutcome,
     ValidationCollector, ValidationInvocation, ValueValidationContext,
 };
@@ -41,13 +43,10 @@ impl BindingRoleMemo {
     ) -> Result<Self, HolonError> {
         let mut memo = Self::default();
         for contribution in contributions {
-            // Unsupported or malformed keys need no placement inputs. Required key errors
-            // are still returned when the binding itself is consumed.
-            let Some(registration) = required_key(&contribution.member)
-                .ok()
-                .and_then(|key| CoreValidationRuleName::from_key(&key))
-                .map(registration)
-                .filter(|registration| registration.implementation.is_some())
+            // Guaranteed rules and unsupported or malformed keys need no placement inputs.
+            // Required key errors are still returned when the binding itself is consumed.
+            let Some(BindingSupport::Executable(_, registration)) =
+                required_key(&contribution.member).ok().as_deref().map(binding_support)
             else {
                 continue;
             };
@@ -105,6 +104,13 @@ pub(crate) struct PreparedBinding {
     registration: RuleRegistration,
 }
 
+#[cfg(test)]
+impl PreparedBinding {
+    pub(crate) fn rule(&self) -> &HolonReference {
+        &self.binding.rule
+    }
+}
+
 pub(crate) fn prepare_bindings(
     descriptor: &HolonReference,
     level: SubjectLevel,
@@ -120,19 +126,20 @@ pub(crate) fn prepare_bindings(
         let binding = ResolvedValidationBinding::from(contribution);
         let key = required_key(&binding.rule)?;
         collector.observations.discovered_rule_keys.insert(key.clone());
-        let registered = CoreValidationRuleName::from_key(&key)
-            .map(|name| (name, registration(name)))
-            .filter(|(_, registration)| registration.implementation.is_some());
-        let Some((name, registration)) = registered else {
-            finding(
-                collector,
-                CommitValidationViolationKind::UnsupportedValidationRule,
-                Some(key),
-                path,
-                Some(binding.declaring_descriptor.holon().reference_id_string()),
-                "Mandatory validation binding has no registered handler.".into(),
-            );
-            continue;
+        let (name, registration) = match binding_support(&key) {
+            BindingSupport::Executable(name, registration) => (name, registration),
+            BindingSupport::Guaranteed => continue,
+            BindingSupport::Unsupported => {
+                finding(
+                    collector,
+                    CommitValidationViolationKind::UnsupportedValidationRule,
+                    Some(key),
+                    path,
+                    Some(binding.declaring_descriptor.holon().reference_id_string()),
+                    "Mandatory validation binding has no registered handler.".into(),
+                );
+                continue;
+            }
         };
         match registration.applicability {
             SubjectApplicability::AnySubject => {}
@@ -154,6 +161,13 @@ pub(crate) fn prepare_bindings(
         if !compatible {
             rule_violation(collector, &binding, path, "IncompatibleValidationBinding",
                 "The selected rule needs one compatible describing family and a compatible declaring descriptor before dispatch.".into())?;
+            continue;
+        }
+        // Keep the first compatible contribution for attribution. Later bindings still
+        // undergo discovery and placement checks even when they share an obligation.
+        if enforcement_policy(name) == EnforcementPolicy::AlwaysOn
+            && result.iter().any(|prepared: &PreparedBinding| prepared.name == name)
+        {
             continue;
         }
         result.push(PreparedBinding { binding, name, registration });
@@ -189,38 +203,59 @@ pub(crate) fn compatible_binding(
     Ok(true)
 }
 
+/// Selects the first compatible contribution in effective binding order for provenance.
+fn attribution(
+    bindings: &[PreparedBinding],
+    rule: CoreValidationRuleName,
+) -> Option<&ResolvedValidationBinding> {
+    bindings.iter().find(|prepared| prepared.name == rule).map(|prepared| &prepared.binding)
+}
+
 pub(crate) fn dispatch_schema(
     bindings: &[PreparedBinding],
     products: &crate::SchemaRuleProducts,
     subject: &HolonReference,
     collector: &mut ValidationCollector,
 ) -> Result<(), HolonError> {
-    let mut dispatched = HashSet::new();
-    for prepared in bindings {
-        let Some(RuleImplementation::SchemaAggregate(handler)) =
-            prepared.registration.implementation
-        else {
-            continue;
-        };
-        let key = prepared.name.as_str();
-        collector.observations.dispatched_rule_keys.insert(key.into());
-        dispatched.insert(key);
-        handler(
-            ValidationInvocation::Schema {
-                code: prepared.registration.code,
-                binding: &prepared.binding,
-                path: &path(subject),
-                products,
-            },
+    let rule = CoreValidationRuleName::SchemaDependenciesAcyclic;
+    let binding = attribution(bindings, rule);
+    dispatch_schema_aggregate(
+        rule,
+        crate::dispatch::registration(rule),
+        binding,
+        products,
+        subject,
+        collector,
+    )
+}
+
+/// Aggregate execution is required even when no binding supplies attribution.
+pub(crate) fn dispatch_schema_aggregate(
+    rule: CoreValidationRuleName,
+    registration: RuleRegistration,
+    binding: Option<&ResolvedValidationBinding>,
+    products: &crate::SchemaRuleProducts,
+    subject: &HolonReference,
+    collector: &mut ValidationCollector,
+) -> Result<(), HolonError> {
+    let path = path(subject);
+    let Some(RuleImplementation::SchemaAggregate(handler)) = registration.implementation else {
+        rule_finding(
             collector,
-        )?;
-    }
-    for rule in products.rules_with_findings() {
-        if !dispatched.contains(rule.as_str()) {
-            blocked(collector, subject, format!("Schema aggregate found a violation of {}, but its mandatory compatible binding is unavailable.", rule.as_str()));
-        }
-    }
-    Ok(())
+            rule,
+            binding,
+            &path,
+            CommitValidationViolationKind::UnsupportedValidationRule,
+            "Required Schema validation has no registered aggregate handler.".into(),
+        );
+        return Ok(());
+    };
+    collector.observations.dispatched_rule_keys.insert(rule.as_str().into());
+    handler(
+        ValidationInvocation::Schema { code: registration.code, binding, path: &path, products },
+        collector,
+    )
+    .map(|_| ())
 }
 
 pub(crate) fn dispatch_descriptor(
@@ -228,27 +263,23 @@ pub(crate) fn dispatch_descriptor(
     products: &DescriptorRuleProducts,
     subject: &HolonReference,
     collector: &mut ValidationCollector,
-) -> Result<(), HolonError> {
+) {
+    let path = path(subject);
     let mut dispatched = HashSet::new();
     for prepared in bindings {
-        if !matches!(
+        if matches!(
             prepared.registration.implementation,
             Some(RuleImplementation::DescriptorProduct)
         ) {
-            continue;
+            dispatched.insert(prepared.name);
+            products.emit(prepared.name, Some(&prepared.binding), &path, collector);
         }
-        collector.observations.dispatched_rule_keys.insert(prepared.name.as_str().into());
-        dispatched.insert(prepared.name);
-        products.emit(
-            prepared.name,
-            prepared.registration.code,
-            &prepared.binding,
-            &path(subject),
-            collector,
-        )?;
     }
-    products.emit_prerequisites(&path(subject), &dispatched, collector);
-    Ok(())
+    for rule in products.rules_with_findings() {
+        if !dispatched.contains(&rule) {
+            products.emit(rule, None, &path, collector);
+        }
+    }
 }
 
 fn dispatch_subject(
@@ -673,31 +704,32 @@ pub(crate) fn dispatch_contract_guard(
     interpretation: &crate::rules::descriptor::ContractInterpretation,
     collector: &mut ValidationCollector,
 ) -> Result<bool, HolonError> {
+    let rule = CoreValidationRuleName::UniquePropertyMemberBinding;
+    let binding = attribution(bindings, rule);
     let mut attributed = false;
-    for prepared in bindings {
-        if !matches!(prepared.registration.implementation, Some(RuleImplementation::ContractGuard))
-        {
+    for (name, claims) in &interpretation.property_name_collisions {
+        if subject.property_value(name.as_str())?.is_none() {
             continue;
         }
-        for (name, claims) in &interpretation.property_name_collisions {
-            if subject.property_value(name.as_str())?.is_none() {
-                continue;
-            }
-            let claimants = claims
-                .iter()
-                .map(|claim| format!("{} declared on {}", claim.member, claim.declared_on))
-                .collect::<Vec<_>>()
-                .join(", ");
-            rule_violation(
-                collector,
-                &prepared.binding,
-                &path(subject),
-                prepared.registration.code,
-                format!("Populated property {name} has ambiguous bindings: {claimants}."),
-            )?;
-            collector.observations.dispatched_rule_keys.insert(prepared.name.as_str().into());
-            attributed = true;
-        }
+        let claimants = claims
+            .iter()
+            .map(|claim| format!("{} declared on {}", claim.member, claim.declared_on))
+            .collect::<Vec<_>>()
+            .join(", ");
+        rule_finding(
+            collector,
+            rule,
+            binding,
+            &path(subject),
+            CommitValidationViolationKind::RuleViolation {
+                code: crate::dispatch::registration(rule).code.into(),
+            },
+            format!("Populated property {name} has ambiguous bindings: {claimants}."),
+        );
+        attributed = true;
+    }
+    if attributed {
+        collector.observations.dispatched_rule_keys.insert(rule.as_str().into());
     }
     Ok(attributed && !interpretation.other_vocabulary_defect)
 }
