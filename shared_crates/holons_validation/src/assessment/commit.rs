@@ -513,19 +513,24 @@ impl<'candidates> ConstructedAssessment<'_, 'candidates> {
                         &mut collector,
                     )?;
                 }
-            } else if let DescribingTypeResolution::Unique(descriptor) =
-                resolve_describing_type(&view.schema)?
-            {
-                let result = subjects::prepare_bindings(
-                    &descriptor,
-                    SubjectLevel::Holon,
-                    &values,
-                    &binding_roles,
-                    &path(&view.schema),
-                    &mut collector,
-                    &packages,
-                );
-                let bindings = result?;
+            } else {
+                // An unusable owner describer prevents attribution, not cycle assessment.
+                let bindings = match resolve_describing_type(&view.schema)? {
+                    DescribingTypeResolution::Unique(descriptor)
+                        if packages.diagnoses.get(&descriptor)?.valid_lineage().is_some() =>
+                    {
+                        subjects::prepare_bindings(
+                            &descriptor,
+                            SubjectLevel::Holon,
+                            &values,
+                            &binding_roles,
+                            &path(&view.schema),
+                            &mut collector,
+                            &packages,
+                        )?
+                    }
+                    _ => Vec::new(),
+                };
                 subjects::dispatch_schema(&bindings, &products, &view.schema, &mut collector)?;
             }
         }

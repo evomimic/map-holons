@@ -27,7 +27,7 @@ pub enum ValidationInvocation<'a> {
     /// Aggregate products computed once for a Schema, even when it is unstaged.
     Schema {
         code: &'static str,
-        binding: &'a ResolvedValidationBinding,
+        binding: Option<&'a ResolvedValidationBinding>,
         path: &'a ValidationSubjectPath,
         products: &'a crate::rules::schema::SchemaRuleProducts,
     },

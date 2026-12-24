@@ -203,38 +203,59 @@ pub(crate) fn compatible_binding(
     Ok(true)
 }
 
+/// Selects the first compatible contribution in effective binding order for provenance.
+fn attribution(
+    bindings: &[PreparedBinding],
+    rule: CoreValidationRuleName,
+) -> Option<&ResolvedValidationBinding> {
+    bindings.iter().find(|prepared| prepared.name == rule).map(|prepared| &prepared.binding)
+}
+
 pub(crate) fn dispatch_schema(
     bindings: &[PreparedBinding],
     products: &crate::SchemaRuleProducts,
     subject: &HolonReference,
     collector: &mut ValidationCollector,
 ) -> Result<(), HolonError> {
-    let mut dispatched = HashSet::new();
-    for prepared in bindings {
-        let Some(RuleImplementation::SchemaAggregate(handler)) =
-            prepared.registration.implementation
-        else {
-            continue;
-        };
-        let key = prepared.name.as_str();
-        collector.observations.dispatched_rule_keys.insert(key.into());
-        dispatched.insert(key);
-        handler(
-            ValidationInvocation::Schema {
-                code: prepared.registration.code,
-                binding: &prepared.binding,
-                path: &path(subject),
-                products,
-            },
+    let rule = CoreValidationRuleName::SchemaDependenciesAcyclic;
+    let binding = attribution(bindings, rule);
+    dispatch_schema_aggregate(
+        rule,
+        crate::dispatch::registration(rule),
+        binding,
+        products,
+        subject,
+        collector,
+    )
+}
+
+/// Aggregate execution is required even when no binding supplies attribution.
+pub(crate) fn dispatch_schema_aggregate(
+    rule: CoreValidationRuleName,
+    registration: RuleRegistration,
+    binding: Option<&ResolvedValidationBinding>,
+    products: &crate::SchemaRuleProducts,
+    subject: &HolonReference,
+    collector: &mut ValidationCollector,
+) -> Result<(), HolonError> {
+    let path = path(subject);
+    let Some(RuleImplementation::SchemaAggregate(handler)) = registration.implementation else {
+        rule_finding(
             collector,
-        )?;
-    }
-    for rule in products.rules_with_findings() {
-        if !dispatched.contains(rule.as_str()) {
-            blocked(collector, subject, format!("Schema aggregate found a violation of {}, but its mandatory compatible binding is unavailable.", rule.as_str()));
-        }
-    }
-    Ok(())
+            rule,
+            binding,
+            &path,
+            CommitValidationViolationKind::UnsupportedValidationRule,
+            "Required Schema validation has no registered aggregate handler.".into(),
+        );
+        return Ok(());
+    };
+    collector.observations.dispatched_rule_keys.insert(rule.as_str().into());
+    handler(
+        ValidationInvocation::Schema { code: registration.code, binding, path: &path, products },
+        collector,
+    )
+    .map(|_| ())
 }
 
 pub(crate) fn dispatch_descriptor(
@@ -684,8 +705,7 @@ pub(crate) fn dispatch_contract_guard(
     collector: &mut ValidationCollector,
 ) -> Result<bool, HolonError> {
     let rule = CoreValidationRuleName::UniquePropertyMemberBinding;
-    let binding =
-        bindings.iter().find(|prepared| prepared.name == rule).map(|prepared| &prepared.binding);
+    let binding = attribution(bindings, rule);
     let mut attributed = false;
     for (name, claims) in &interpretation.property_name_collisions {
         if subject.property_value(name.as_str())?.is_none() {

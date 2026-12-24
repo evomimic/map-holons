@@ -13,7 +13,8 @@ use crate::ResolvedValidationBinding;
 pub struct ValidationObservations {
     /// Effective rule keys discovered, including unsupported commitments.
     pub discovered_rule_keys: BTreeSet<String>,
-    /// Rules dispatched through bindings and checks that reported without a binding.
+    /// Rules whose handlers ran or whose prepared diagnostics were reported, with or
+    /// without a binding. The property-name guard is recorded only when it reports a collision.
     pub dispatched_rule_keys: BTreeSet<String>,
     /// Number of effective constraints reached during subject evaluation.
     pub effective_constraint_count: usize,
