@@ -66,7 +66,7 @@ impl StaticConstraintEvaluator {
 /// Execution route selected by a built-in rule's registration.
 #[derive(Clone, Copy)]
 pub(crate) enum RuleImplementation {
-    /// Exact-version references preserve historical interpretation without an evaluator.
+    /// Satisfied by construction without an evaluator or dispatch.
     GuaranteedByConstruction,
     Subject(StaticRuleHandler),
     DescriptorProduct,
@@ -231,6 +231,7 @@ pub(crate) fn registration(name: CoreValidationRuleName) -> RuleRegistration {
             prerequisite: false,
             applicability: SubjectApplicability::AnySubject,
         },
+        // Exact-version references preserve the interpretation of historical enum tokens.
         EnumTokenNonRetroactivity => RuleRegistration {
             implementation: Some(GuaranteedByConstruction),
             level: Value,

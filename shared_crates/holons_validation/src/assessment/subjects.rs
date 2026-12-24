@@ -43,8 +43,8 @@ impl BindingRoleMemo {
     ) -> Result<Self, HolonError> {
         let mut memo = Self::default();
         for contribution in contributions {
-            // Unsupported or malformed keys need no placement inputs. Required key errors
-            // are still returned when the binding itself is consumed.
+            // Guaranteed rules and unsupported or malformed keys need no placement inputs.
+            // Required key errors are still returned when the binding itself is consumed.
             let Some(BindingSupport::Executable(_, registration)) =
                 required_key(&contribution.member).ok().as_deref().map(binding_support)
             else {

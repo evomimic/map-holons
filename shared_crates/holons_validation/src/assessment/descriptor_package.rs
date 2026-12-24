@@ -469,6 +469,7 @@ impl DescriptorPackages {
                     if matches!(role, Governing | Property | Value) {
                         definitions[&identity].bindings_prepared.set(true);
                         for entry in schema.contributions(R::ValidationBindings) {
+                            // Only executable bindings need family and declaring-role inputs.
                             if matches!(
                                 crate::commitments::required_key(&entry.member)
                                     .ok()
