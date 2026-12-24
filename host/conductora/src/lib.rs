@@ -1,4 +1,5 @@
 // Module declarations
+mod app_window;
 mod config;
 pub mod env;
 mod map_commands;

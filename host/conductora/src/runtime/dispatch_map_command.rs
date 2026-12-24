@@ -21,7 +21,7 @@ pub type RuntimeState = RwLock<Option<Runtime>>;
 #[command]
 #[tracing::instrument(target = "map_profile", level = "debug", name = "ipc.dispatch", skip_all, fields(request_id = request.request_id.value()))]
 pub async fn dispatch_map_command(
-    window: tauri::WebviewWindow,
+    window: tauri::Webview,
     request: MapIpcRequest,
     runtime_state: State<'_, RuntimeState>,
     bootstrap_gate: State<'_, CoreSchemaBootstrapGate>,

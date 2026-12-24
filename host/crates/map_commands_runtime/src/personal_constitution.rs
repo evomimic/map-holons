@@ -89,6 +89,31 @@ impl PersonalConstitution {
         self.retained.try_lock().is_ok_and(|tx| tx.is_none())
     }
 
+    /// Complete admitted native setup without requiring profile data. This is
+    /// deliberately called by startup, never by a status poll or renderer command.
+    /// Returns whether this invocation established the personal association.
+    pub async fn prepare_initial_space(&self, runtime: &Runtime) -> Result<bool, HolonError> {
+        if !self.available() {
+            return Err(HolonError::InvalidState("Constitution work requires remediation".into()));
+        }
+        match inspect_target(runtime).await?.sovereignty {
+            SovereigntyObservation::AssociationPresent => return Ok(false),
+            SovereigntyObservation::Ambiguous => {
+                return Err(HolonError::InvalidState(
+                    "The sovereign association is ambiguous; existing state has been retained"
+                        .into(),
+                ))
+            }
+            SovereigntyObservation::NoAssociationObserved => {}
+        }
+        if self.submit(runtime, PersonalName::default()).await? != ConstitutionOutcome::Complete {
+            return Err(HolonError::InvalidState(
+                "Constitution was rejected; transaction retained for remediation".into(),
+            ));
+        }
+        Ok(true)
+    }
+
     /// Keep non-complete work in the RuntimeSession for existing remediation;
     /// repeated Welcome requests cannot restage a second candidate.
     pub async fn submit(
@@ -103,9 +128,6 @@ impl PersonalConstitution {
             return Err(HolonError::InvalidState(
                 "The existing constitution transaction requires remediation/resubmission; no second Agent will be created".into(),
             ));
-        }
-        if names.last_name.0.trim().is_empty() {
-            return Err(HolonError::InvalidParameter("Last name is required".into()));
         }
         let target = inspect_target(runtime).await?;
         if target.sovereignty != SovereigntyObservation::NoAssociationObserved {
@@ -142,6 +164,16 @@ impl PersonalConstitution {
             Err(error) => return Err(error),
         };
         if outcome == ConstitutionOutcome::Complete {
+            // Keep the original transaction fenced until saved membership is
+            // readable; Complete alone must not permit a second candidate.
+            if inspect_target(runtime).await?.sovereignty
+                != SovereigntyObservation::AssociationPresent
+            {
+                return Err(HolonError::InvalidState(
+                    "The saved sovereign association could not be verified; transaction retained"
+                        .into(),
+                ));
+            }
             runtime.session().archive_transaction(&tx)?;
             *retained = None;
         }
@@ -152,6 +184,30 @@ impl PersonalConstitution {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn native_setup_does_not_attempt_to_replace_retained_work() {
+        let manager = holons_client::init_client_runtime(None);
+        let runtime = Runtime::new(Arc::new(crate::RuntimeSession::new(manager, None)));
+        let constitution = PersonalConstitution::default();
+        // An in-flight attempt is excluded before any target observation or staging.
+        let in_progress = constitution.retained.lock().await;
+        assert!(matches!(constitution.prepare_initial_space(&runtime).await,
+            Err(HolonError::InvalidState(message)) if message.contains("remediation")));
+        assert!(matches!(constitution.submit(&runtime, PersonalName::default()).await,
+            Err(HolonError::InvalidState(message)) if message.contains("already in progress")));
+        drop(in_progress);
+        let tx = runtime.session().begin_transaction().await.unwrap();
+        *constitution.retained.lock().await = Some(tx);
+        assert!(!constitution.available());
+        let result = constitution.prepare_initial_space(&runtime).await;
+        assert!(
+            matches!(result, Err(HolonError::InvalidState(message)) if message.contains("remediation"))
+        );
+        assert_eq!(*constitution.retained.lock().await, Some(tx));
+        assert!(runtime.session().get_transaction(&tx).is_ok());
+        runtime.session().archive_transaction(&tx).unwrap();
+    }
+
     #[tokio::test]
     async fn status_requires_adoption_without_attempting_guest_discovery() {
         let manager = holons_client::init_client_runtime(None);

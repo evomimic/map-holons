@@ -4,7 +4,7 @@ use super::{discover_sources, pick_sources, SourceSelection, SourceSelectionMode
 /// No arbitrary filesystem path is accepted from the webview.
 #[tauri::command]
 pub async fn select_loader_sources(
-    window: tauri::WebviewWindow,
+    window: tauri::Webview,
     app: tauri::AppHandle,
     mode: SourceSelectionMode,
 ) -> Result<SourceSelection, String> {

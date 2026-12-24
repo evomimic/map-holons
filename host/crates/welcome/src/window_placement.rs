@@ -1,9 +1,9 @@
 //! Initial native-window placement within a monitor's usable desktop bounds.
-use tauri::{Monitor, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{Monitor, PhysicalPosition, PhysicalSize, Window};
 
 /// Fits a hidden window before showing it. Existing windows keep user placement.
-pub fn show_fitted(
-    window: &WebviewWindow,
+pub fn show_fitted<R: tauri::Runtime>(
+    window: &Window<R>,
     minimum: (f64, f64),
     preferred_monitor: Option<Monitor>,
 ) -> tauri::Result<()> {

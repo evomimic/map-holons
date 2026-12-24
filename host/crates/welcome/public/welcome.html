@@ -75,26 +75,6 @@ Always.</h2>
     <section id="attention" hidden>
       <p id="recovery-message"></p>
     </section>
-    <form id="personal-setup">
-    <fieldset id="personal-name" disabled hidden>
-      <legend class="visually-hidden">Your name</legend>
-      <div class="name-grid">
-        <div class="name-field">
-          <label for="first-name">First name <span>(optional)</span></label>
-          <input id="first-name" name="firstName" autocomplete="given-name">
-        </div>
-        <div class="name-field">
-          <label for="middle-name">Middle name <span>(optional)</span></label>
-          <input id="middle-name" name="middleName" autocomplete="additional-name">
-        </div>
-        <div class="name-field family-name">
-          <label for="last-name">Last name <span>(required)</span></label>
-          <input id="last-name" name="lastName" autocomplete="family-name" required>
-        </div>
-      </div>
-    </fieldset>
-    <button id="constitute" type="submit" disabled hidden>Make this space mine <span aria-hidden="true">→</span></button>
-    </form>
     <div class="space-actions">
       <button id="open-navigator" type="button" hidden>Enter my space <span aria-hidden="true">→</span></button>
     </div>
@@ -102,7 +82,7 @@ Always.</h2>
     <details id="space-options" hidden>
       <summary>Space options</summary>
       <button id="new-environment" type="button" aria-describedby="reset-description" hidden>Reset and restart my Space</button>
-      <p id="reset-description" class="welcome-footnote" hidden>Reset starts a fresh Space and restarts MAP. Your current Space and its data are kept in the previous environment.</p>
+      <p id="reset-description" class="welcome-footnote" hidden>Reset opens a fresh Space in this same window. Your current Space and its data are kept in the previous environment.</p>
     </details>
     <details id="startup-details">
       <summary>Setup details</summary>
@@ -111,7 +91,7 @@ Always.</h2>
     </details>
     <details id="saved-environments" hidden>
       <summary>Saved environments</summary>
-      <p class="environment-help">Each environment keeps its own identity and Space data. Reactivating restarts MAP and checks compatibility before opening your Space.</p>
+      <p class="environment-help">Each environment keeps its own identity and Space data. Reactivating checks compatibility and opens your Space in this same window.</p>
       <button id="refresh-environments" type="button">Refresh list</button>
       <p id="environment-status" role="status"></p>
       <div id="environment-list"></div>

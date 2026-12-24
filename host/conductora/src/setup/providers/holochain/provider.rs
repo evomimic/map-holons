@@ -24,15 +24,15 @@ impl ProviderIntegration for HolochainProvider {
     }
 
     fn setup_event(&self) -> Option<&'static str> {
-        Some("holochain://setup-completed")
+        crate::env::development_enabled().then_some("holochain://setup-completed")
     }
 
     fn setup_failed_event(&self) -> Option<&'static str> {
-        Some("holochain://setup-failed")
+        crate::env::development_enabled().then_some("holochain://setup-failed")
     }
 
     fn is_ready(&self, handle: &AppHandle) -> bool {
-        handle.holochain().is_ok()
+        !crate::env::development_enabled() || handle.holochain().is_ok()
     }
 
     fn apply_plugins(
@@ -48,6 +48,9 @@ impl ProviderIntegration for HolochainProvider {
             return Err(anyhow::anyhow!("Invalid storage provider config for Holochain plugin"));
         };
 
+        if !crate::env::development_enabled() {
+            return Ok(builder);
+        }
         match holochain_plugin(provider_key, cfg) {
             Ok(plugin) => {
                 tracing::debug!("[PLUGIN MANAGER] Loading Holochain plugin");

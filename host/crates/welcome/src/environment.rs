@@ -30,7 +30,7 @@ pub fn selected_root(base: &Path) -> anyhow::Result<PathBuf> {
 }
 
 /// Resolve only a known, direct directory; IPC never supplies filesystem paths.
-fn environment_path(base: &Path, id: &str) -> anyhow::Result<PathBuf> {
+pub fn environment_path(base: &Path, id: &str) -> anyhow::Result<PathBuf> {
     let root = if id == ORIGINAL_ENVIRONMENT {
         base.join(id)
     } else {
@@ -115,7 +115,7 @@ pub fn list_environments(base: &Path) -> anyhow::Result<Vec<SavedEnvironment>> {
     Ok(environments)
 }
 
-/// Atomically select an existing environment. It is opened and checked only after restart.
+/// Atomically select an existing environment. It is opened and checked only after the old backend has stopped.
 pub fn activate_environment(base: &Path, id: &str) -> anyhow::Result<()> {
     let root = environment_path(base, id)?;
     anyhow::ensure!(root != selected_root(base)?, "This environment is already active");

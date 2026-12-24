@@ -1,49 +1,21 @@
 //! Agent Spaces domain operations through bound references; no execution authority is granted.
 use crate::{
-    core_shared_objects::transactions::TransactionContext, descriptors::Descriptor, HolonReference,
-    ReadableHolon, RelationshipReadHint, StagedReference, WritableHolon,
+    core_shared_objects::transactions::TransactionContext, HolonReference, ReadableHolon,
+    RelationshipReadHint, StagedReference, WritableHolon,
 };
-use base_types::{MapString, ToBaseValue};
+use base_types::MapString;
 use core_types::HolonError;
 use std::sync::Arc;
 use type_names::{
     AgentSpaceHolonTypeName, AgentSpacePropertyTypeName, AgentSpaceRelationshipTypeName,
 };
 
-/// Personal naming inputs; a composed key grants no authority.
+/// Descriptive personal names, preserved as supplied and independent of Agent identity.
+#[derive(Default)]
 pub struct PersonalName {
-    pub last_name: MapString,
+    pub last_name: Option<MapString>,
     pub first_name: Option<MapString>,
     pub middle_name: Option<MapString>,
-}
-
-impl PersonalName {
-    /// The PersonAgentName rule's last/first/middle order, omitting absent optional names.
-    pub fn person_key(&self) -> Result<MapString, HolonError> {
-        self.require_last_name()?;
-        Ok(MapString(
-            [Some(&self.last_name), self.first_name.as_ref(), self.middle_name.as_ref()]
-                .into_iter()
-                .flatten()
-                .map(|name| name.0.as_str())
-                .collect::<Vec<_>>()
-                .join("."),
-        ))
-    }
-
-    fn require_last_name(&self) -> Result<(), HolonError> {
-        if self.last_name.0.trim().is_empty()
-            || [self.first_name.as_ref(), self.middle_name.as_ref()]
-                .into_iter()
-                .flatten()
-                .any(|name| name.0.trim().is_empty())
-        {
-            return Err(HolonError::InvalidParameter(
-                "Last name is required; absent optional names must be omitted".into(),
-            ));
-        }
-        Ok(())
-    }
 }
 
 /// Personal constitution always uses the saved Space adopted at startup.
@@ -83,7 +55,7 @@ pub fn sovereign_agent(space: &HolonReference) -> Result<SovereignAgent, HolonEr
     })
 }
 
-/// Stage a named PersonAgent and its association with the existing Space.
+/// Stage a keyless PersonAgent and its association with the existing Space.
 /// The caller owns authorization, Commit and retention for remediation/resubmission.
 pub fn stage_personal_agent(
     context: &Arc<TransactionContext>,
@@ -104,44 +76,11 @@ pub fn stage_personal_agent(
         &AgentSpaceHolonTypeName::PersonAgent
             .descriptor_key(AgentSpaceHolonTypeName::BioSocialAgent),
     )?;
-    let person_key = names.person_key()?;
-    let mut transient = context.mutation().new_holon(Some(person_key))?;
+    let mut transient = context.mutation().new_holon(None)?;
     transient.with_descriptor(descriptor.into())?;
-    // This domain producer supports the configured personal-name contract. Reject
-    // other configurations rather than treating every keyed strategy as a name rule.
-    let selected_rule = transient.effective_descriptor()?.effective_key_rule()?;
-    let name_rule =
-        context.lookup().get_saved_holon_by_key(&"PersonAgentName.FormatRule".into())?;
-    if selected_rule.holon().holon_id()? != name_rule.holon_id()
-        || name_rule.property_value("TemplateString")? != Some("{0}.[1].[2]".to_base_value())
-    {
-        return Err(HolonError::InvalidState(
-            "Personal setup requires the configured PersonAgentName rule".into(),
-        ));
+    if let Some(value) = names.last_name {
+        transient.with_property_value(AgentSpacePropertyTypeName::LastName, value)?;
     }
-    let parameters = name_rule.related_holons("TemplateParameters")?;
-    let parameters = parameters
-        .read()
-        .map_err(|error| HolonError::FailedToAcquireLock(error.to_string()))?
-        .get_members()
-        .iter()
-        .map(|parameter| parameter.holon_id())
-        .collect::<Result<Vec<_>, _>>()?;
-    let expected = ["LastName.PropertyType", "FirstName.PropertyType", "MiddleName.PropertyType"]
-        .into_iter()
-        .map(|key| {
-            context
-                .lookup()
-                .get_saved_holon_by_key(&key.into())
-                .map(|parameter| parameter.holon_id())
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    if parameters != expected {
-        return Err(HolonError::InvalidState(
-            "Personal name rule parameters are incompatible".into(),
-        ));
-    }
-    transient.with_property_value(AgentSpacePropertyTypeName::LastName, names.last_name)?;
     if let Some(value) = names.first_name {
         transient.with_property_value(AgentSpacePropertyTypeName::FirstName, value)?;
     }
@@ -156,32 +95,99 @@ pub fn stage_personal_agent(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::descriptors::{test_support::build_context_from_generated_imports, Descriptor};
     use crate::{
         core_shared_objects::holon::SavedHolon,
         descriptors::test_support::{build_context_with_saved_holons, replace_saved_relationship},
     };
-    use base_types::MapInteger;
+    use base_types::{MapInteger, ToBaseValue};
     use core_types::{HolonId, LocalId, PropertyMap};
     use std::collections::HashMap;
     use type_names::ToRelationshipName;
 
+    /// Saved descriptors and an unclaimed Space; staging still uses the ordinary producer.
+    fn personal_context() -> Arc<TransactionContext> {
+        let context = build_context_from_generated_imports(&[
+            include_str!("../../../generated/json-imports/core/root.json"),
+            include_str!("../../../generated/json-imports/core/keyrules.json"),
+            include_str!("../../../generated/json-imports/core/property-types.json"),
+            include_str!("../../../generated/json-imports/core/relationship-types.json"),
+            include_str!("../../../generated/json-imports/core/abstract-value-types.json"),
+            include_str!("../../../generated/json-imports/core/concrete-value-types.json"),
+            include_str!("../../../generated/json-imports/agent-spaces/schema.json"),
+            r#"{"holons":[{"key":"test-space","type":"HolonSpace.HolonType"}]}"#,
+        ]);
+        let space = context.lookup().get_saved_holon_by_key(&"test-space".into()).unwrap();
+        context.set_space_holon_id(space.holon_id()).unwrap();
+        context
+    }
+
     #[test]
-    fn personal_identity_names_use_their_declared_orders_and_omit_absent_names() {
-        for (first, middle, person) in [
-            (None, None, "Melville"),
-            (Some("Steve"), None, "Melville.Steve"),
-            (None, Some("James"), "Melville.James"),
-            (Some("Steve"), Some("James"), "Melville.Steve.James"),
+    fn initial_personal_agent_omits_all_names() {
+        let person = stage_personal_agent(&personal_context(), PersonalName::default()).unwrap();
+        assert_eq!(person.key().unwrap(), None);
+        for property in [
+            AgentSpacePropertyTypeName::FirstName,
+            AgentSpacePropertyTypeName::MiddleName,
+            AgentSpacePropertyTypeName::LastName,
         ] {
-            let names = PersonalName {
-                last_name: "Melville".into(),
-                first_name: first.map(MapString::from),
-                middle_name: middle.map(MapString::from),
-            };
-            assert_eq!(names.person_key().unwrap().0, person);
+            assert_eq!(person.property_value(property).unwrap(), None);
         }
-        let invalid = PersonalName { last_name: " ".into(), first_name: None, middle_name: None };
-        assert!(invalid.person_key().is_err());
+    }
+
+    #[test]
+    fn personal_agent_is_keyless_and_preserves_supplied_name_presence_and_values() {
+        let mut cases = Vec::new();
+        for last in ["Example", "", " \t ", " Example "] {
+            cases.push((last, None, None));
+        }
+        for name in ["Alex", "", " \t ", " Alex "] {
+            cases.push(("Example", Some(name), None));
+            cases.push(("Example", None, Some(name)));
+        }
+        cases.push(("Example", Some("Alex"), Some("Marie")));
+        cases.push(("Example", Some(""), Some(" \t ")));
+        for (last, first, middle) in cases {
+            let context = personal_context();
+            let person = stage_personal_agent(
+                &context,
+                PersonalName {
+                    last_name: Some(last.into()),
+                    first_name: first.map(MapString::from),
+                    middle_name: middle.map(MapString::from),
+                },
+            )
+            .unwrap();
+            assert_eq!(person.key().unwrap(), None);
+            for (property, expected) in [
+                (AgentSpacePropertyTypeName::LastName, Some(last)),
+                (AgentSpacePropertyTypeName::FirstName, first),
+                (AgentSpacePropertyTypeName::MiddleName, middle),
+            ] {
+                assert_eq!(
+                    person.property_value(property).unwrap(),
+                    expected.map(ToBaseValue::to_base_value)
+                );
+            }
+            let rule = person.effective_descriptor().unwrap().effective_key_rule().unwrap();
+            assert_eq!(
+                rule.holon().holon_id().unwrap(),
+                context
+                    .lookup()
+                    .get_saved_holon_by_key(&"Canonical.NoneRule".into())
+                    .unwrap()
+                    .holon_id()
+            );
+            let interior =
+                person.related_holons(AgentSpaceRelationshipTypeName::HasInterior).unwrap();
+            let interior = interior.read().unwrap();
+            assert_eq!(interior.get_members().len(), 1);
+            assert_eq!(
+                interior.get_members()[0].holon_id().unwrap(),
+                current_personal_space(&context).unwrap().holon_id().unwrap()
+            );
+            assert_eq!(context.staged_references().unwrap().len(), 1);
+        }
     }
 
     #[test]

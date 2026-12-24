@@ -15,7 +15,7 @@
           "name": "DependsOn",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.12"
+              "$ref": "MAP Core Schema-v0.0.14"
             },
             {
               "$ref": "MAP DAHN Schema-v0.1.5"

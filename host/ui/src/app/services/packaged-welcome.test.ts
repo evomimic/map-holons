@@ -6,9 +6,10 @@ async function start(invoke: ReturnType<typeof vi.fn>) {
   document.documentElement.innerHTML = html;
   Object.assign(window, { __TAURI__: { core: { invoke } } });
   // Run the shipped page script, including its event handler and polling.
-  new Function(script)();
+  const refresh = new Function(script + "\nreturn refresh;")();
   await Promise.resolve();
   await Promise.resolve();
+  return refresh as () => Promise<void>;
 }
 
 afterEach(() => {
@@ -67,7 +68,7 @@ describe('packaged Welcome', () => {
   });
 
   it.each([
-    { phase: 'foundation-present', constitution_available: true },
+    { phase: 'foundation-present', },
     { phase: 'association-present', navigator_available: true },
     { phase: 'blocked', incompatibility: 'Incompatible environment' },
   ])('cancels pending auto-advance when startup leaves preparation: $phase', async outcome => {
@@ -84,9 +85,9 @@ describe('packaged Welcome', () => {
     expect(document.querySelector('#story-dots [aria-current]')).toBe(selected);
   });
 
-  it('keeps the reader’s selected message while startup advances and naming becomes available', async () => {
+  it('keeps the reader’s selected message while startup advances and the saved association becomes ready', async () => {
     vi.useFakeTimers();
-    const preparing = { phase: 'provisioning', stage: 'loading-core-schema', preparing_new_space: true, constitution_available: false };
+    const preparing = { phase: 'provisioning', stage: 'loading-core-schema', preparing_new_space: true, };
     const invoke = vi.fn().mockResolvedValue(preparing);
     await start(invoke);
     const dots = [...document.querySelectorAll<HTMLButtonElement>('#story-dots button')];
@@ -101,11 +102,11 @@ describe('packaged Welcome', () => {
     expect(dots[2].getAttribute('aria-current')).toBe('true');
     expect(document.getElementById('activity-message')?.textContent).toBe('Verifying packaged definitions');
     expect(document.getElementById('activity-elapsed')?.textContent).toContain('Total: 0:30');
-    invoke.mockResolvedValue({ phase: 'foundation-present', preparing_new_space: true, constitution_available: true });
+    invoke.mockResolvedValue({ phase: 'association-present', preparing_new_space: true, navigator_available: true });
     await vi.advanceTimersByTimeAsync(1000);
-    expect(document.body.dataset.view).toBe('naming');
-    expect((document.getElementById('personal-name') as HTMLFieldSetElement).hidden).toBe(false);
-    expect(document.getElementById('constitute')?.textContent).toContain('Make this space mine');
+    expect(document.body.dataset.view).toBe('ready');
+    expect(document.querySelector('form, input')).toBeNull();
+    expect(document.getElementById('constitute')).toBeNull();
     expect(dots[2].getAttribute('aria-current')).toBe('true');
     expect((document.getElementById('welcome-story') as HTMLElement).hidden).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
@@ -194,7 +195,7 @@ describe('packaged Welcome', () => {
   });
 
   it.each([
-    { phase: 'foundation-present', constitution_available: true },
+    { phase: 'foundation-present', },
     { phase: 'association-present', navigator_available: true },
   ])('removes the informational pages and dots from setup and returning-user layouts: $phase', async lifecycle => {
     vi.useFakeTimers();
@@ -222,7 +223,7 @@ describe('packaged Welcome', () => {
   it('keeps discovery static and never offers the new-Space carousel to a returning user', async () => {
     vi.useFakeTimers();
     const invoke = vi.fn().mockResolvedValueOnce({ phase: 'checking-space', stage: 'verifying-space-definitions', preparing_new_space: false })
-      .mockResolvedValueOnce({ phase: 'association-present', navigator_available: true, constitution_available: false });
+      .mockResolvedValueOnce({ phase: 'association-present', navigator_available: true, });
     await start(invoke);
     expect(document.body.dataset.view).toBe('discovery');
     expect((document.getElementById('discovery-story') as HTMLElement).hidden).toBe(false);
@@ -251,52 +252,35 @@ describe('packaged Welcome', () => {
     expect((document.getElementById('discovery-story') as HTMLElement).hidden).toBe(true);
   });
 
-  it('shows naming immediately when a fast preparation is already ready', async () => {
+  it('shows readiness directly after fast native preparation, without a name form', async () => {
     vi.useFakeTimers();
-    await start(vi.fn().mockResolvedValue({ phase: 'foundation-present', preparing_new_space: true, constitution_available: true }));
-    expect(document.body.dataset.view).toBe('naming');
+    const invoke = vi.fn().mockResolvedValue({ phase: 'association-present', preparing_new_space: true, navigator_available: true });
+    await start(invoke);
+    expect(document.body.dataset.view).toBe('ready');
+    expect(document.querySelector('form, input')).toBeNull();
+    expect(document.body.textContent).not.toContain('Make this space mine');
+    expect(invoke.mock.calls).toEqual([['welcome_status']]);
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it.each([
-    { phase: 'foundation-present', constitution_available: true, visible: true },
-    { phase: 'association-present', constitution_available: false, visible: false },
-    { phase: 'blocked', constitution_available: false, visible: false },
-  ])('waits for verified startup before offering creation: $phase', async ready => {
-    vi.useFakeTimers();
-    let resolveStatus!: (status: object) => void;
-    const invoke = vi.fn()
-      .mockImplementationOnce(() => new Promise(resolve => { resolveStatus = resolve; }))
-      .mockResolvedValueOnce({ phase: 'provisioning', constitution_available: false })
-      .mockResolvedValueOnce({ phase: 'checking-space', constitution_available: true })
-      .mockResolvedValueOnce(ready);
+  it.each(['foundation-present', 'blocked'])('never offers entry or initiates constitution for unverified %s evidence', async phase => {
+    const invoke = vi.fn().mockResolvedValue({ phase, message: 'Retained for remediation.' });
     await start(invoke);
-    const create = document.getElementById('constitute') as HTMLButtonElement;
-    expect(create.hidden).toBe(true);
-    resolveStatus({ phase: 'initializing', stage: 'initializing-host', constitution_available: false });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(create.hidden).toBe(true);
-    for (let step = 0; step < 2; step++) {
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(create.hidden).toBe(true);
-      expect(create.disabled).toBe(true);
-      expect((document.getElementById('personal-name') as HTMLFieldSetElement).hidden).toBe(true);
-    }
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(create.hidden).toBe(!ready.visible);
-    expect(create.disabled).toBe(!ready.visible);
-    expect(invoke.mock.calls.every(call => call[0] === 'welcome_status')).toBe(true);
+    expect((document.getElementById('open-navigator') as HTMLButtonElement).hidden).toBe(true);
+    expect(document.querySelector('form, input')).toBeNull();
+    document.getElementById('open-navigator')?.dispatchEvent(new MouseEvent('click'));
+    expect(invoke.mock.calls).toEqual([['welcome_status']]);
   });
 
   it('explains incompatibility and creates a separate environment only after an explicit click', async () => {
     let complete!: () => void;
-    const invoke = vi.fn().mockResolvedValueOnce({ phase: 'blocked', stage: 'failed', constitution_available: false,
+    const invoke = vi.fn().mockResolvedValueOnce({ phase: 'blocked', stage: 'failed',
       new_environment_available: true, incompatibility: 'Persisted DNA differs from packaged DNA', message: 'Blocked.' })
       .mockImplementationOnce(() => new Promise<void>(resolve => { complete = resolve; }));
     await start(invoke);
     const create = document.getElementById('new-environment') as HTMLButtonElement;
     expect(create.hidden).toBe(false);
-    expect((document.getElementById('constitute') as HTMLButtonElement).hidden).toBe(true);
+    expect(document.getElementById('constitute')).toBeNull();
     expect(document.getElementById('status')?.textContent).toContain('Persisted DNA differs');
     expect(document.getElementById('status')?.textContent).toContain('preserved');
     expect(invoke.mock.calls).toEqual([['welcome_status']]);
@@ -318,7 +302,7 @@ describe('packaged Welcome', () => {
   it('waits for an explicit choice before launching the existing Space', async () => {
     let finish!: () => void;
     const invoke = vi.fn().mockResolvedValueOnce({ phase: 'association-present', navigator_available: true,
-      new_environment_available: true, constitution_available: false, message: 'Choose how to continue.' })
+      new_environment_available: true, message: 'Choose how to continue.' })
       .mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
     await start(invoke);
     const launch = document.getElementById('open-navigator') as HTMLButtonElement;
@@ -340,7 +324,7 @@ describe('packaged Welcome', () => {
 
   it('retries a failed handoff without repeating constitution', async () => {
     const invoke = vi.fn().mockResolvedValueOnce({ phase: 'association-present', navigator_available: true,
-      new_environment_available: true, constitution_available: false, message: 'Open.' })
+      new_environment_available: true, message: 'Open.' })
       .mockRejectedValueOnce('Navigator selection failed.').mockResolvedValueOnce(undefined);
     await start(invoke);
     const retry = document.getElementById('open-navigator') as HTMLButtonElement;
@@ -351,14 +335,15 @@ describe('packaged Welcome', () => {
     expect((document.getElementById('new-environment') as HTMLButtonElement).disabled).toBe(false);
     retry.click();
     await vi.waitFor(() => expect(invoke.mock.calls).toEqual([['welcome_status'], ['open_space_navigator'], ['open_space_navigator']]));
-    expect((document.getElementById('constitute') as HTMLButtonElement).hidden).toBe(true);
+    expect(document.getElementById('constitute')).toBeNull();
   });
 
   it('resets and restarts a ready Space only on request and restores both choices on failure', async () => {
     let reject!: (error: string) => void;
     const invoke = vi.fn().mockResolvedValueOnce({ phase: 'association-present', navigator_available: true,
-      new_environment_available: true, constitution_available: false, message: 'Open.' })
-      .mockImplementationOnce(() => new Promise<void>((_, fail) => { reject = fail; }));
+      new_environment_available: true, message: 'Open.' })
+      .mockImplementationOnce(() => new Promise<void>((_, fail) => { reject = fail; }))
+      .mockResolvedValue({ phase: 'association-present', navigator_available: true, new_environment_available: true });
     await start(invoke);
     const reset = document.getElementById('new-environment') as HTMLButtonElement;
     const launch = document.getElementById('open-navigator') as HTMLButtonElement;
@@ -376,120 +361,101 @@ describe('packaged Welcome', () => {
     expect((document.getElementById('activity') as HTMLElement).hidden).toBe(true);
   });
 
-  it('waits for a launch choice after Complete and fresh saved association confirmation', async () => {
-    const invoke = vi.fn().mockResolvedValueOnce({ phase: 'foundation-present', constitution_available: true, message: 'Ready.' })
-      .mockResolvedValueOnce('complete')
-      .mockResolvedValueOnce({ phase: 'association-present', navigator_available: true, new_environment_available: true,
-        constitution_available: false, message: 'Open.' })
-      .mockResolvedValueOnce(undefined);
-    await start(invoke);
-    (document.getElementById('last-name') as HTMLInputElement).value='Example';
-    document.getElementById('constitute')?.click();
-    await vi.waitFor(() => expect((document.getElementById('open-navigator') as HTMLButtonElement).hidden).toBe(false));
-    expect(invoke.mock.calls.map(call => call[0])).toEqual(['welcome_status', 'constitute_personal_space', 'welcome_status']);
-    document.getElementById('open-navigator')?.click();
-    await vi.waitFor(() => expect(invoke.mock.calls.map(call => call[0])).toEqual(['welcome_status', 'constitute_personal_space', 'welcome_status', 'open_space_navigator']));
-  });
-
-  it('sends only naming data and suppresses duplicate submissions', async () => {
-    let rejectRequest!: (reason: string) => void;
-    const invoke = vi.fn().mockResolvedValueOnce({ phase: 'foundation-present', constitution_available: true, message: 'Eligible fixture.' })
-      .mockImplementationOnce(() => new Promise((_, reject) => { rejectRequest = reject; }));
-    await start(invoke);
-    const names = document.getElementById('personal-name') as HTMLFieldSetElement;
-    expect(names.hidden).toBe(false);
-    expect(names.disabled).toBe(false);
-    (document.getElementById('last-name') as HTMLInputElement).value = 'van den Berg';
-    (document.getElementById('first-name') as HTMLInputElement).value = 'Élodie';
-    const button = document.getElementById('constitute') as HTMLButtonElement;
-    button.click();
-    button.dispatchEvent(new MouseEvent('click'));
-    expect(invoke.mock.calls).toEqual([
-      ['welcome_status'],
-      ['constitute_personal_space', { input: { lastName: 'van den Berg', firstName: 'Élodie' } }],
-    ]);
-    expect(names.disabled).toBe(true);
-    expect(document.getElementById('status')?.textContent).toContain('Creating');
-    expect(document.getElementById('activity-stage')?.textContent).toBe('Creating your personal space');
-    rejectRequest('Shared acquisition enforcement is unavailable.');
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(document.getElementById('status')?.textContent).toBe('Shared acquisition enforcement is unavailable.');
-    expect(button.disabled).toBe(true);
-    expect((document.getElementById('last-name') as HTMLInputElement).value).toBe('van den Berg');
-  });
-
-  it('creates through the backend and returns as the same acquired installation', async () => {
-    const returning = { phase: 'association-present', constitution_available: false, message: 'Your existing personal space is open.' };
-    const invoke = vi.fn()
-      .mockResolvedValueOnce({ phase: 'foundation-present', constitution_available: true, message: 'Ready.' })
-      .mockResolvedValueOnce('complete')
-      .mockResolvedValueOnce(returning);
-    await start(invoke);
-    (document.getElementById('last-name') as HTMLInputElement).value = 'Example';
-    (document.getElementById('constitute') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('You’re on\nthe MAP.'));
-    expect((document.getElementById('constitute') as HTMLButtonElement).hidden).toBe(true);
-    expect(invoke.mock.calls.map(call => call[0])).toEqual(['welcome_status', 'constitute_personal_space', 'welcome_status']);
-    // A freshly loaded page on the next launch only reads status.
-    const reopen = vi.fn().mockResolvedValue(returning);
-    await start(reopen);
-    document.getElementById('constitute')?.dispatchEvent(new MouseEvent('click'));
-    expect(reopen.mock.calls).toEqual([['welcome_status']]);
-  });
-
-  it('keeps creation disabled after Complete while confirming saved state', async () => {
+  it('resets a usable Space in this page, polls the replacement backend, then waits for Enter', async () => {
     vi.useFakeTimers();
-    const ready = { phase: 'foundation-present', constitution_available: true, message: 'Ready.' };
-    const invoke = vi.fn().mockResolvedValueOnce(ready)
-      .mockResolvedValueOnce('complete').mockResolvedValueOnce(ready)
-      .mockResolvedValueOnce({ phase: 'association-present', constitution_available: false, message: 'Your existing personal space is open.' });
+    let resetting = false;
+    let ready = false;
+    const invoke = vi.fn(async command => {
+      if (command === 'create_new_environment') { resetting = true; return; }
+      if (command === 'welcome_status') return !resetting
+        ? { phase: 'association-present', navigator_available: true, new_environment_available: true }
+        : ready ? { phase: 'association-present', preparing_new_space: true, navigator_available: true }
+        : { phase: 'provisioning', preparing_new_space: true, navigator_available: false };
+    });
     await start(invoke);
-    (document.getElementById('last-name') as HTMLInputElement).value = 'Example';
-    const button = document.getElementById('constitute') as HTMLButtonElement;
-    button.click();
+    const page = document.documentElement;
+    const enter = document.getElementById('open-navigator') as HTMLButtonElement;
+    document.getElementById('new-environment')!.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(button.disabled).toBe(true);
-    expect(document.body.dataset.view).toBe('confirming');
-    expect((document.getElementById('open-navigator') as HTMLButtonElement).hidden).toBe(true);
-    button.dispatchEvent(new MouseEvent('click'));
-    expect(invoke.mock.calls.filter(call => call[0] === 'constitute_personal_space')).toHaveLength(1);
+    expect(document.documentElement).toBe(page);
+    expect(document.body.dataset.view).toBe('preparing');
+    expect(enter.hidden).toBe(true);
+    enter.dispatchEvent(new MouseEvent('click'));
+    expect(invoke.mock.calls.filter(call => call[0] === 'open_space_navigator')).toHaveLength(0);
+    ready = true;
     await vi.advanceTimersByTimeAsync(1000);
-    expect(document.querySelector('h1')?.textContent).toBe('You’re on\nthe MAP.');
-    expect(button.hidden).toBe(true);
+    expect(document.body.dataset.view).toBe('ready');
+    expect(enter.hidden).toBe(false);
+    expect(invoke.mock.calls.filter(call => call[0] === 'create_new_environment')).toHaveLength(1);
+    enter.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(invoke.mock.calls.at(-1)).toEqual(['open_space_navigator']);
   });
 
-  it('retains rejected work without submitting a new create', async () => {
-    const invoke = vi.fn()
-      .mockResolvedValueOnce({ phase: 'foundation-present', constitution_available: true, message: 'Ready.' })
-      .mockResolvedValueOnce('rejected');
-    await start(invoke);
-    (document.getElementById('last-name') as HTMLInputElement).value = 'Example';
-    (document.getElementById('constitute') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(document.getElementById('status')?.textContent).toContain('resubmission'));
-    document.getElementById('constitute')?.dispatchEvent(new MouseEvent('click'));
-    expect(invoke).toHaveBeenCalledTimes(2);
-    expect((document.getElementById('constitute') as HTMLButtonElement).disabled).toBe(true);
+  it('ignores an old backend status response arriving after reset starts', async () => {
+    vi.useFakeTimers();
+    let late!: (value: object) => void;
+    const acquired = { phase: 'association-present', navigator_available: true, new_environment_available: true };
+    const invoke = vi.fn().mockResolvedValueOnce(acquired)
+      .mockImplementationOnce(() => new Promise(resolve => { late = resolve; }))
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue({ phase: 'provisioning', preparing_new_space: true, navigator_available: false });
+    const refresh = await start(invoke);
+    const pendingOldStatus = refresh();
+    document.getElementById('new-environment')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    late(acquired);
+    await pendingOldStatus;
+    expect(document.body.dataset.view).toBe('preparing');
+    expect((document.getElementById('open-navigator') as HTMLButtonElement).hidden).toBe(true);
+    expect(invoke.mock.calls.filter(call => call[0] === 'create_new_environment')).toHaveLength(1);
   });
 
-  it('requires a last name before sending a request', async () => {
-    const invoke = vi.fn().mockResolvedValue({ phase: 'foundation-present', constitution_available: true, message: 'Eligible fixture.' });
+  it('retains the page and blocks entry when replacement startup fails after acknowledgement', async () => {
+    vi.useFakeTimers();
+    const invoke = vi.fn().mockResolvedValueOnce({ phase: 'association-present', navigator_available: true, new_environment_available: true })
+      .mockResolvedValueOnce(undefined).mockResolvedValueOnce({ phase: 'blocked', stage: 'failed', failure: 'New backend could not open.', navigator_available: false });
     await start(invoke);
-    (document.getElementById('constitute') as HTMLButtonElement).click();
+    document.getElementById('new-environment')!.click();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(document.body.dataset.view).toBe('problem');
+    expect(document.getElementById('status')!.textContent).toBe('New backend could not open.');
+    expect((document.getElementById('open-navigator') as HTMLButtonElement).hidden).toBe(true);
+    expect(invoke.mock.calls).toEqual([['welcome_status'], ['create_new_environment'], ['welcome_status']]);
+  });
+
+  it('polls native preparation until saved readiness and waits for explicit Enter', async () => {
+    vi.useFakeTimers();
+    const invoke = vi.fn().mockResolvedValue({ phase: 'checking-space', preparing_new_space: true });
+    await start(invoke);
+    expect((document.getElementById('open-navigator') as HTMLButtonElement).hidden).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(invoke.mock.calls.every(call => call[0] === 'welcome_status')).toBe(true);
+    invoke.mockResolvedValue({ phase: 'association-present', preparing_new_space: true, navigator_available: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(document.body.dataset.view).toBe('ready');
+    expect((document.getElementById('open-navigator') as HTMLButtonElement).hidden).toBe(false);
+    expect(invoke.mock.calls.every(call => call[0] === 'welcome_status')).toBe(true);
+    document.getElementById('open-navigator')?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(invoke.mock.calls.at(-1)).toEqual(['open_space_navigator']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['Rejected', 'Unknown outcome', 'Ambiguous association', 'Retained transaction'])('leaves %s setup blocked without retry or recreation', async reason => {
+    vi.useFakeTimers();
+    const invoke = vi.fn().mockResolvedValue({ phase: 'blocked', message: reason });
+    await start(invoke);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(document.getElementById('status')?.textContent).toBe(reason);
+    expect(document.querySelector('form, input')).toBeNull();
+    expect((document.getElementById('open-navigator') as HTMLButtonElement).hidden).toBe(true);
     expect(invoke.mock.calls).toEqual([['welcome_status']]);
   });
 
-  it('does not submit when a disabled control is forcibly dispatched', async () => {
-    const invoke = vi.fn().mockResolvedValue({ phase: 'foundation-present', constitution_available: false, message: 'Unavailable.' });
-    await start(invoke);
-    (document.getElementById('last-name') as HTMLInputElement).value = 'Example';
-    document.getElementById('constitute')?.dispatchEvent(new MouseEvent('click'));
-    expect(invoke.mock.calls).toEqual([['welcome_status']]);
-    expect((document.getElementById('personal-name') as HTMLFieldSetElement).hidden).toBe(true);
-  });
   it('shows live elapsed time and actual startup stages until readiness', async () => {
     vi.useFakeTimers();
-    const invoke = vi.fn().mockResolvedValue({ phase: 'provisioning', stage: 'loading-core-schema', constitution_available: false, message: 'Preparing your space.' });
+    const invoke = vi.fn().mockResolvedValue({ phase: 'provisioning', stage: 'loading-core-schema', message: 'Preparing your space.' });
     await start(invoke);
     const activity = document.getElementById('activity') as HTMLDivElement;
     const details = document.getElementById('startup-details') as HTMLDetailsElement;
@@ -500,8 +466,8 @@ describe('packaged Welcome', () => {
     expect(document.getElementById('activity-stage')?.textContent).toBe('Loading the foundation');
     await vi.advanceTimersByTimeAsync(3000);
     expect(document.getElementById('activity-elapsed')?.textContent).toBe('This step: 0:03 · Total: 0:03');
-    invoke.mockResolvedValueOnce({ phase: 'checking-space', stage: 'verifying-space-definitions', constitution_available: false, message: 'Checking your space.' })
-      .mockResolvedValueOnce({ phase: 'association-present', constitution_available: false, message: 'Your personal space is open.' });
+    invoke.mockResolvedValueOnce({ phase: 'checking-space', stage: 'verifying-space-definitions', message: 'Checking your space.' })
+      .mockResolvedValueOnce({ phase: 'association-present', message: 'Your personal space is open.' });
     await vi.advanceTimersByTimeAsync(1000);
     expect(document.getElementById('activity-stage')?.textContent).toBe('Verifying packaged definitions');
     expect(document.getElementById('activity-elapsed')?.textContent).toBe('This step: 0:00 · Total: 0:04');
@@ -510,14 +476,14 @@ describe('packaged Welcome', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('follows backend startup progress while keeping constitution disabled', async () => {
+  it('follows backend startup progress while without a constitution action', async () => {
     vi.useFakeTimers();
     const invoke = vi.fn()
-      .mockResolvedValueOnce({ phase: 'provisioning', constitution_available: false, message: 'Preparing your space.' })
-      .mockResolvedValueOnce({ phase: 'foundation-present', constitution_available: false, message: 'Foundation present; personal setup unavailable.' });
+      .mockResolvedValueOnce({ phase: 'provisioning', message: 'Preparing your space.' })
+      .mockResolvedValueOnce({ phase: 'foundation-present', message: 'Foundation present; personal setup unavailable.' });
     await start(invoke);
     expect(document.getElementById('status')?.textContent).toBe('Preparing your space.');
-    expect((document.getElementById('constitute') as HTMLButtonElement).disabled).toBe(true);
+    expect(document.getElementById('constitute')).toBeNull();
     await vi.advanceTimersByTimeAsync(1000);
     expect(document.getElementById('status')?.textContent).toBe('Foundation present; personal setup unavailable.');
     expect(invoke.mock.calls).toEqual([['welcome_status'], ['welcome_status']]);
@@ -525,18 +491,16 @@ describe('packaged Welcome', () => {
   });
 
   it('does not offer constitution when a sovereign association is already recorded', async () => {
-    await start(vi.fn().mockResolvedValue({ phase: 'association-present', constitution_available: false, message: 'Authorized reopening unavailable.' }));
-    const button = document.getElementById('constitute') as HTMLButtonElement;
-    expect(button.hidden).toBe(true);
-    expect(button.disabled).toBe(true);
+    await start(vi.fn().mockResolvedValue({ phase: 'association-present', message: 'Authorized reopening unavailable.' }));
+    expect(document.getElementById('constitute')).toBeNull();
     expect(document.querySelector('h1')?.textContent).toBe('Welcome\nback to MAP.');
   });
 
   it('fails closed on status failure and renders backend text without executing it', async () => {
     await start(vi.fn().mockRejectedValue(new Error('disconnected')));
-    expect((document.getElementById('constitute') as HTMLButtonElement).disabled).toBe(true);
+    expect(document.getElementById('constitute')).toBeNull();
     expect(document.getElementById('status')?.textContent).toContain('could not verify');
-    await start(vi.fn().mockResolvedValue({ phase: 'blocked', constitution_available: false, message: '<img src=x onerror=alert(1)>' }));
+    await start(vi.fn().mockResolvedValue({ phase: 'blocked', message: '<img src=x onerror=alert(1)>' }));
     expect(document.getElementById('status')?.querySelector('img')).toBeNull();
     expect(document.getElementById('status')?.textContent).toBe('<img src=x onerror=alert(1)>');
   });
@@ -545,7 +509,7 @@ describe('packaged Welcome', () => {
 
 describe('saved environment management', () => {
   const ready = { phase: 'association-present', navigator_available: true, new_environment_available: true,
-    constitution_available: false, environment_management_available: true, message: 'Choose how to continue.' };
+    environment_management_available: true, environment_change_available: true, message: 'Choose how to continue.' };
   const active = { id: 'environment-current', active: true, created_seconds: 1795210000, size_bytes: 2048 };
   const old = { id: 'local-constitution', active: false, created_seconds: 1795200000, size_bytes: 4096 };
   async function open(invoke: ReturnType<typeof vi.fn>) {
@@ -565,14 +529,26 @@ describe('saved environment management', () => {
     expect(current.querySelector('button')).toBeNull();
     expect(document.getElementById('environment-list')?.textContent).toContain('Original environment');
   });
+  it('keeps inventory readable but disables changes for an uncertain backend', async () => {
+    const invoke = vi.fn().mockResolvedValueOnce({ ...ready, phase: 'blocked', stage: 'failed',
+      navigator_available: false, new_environment_available: false, environment_change_available: false,
+      failure: 'Restart MAP before changing environments.' }).mockResolvedValueOnce([active, old]);
+    await open(invoke);
+    const controls = [...document.querySelectorAll<HTMLButtonElement>('#environment-list button')];
+    expect(controls.every(button => button.disabled)).toBe(true);
+    controls.forEach(button => button.dispatchEvent(new MouseEvent('click')));
+    expect(invoke.mock.calls).toEqual([['welcome_status'], ['saved_environments']]);
+    expect(document.getElementById('status')!.textContent).toBe('Restart MAP before changing environments.');
+  });
+
   it('reactivates only on request, sends only the environment ID and suppresses overlapping actions', async () => {
-    const invoke = vi.fn().mockResolvedValueOnce(ready).mockResolvedValueOnce([active, old]).mockResolvedValueOnce(undefined);
+    const invoke = vi.fn().mockResolvedValueOnce(ready).mockResolvedValueOnce([active, old]).mockResolvedValueOnce(undefined).mockResolvedValue({ phase: 'checking-space', navigator_available: false });
     await open(invoke);
     const activate = [...document.querySelectorAll<HTMLButtonElement>('#environment-list button')].find(b => b.textContent === 'Reactivate and restart')!;
     activate.click(); activate.dispatchEvent(new MouseEvent('click'));
     document.getElementById('open-navigator')?.dispatchEvent(new MouseEvent('click'));
     await Promise.resolve();
-    expect(invoke.mock.calls).toEqual([['welcome_status'], ['saved_environments'], ['activate_saved_environment', { id: old.id }]]);
+    expect(invoke.mock.calls).toEqual([['welcome_status'], ['saved_environments'], ['activate_saved_environment', { id: old.id }], ['welcome_status']]);
     expect((document.getElementById('open-navigator') as HTMLButtonElement).disabled).toBe(true);
   });
   it('confirms recoverable cleanup and refreshes the list without touching the active environment', async () => {
@@ -590,7 +566,7 @@ describe('saved environment management', () => {
   });  it('replaces the selected environment action row for confirmation and restores it on cancel', async () => {
     vi.useFakeTimers();
     const invoke = vi.fn().mockImplementation(async command => command === 'welcome_status'
-      ? { phase: 'association-present', navigator_available: true, environment_management_available: true }
+      ? { phase: 'association-present', navigator_available: true, environment_management_available: true, environment_change_available: true }
       : [{ id: 'first', active: false, size_bytes: 100 }, { id: 'second', active: false, size_bytes: 200 }]);
     await start(invoke);
     document.getElementById('refresh-environments')!.click();

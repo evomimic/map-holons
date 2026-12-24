@@ -5,9 +5,10 @@ use crate::{
 };
 use map_commands_runtime::application_launch::ApplicationSessionPhase;
 use map_commands_runtime::personal_constitution::{ConstitutionTarget, SovereigntyObservation};
-use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State, Webview};
 
+pub const NATIVE_WINDOW_LABEL: &str = "map-shell";
 pub const WINDOW_LABEL: &str = "welcome";
 pub const PAGE: &str = "welcome.html";
 
@@ -37,7 +38,8 @@ pub fn validate_packaged_configuration() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn approved_page(label: &str, url: &tauri::Url) -> bool {
+/// Packaged page identity; ingress also binds its containing native shell.
+pub fn approved_page(label: &str, url: &tauri::Url) -> bool {
     label == WINDOW_LABEL
         && url.scheme() == "tauri"
         && url.host_str() == Some("localhost")
@@ -46,9 +48,12 @@ fn approved_page(label: &str, url: &tauri::Url) -> bool {
         && url.fragment().is_none()
 }
 
-pub fn admit(window: &WebviewWindow) -> Result<(), String> {
+pub fn admit(window: &Webview) -> Result<(), String> {
     let url = window.url().map_err(|e| e.to_string())?;
-    if (cfg!(debug_assertions) && tauri::is_dev()) || !approved_page(window.label(), &url) {
+    if (cfg!(debug_assertions) && tauri::is_dev())
+        || window.window().label() != NATIVE_WINDOW_LABEL
+        || !approved_page(window.label(), &url)
+    {
         return Err("Request did not originate from packaged Welcome".into());
     }
     Ok(())
@@ -71,13 +76,14 @@ pub struct WelcomeStatus {
     pub phase: WelcomePhase,
     pub stage: ApplicationSessionPhase,
     pub preparing_new_space: bool,
-    pub constitution_available: bool,
     pub navigator_available: bool,
     pub message: &'static str,
     pub blockers: Vec<AdmissionBlocker>,
     pub incompatibility: Option<String>,
+    pub failure: Option<String>,
     pub new_environment_available: bool,
     pub environment_management_available: bool,
+    pub environment_change_available: bool,
 }
 
 fn status_for(
@@ -118,13 +124,14 @@ fn status_for(
         phase,
         stage,
         preparing_new_space: stage == ApplicationSessionPhase::LoadingCoreSchema,
-        constitution_available: false,
         navigator_available: false,
         message,
         blockers,
         incompatibility: None,
+        failure: None,
         new_environment_available: false,
         environment_management_available: false,
+        environment_change_available: false,
     }
 }
 
@@ -144,9 +151,8 @@ fn apply_local_workflow(status: &mut WelcomeStatus, available: bool) {
         status.message = "A constitution transaction is in progress or retained for remediation. MAP will not create another Agent.";
         status.blockers = vec![AdmissionBlocker::ConstitutionTransactionPending];
     } else if status.phase == WelcomePhase::FoundationPresent {
-        status.constitution_available = true;
-        status.message = "Your space is ready. Enter your name to begin personalizing your space.";
-        status.blockers.clear();
+        status.phase = WelcomePhase::Blocked;
+        status.message = "Native setup has not completed a saved sovereign association. Existing state has been retained.";
     } else if status.phase == WelcomePhase::AssociationPresent {
         status.navigator_available = true;
         status.message =
@@ -168,13 +174,12 @@ fn apply_environment_options(status: &mut WelcomeStatus, incompatibility: Option
 
 #[tauri::command]
 pub async fn welcome_status(
-    window: WebviewWindow,
+    window: Webview,
     lifecycle: State<'_, WelcomeLifecycle>,
     constitution: State<'_, map_commands_runtime::personal_constitution::PersonalConstitution>,
 ) -> Result<WelcomeStatus, String> {
     admit(&window)?;
-    let (phase, preparing_new_space) =
-        (window.app_handle().state::<HostServices>().startup)(window.app_handle())?;
+    let (phase, _) = (window.app_handle().state::<HostServices>().startup)(window.app_handle())?;
     // Once startup has established the runtime, each status request refreshes
     // saved evidence. Polling must not replay a pre-Commit observation forever.
     if phase != ApplicationSessionPhase::Failed
@@ -183,8 +188,14 @@ pub async fn welcome_status(
     {
         refresh_lifecycle(window.app_handle()).await.map_err(|e| e.to_string())?;
     }
+    let (phase, preparing_new_space) =
+        (window.app_handle().state::<HostServices>().startup)(window.app_handle())?;
     let mut status = status_for(phase, lifecycle.observation()?);
     status.preparing_new_space = preparing_new_space;
+    if phase == ApplicationSessionPhase::Failed {
+        status.failure =
+            (window.app_handle().state::<HostServices>().startup_failure)(window.app_handle())?;
+    }
     apply_local_workflow(&mut status, constitution.available());
     let incompatibility = window
         .app_handle()
@@ -194,12 +205,21 @@ pub async fn welcome_status(
         .map_err(|e| e.to_string())?
         .clone();
     apply_environment_options(&mut status, incompatibility);
+    status.environment_change_available = status.environment_management_available
+        && (window.app_handle().state::<HostServices>().environment_change_available)(
+            window.app_handle(),
+        );
+    if !status.environment_change_available {
+        status.new_environment_available = false;
+    }
     Ok(status)
 }
 
-/// Refresh display evidence through the configured native runtime. Only startup
-/// and the already-admitted constitution request can call this; it is not an IPC surface.
+/// Refresh saved display evidence through the configured native runtime. Startup
+/// and read-only status polls share this observer; it never initiates constitution.
 pub async fn refresh_lifecycle(handle: &AppHandle) -> anyhow::Result<()> {
+    let lifecycle = handle.state::<WelcomeLifecycle>();
+    let generation = lifecycle.generation().map_err(anyhow::Error::msg)?;
     let runtime = (handle.state::<HostServices>().runtime)(handle).map_err(anyhow::Error::msg)?;
     let observation = map_commands_runtime::personal_constitution::inspect_target(&runtime).await;
     if let Err(error) = &observation {
@@ -207,134 +227,14 @@ pub async fn refresh_lifecycle(handle: &AppHandle) -> anyhow::Result<()> {
     }
     handle
         .state::<WelcomeLifecycle>()
-        .record(observation.map_err(|_| ()))
+        .record_for_generation(generation, observation.map_err(|_| ()))
         .map_err(anyhow::Error::msg)
-}
-
-/// IPC projection of an ordinary Commit outcome.
-#[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ConstitutionOutcome {
-    Complete,
-    Rejected,
-}
-
-impl From<map_commands_runtime::personal_constitution::ConstitutionOutcome>
-    for ConstitutionOutcome
-{
-    fn from(outcome: map_commands_runtime::personal_constitution::ConstitutionOutcome) -> Self {
-        use map_commands_runtime::personal_constitution::ConstitutionOutcome as Domain;
-        match outcome {
-            Domain::Complete => Self::Complete,
-            Domain::Rejected => Self::Rejected,
-        }
-    }
-}
-
-/// Untrusted naming data only. Resource, author and principal selection belongs
-/// to the backend; these fields never carry an acquisition permit or a key.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PersonalConstitutionInput {
-    pub first_name: Option<String>,
-    pub middle_name: Option<String>,
-    pub last_name: String,
-}
-
-#[tauri::command]
-pub async fn constitute_personal_space(
-    window: WebviewWindow,
-    input: PersonalConstitutionInput,
-) -> Result<ConstitutionOutcome, String> {
-    admit(&window)?;
-    if !cfg!(all(feature = "local-constitution", debug_assertions)) {
-        return Err("Personal constitution is not enabled in this build".into());
-    }
-    let handle = window.app_handle();
-    let phase = (handle.state::<HostServices>().startup)(handle)?.0;
-    let observation = handle.state::<WelcomeLifecycle>().observation()?;
-    if phase == ApplicationSessionPhase::Failed || observation.is_none() {
-        return Err(status_for(phase, observation).message.into());
-    }
-    let runtime = (handle.state::<HostServices>().runtime)(handle)?;
-    // Admission comes from the exact packaged request path. Fresh domain checks
-    // and serialization happen in the backend, not in presentation state.
-    let outcome = handle
-        .state::<map_commands_runtime::personal_constitution::PersonalConstitution>()
-        .submit(
-            &runtime,
-            map_commands_runtime::personal_constitution::PersonalName {
-                last_name: input.last_name.into(),
-                first_name: input.first_name.map(Into::into),
-                middle_name: input.middle_name.map(Into::into),
-            },
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    refresh_lifecycle(handle).await.map_err(|e| e.to_string())?;
-    Ok(outcome.into())
-}
-
-pub fn create_window(handle: &tauri::AppHandle) -> anyhow::Result<()> {
-    let window = WebviewWindowBuilder::new(handle, WINDOW_LABEL, WebviewUrl::App(PAGE.into()))
-        .title("Welcome to MAP")
-        .inner_size(1060.0, 820.0)
-        .min_inner_size(640.0, 700.0)
-        .visible(false)
-        .on_navigation(|url| approved_page(WINDOW_LABEL, url))
-        .build()?;
-    crate::window_placement::show_fitted(&window, (640.0, 700.0), None)?;
-    Ok(())
 }
 
 /// No conductor credentials or runtime references are exposed by this boundary.
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn constitution_input_accepts_only_names_without_rewriting_them() {
-        let names: PersonalConstitutionInput = serde_json::from_value(serde_json::json!({
-            "lastName": "van den Berg", "firstName": " Élodie ", "middleName": null
-        }))
-        .unwrap();
-        assert_eq!(names.last_name, "van den Berg");
-        assert_eq!(names.first_name.as_deref(), Some(" Élodie "));
-        assert_eq!(names.middle_name, None);
-        let minimal: PersonalConstitutionInput =
-            serde_json::from_value(serde_json::json!({"lastName": "李"})).unwrap();
-        assert_eq!(minimal.last_name, "李");
-        assert_eq!(minimal.first_name, None);
-        assert_eq!(minimal.middle_name, None);
-        for invalid in [
-            serde_json::json!({}),
-            serde_json::json!({"lastName":null}),
-            serde_json::json!({"lastName":12}),
-        ] {
-            assert!(serde_json::from_value::<PersonalConstitutionInput>(invalid).is_err());
-        }
-    }
-
-    #[test]
-    fn constitution_input_rejects_authority_fields_and_unknown_properties() {
-        for field in [
-            "spaceId",
-            "agentId",
-            "agentPubKey",
-            "bootstrap",
-            "credential",
-            "permit",
-            "key",
-            "properties",
-        ] {
-            let mut value = serde_json::json!({"lastName":"Example"});
-            value[field] = serde_json::json!("untrusted assertion");
-            assert!(
-                serde_json::from_value::<PersonalConstitutionInput>(value).is_err(),
-                "accepted {field}"
-            );
-        }
-    }
-
     #[test]
     fn welcome_page_restricts_content_sources() {
         let page = include_str!("../public/welcome.html");
@@ -379,7 +279,6 @@ mod tests {
             status_for(ApplicationSessionPhase::ActivatingBasePackages, Some(Err(())));
         assert_eq!(unavailable.phase, WelcomePhase::Blocked);
         for status in [startup, provisioned, acquired, ambiguous, failed, unavailable] {
-            assert!(!status.constitution_available);
             assert!(!status.blockers.is_empty());
             let wire = serde_json::to_value(status).unwrap();
             assert!(wire.get("space").is_none());
@@ -398,15 +297,11 @@ mod tests {
             })),
         );
         apply_local_workflow(&mut status, true);
-        assert_eq!(
-            status.constitution_available,
-            cfg!(all(feature = "local-constitution", debug_assertions)) && !tauri::is_dev()
-        );
-        status.constitution_available = false;
-        apply_local_workflow(&mut status, false);
-        assert!(!status.constitution_available);
         if cfg!(all(feature = "local-constitution", debug_assertions)) && !tauri::is_dev() {
             assert_eq!(status.phase, WelcomePhase::Blocked);
+            assert!(!status.navigator_available);
+            status.phase = WelcomePhase::FoundationPresent;
+            apply_local_workflow(&mut status, false);
             assert_eq!(status.blockers, vec![AdmissionBlocker::ConstitutionTransactionPending]);
             status.phase = WelcomePhase::AssociationPresent;
             apply_local_workflow(&mut status, false);
@@ -473,15 +368,15 @@ mod tests {
 
 /// Only an explicitly initiated packaged Welcome request may select a fresh environment.
 #[tauri::command]
-pub fn create_new_environment(window: WebviewWindow) -> Result<(), String> {
+pub fn create_new_environment(window: Webview) -> Result<(), String> {
     admit(&window)?;
     if !cfg!(all(feature = "local-constitution", debug_assertions)) {
         return Err("New local environments are unavailable in this build".into());
     }
     let handle = window.app_handle();
     let launch = handle.state::<crate::transition::NavigatorLaunchLock>();
-    let _guard = launch.try_acquire()?;
-    if handle.get_webview_window("navigator").is_some() {
+    let guard = launch.try_acquire_owned()?;
+    if handle.get_webview("navigator").is_some() {
         return Err("Return to Welcome before resetting your Space".into());
     }
     let phase = (handle.state::<HostServices>().startup)(handle)?.0;
@@ -494,29 +389,24 @@ pub fn create_new_environment(window: WebviewWindow) -> Result<(), String> {
             .available(),
     );
     let state = handle.state::<crate::environment::EnvironmentMismatch>();
-    let mut mismatch = state.0.write().map_err(|e| e.to_string())?;
-    apply_environment_options(&mut status, mismatch.clone());
+    let mismatch = state.0.read().map_err(|e| e.to_string())?.clone();
+    apply_environment_options(&mut status, mismatch);
     if !status.new_environment_available {
         return Err(
             "Restart requires a ready personal Space or a recorded environment incompatibility"
                 .into(),
         );
     }
-    let base = (handle.state::<HostServices>().environment_base)().map_err(|e| e.to_string())?;
-    crate::environment::create_environment(&base).map_err(|e| e.to_string())?;
-    *mismatch = None;
-    drop(mismatch);
-    launch.mark_restarting();
-    handle.request_restart();
+    begin_environment_change(handle, crate::host::EnvironmentChange::Fresh, guard)?;
     Ok(())
 }
 
-fn admit_environment_management(window: &WebviewWindow) -> Result<(), String> {
+fn admit_environment_management(window: &Webview) -> Result<(), String> {
     admit(window)?;
     if !cfg!(all(feature = "local-constitution", debug_assertions)) || tauri::is_dev() {
         return Err("Saved environments are unavailable in this build".into());
     }
-    if window.app_handle().get_webview_window("navigator").is_some() {
+    if window.app_handle().get_webview("navigator").is_some() {
         return Err("Return to Welcome before managing environments".into());
     }
     Ok(())
@@ -531,10 +421,7 @@ fn require_environment_change_ready(handle: &AppHandle) -> Result<(), String> {
     let phase = (handle.state::<HostServices>().startup)(handle)?.0;
     let mut status = status_for(phase, handle.state::<WelcomeLifecycle>().observation()?);
     apply_local_workflow(&mut status, true);
-    if !status.constitution_available
-        && !status.navigator_available
-        && phase != ApplicationSessionPhase::Failed
-    {
+    if !status.navigator_available && phase != ApplicationSessionPhase::Failed {
         return Err("Wait for MAP to finish opening before changing environments".into());
     }
     Ok(())
@@ -543,7 +430,7 @@ fn require_environment_change_ready(handle: &AppHandle) -> Result<(), String> {
 /// Inventory is presentation-only; an inactive store is never opened to inspect its data.
 #[tauri::command]
 pub async fn saved_environments(
-    window: WebviewWindow,
+    window: Webview,
 ) -> Result<Vec<crate::environment::SavedEnvironment>, String> {
     admit_environment_management(&window)?;
     let handle = window.app_handle();
@@ -556,22 +443,39 @@ pub async fn saved_environments(
 
 /// User-selected reactivation always restarts through the ordinary compatibility checks.
 #[tauri::command]
-pub fn activate_saved_environment(window: WebviewWindow, id: String) -> Result<(), String> {
+pub fn activate_saved_environment(window: Webview, id: String) -> Result<(), String> {
     admit_environment_management(&window)?;
     let handle = window.app_handle();
     let transition = handle.state::<crate::transition::NavigatorLaunchLock>();
-    let _guard = transition.try_acquire()?;
+    let guard = transition.try_acquire_owned()?;
     require_environment_change_ready(handle)?;
-    let base = (handle.state::<HostServices>().environment_base)().map_err(|e| e.to_string())?;
-    crate::environment::activate_environment(&base, &id).map_err(|e| e.to_string())?;
-    transition.mark_restarting();
-    handle.request_restart();
+    begin_environment_change(handle, crate::host::EnvironmentChange::Saved(id), guard)?;
+    Ok(())
+}
+
+/// Prepare synchronously before acknowledging the renderer, then retain the
+/// transition lock until native startup finishes, including failure handling.
+fn begin_environment_change(
+    handle: &AppHandle,
+    change: crate::host::EnvironmentChange,
+    guard: tokio::sync::OwnedMutexGuard<()>,
+) -> Result<(), String> {
+    let services = handle.state::<HostServices>();
+    (services.prepare_environment_change)(handle, &change)?;
+    let run = services.change_environment;
+    let handle = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let _guard = guard;
+        if let Err(error) = run(handle, change).await {
+            tracing::error!("Backend environment transition failed: {error}");
+        }
+    });
     Ok(())
 }
 
 /// Cleanup is limited to an inactive, native-resolved environment and uses system Trash.
 #[tauri::command]
-pub async fn trash_saved_environment(window: WebviewWindow, id: String) -> Result<(), String> {
+pub async fn trash_saved_environment(window: Webview, id: String) -> Result<(), String> {
     admit_environment_management(&window)?;
     let handle = window.app_handle();
     let transition = handle.state::<crate::transition::NavigatorLaunchLock>();

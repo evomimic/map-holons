@@ -4,6 +4,8 @@ import type { SpatialExtents } from '../dahn/contracts/visualizers';
 /** Negotiate size and placement together, once after initial composition. */
 export async function allocateInitialWindow(report: SpatialExtents | undefined): Promise<void> {
   if (!report || !isTauri()) return;
+  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+  if (getCurrentWebview().label === 'navigator') return;
   const { getCurrentWindow, currentMonitor, LogicalSize, PhysicalPosition } = await import('@tauri-apps/api/window');
   const window = getCurrentWindow();
   const [inner, outer, scale, monitor] = await Promise.all([

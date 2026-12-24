@@ -12,7 +12,7 @@
           "name": "DependsOn",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.12"
+              "$ref": "MAP Core Schema-v0.0.14"
             }
           ]
         }
@@ -117,7 +117,7 @@
           "name": "InstanceKeyRule",
           "target": [
             {
-              "$ref": "PersonAgentName.FormatRule"
+              "$ref": "Canonical.NoneRule"
             }
           ]
         },
@@ -221,8 +221,8 @@
         "TypeNamePlural": "LastNames",
         "DisplayName": "Last Name",
         "DisplayNamePlural": "Last Names",
-        "Description": "Required last name of a PersonAgent.",
-        "IsValueRequired": true
+        "Description": "Optional last name of a PersonAgent.",
+        "IsValueRequired": false
       },
       "relationships": [
         {

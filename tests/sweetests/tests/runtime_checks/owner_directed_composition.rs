@@ -12,7 +12,7 @@ pub async fn establish_personal_test_context(runtime: &Runtime) {
     stage_personal_agent(
         &context,
         PersonalName {
-            last_name: "Composition tester".into(),
+            last_name: Some("Composition tester".into()),
             first_name: None,
             middle_name: None,
         },
