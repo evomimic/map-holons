@@ -28,7 +28,11 @@ impl ProviderWindowSetup for DefaultWindowSetup {
                 .theme(Some(Theme::Dark))
                 .build()
                 .map_err(|e| anyhow::anyhow!("Failed to create default window: {}", e))?;
-        welcome::window_placement::show_fitted(&main_window, (1100.0, 900.0), None)?;
+        welcome::window_placement::show_fitted(
+            &main_window.as_ref().window(),
+            (1100.0, 900.0),
+            None,
+        )?;
 
         Ok(())
     }

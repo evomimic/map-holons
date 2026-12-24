@@ -2,7 +2,7 @@ meta {
   export_mode: "test-fixture"
 }
 schema ValueArrayTestSchema {
-  depends_on "MAP Core Schema-v0.0.12"
+  depends_on "MAP Core Schema-v0.0.14"
   header {
     description: "Scalar-array loading, native completion, defaults and persistence fixtures."
   }

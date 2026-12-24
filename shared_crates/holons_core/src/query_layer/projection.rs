@@ -586,7 +586,7 @@ mod tests {
         include_str!("../../../../generated/json-imports/query/schema.json"),
         include_str!("../../../../generated/json-imports/test/book-person-inverse.json"),
     ];
-    const CORE_SCHEMA: &str = "MAP Core Schema-v0.0.12";
+    const CORE_SCHEMA: &str = "MAP Core Schema-v0.0.14";
     const BOOK_SCHEMA: &str = "BookAuthorInverseSchema";
     const STRING_VALUE_TYPE: &str = "MapStringValueType.StringValueType";
 

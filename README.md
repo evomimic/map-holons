@@ -60,19 +60,25 @@ conductor. This packaged engineering profile currently supports macOS on Apple
 Silicon. Welcome first looks for the person's Space. A compatible existing PersonAgent
 and Space lead to **Welcome back to MAP** and an explicit **Enter my space** action,
 without repeating bootstrap or constitution. A fresh environment shows the invitation,
-privacy and preparation story while its foundation loads. When ready, Welcome captures
-the person's name through **Make this space mine**. Only after setup commits and the
-saved association is verified does **You're on the MAP** offer **Enter my space**.
+privacy and preparation story while its foundation loads. Admitted native startup
+creates a nameless PersonAgent and associates it with the existing Space. Only after
+the ordinary Commit completes and the saved association is verified does
+**You're on the MAP** offer **Enter my space**. There is no name form or separate
+**Make this space mine** step; profile editing belongs after setup. Welcome and
+Navigator use separate WebViews and permissions inside one continuous native window.
+The handoff preserves window identity, placement, size and fullscreen state.
 Preparation progress is indeterminate; **Setup details** exposes runtime stages and
 elapsed time.
 
 Expand **Space options** for **Reset and restart my Space**. Reset selects a fresh
-environment and restarts MAP while keeping the previous environment and its data;
+environment and restarts the backend inside the same native window, keeping the previous environment and its data;
 it does not copy the previous identity or content.
 
-Personal setup stores the PersonAgent key in last/first/middle order, separated by
-periods, omitting absent optional names. It links the PersonAgent to the existing
-keyless Space through `HasInterior`. The same Space retains its foundation and
+Personal setup creates a keyless PersonAgent using `Canonical.NoneRule`. Names are
+ordinary descriptive properties: all three names are optional and initial setup
+omits them entirely. Supplied strings are preserved exactly, including empty
+strings and whitespace. It links the PersonAgent to the existing keyless Space
+through `HasInterior`. The same Space retains its foundation and
 ownership relationships across setup and restart. Welcome does not create a
 SpaceProfile.
 
@@ -86,15 +92,20 @@ Integrity/DNA and coordinator compatibility are checked against the packaged hAp
 CoreSchema compatibility uses the existing schema-key check only. It does not compare
 schema contents or perform migration. When incompatible, Welcome explains the mismatch
 and offers **Create a new environment (keep existing)**. This explicit action selects
-a separate keystore, conductor and recovery store and restarts MAP. The previous
+a separate keystore, conductor and recovery store, then initializes its backend in the same window. The previous
 environment is retained; its identities and content are not copied into the new one.
 Ordinary startup errors do not offer environment replacement.
 
 In packaged Welcome, expand **Saved environments** to review retained environments,
 their creation dates and disk usage. Inactive environments offer **Reactivate and
-restart**, which runs the normal compatibility checks on startup, or **Move to Trash**
+restart**, which switches the backend in place and runs the normal compatibility checks, or **Move to Trash**
 after confirmation. Cleanup uses macOS Trash and never removes the active environment.
 It does not migrate data between environments.
+
+The keyless PersonAgent release uses `MAP Core Schema-v0.0.14`. Retained development
+environments from earlier name-key or required-LastName releases are incompatible. Preserve them; use
+a separate disposable environment for this release and its tests. No Agent rekey,
+store reset or data migration is performed.
 
 Packaged schema changes must advance the versioned release identity and its exact
 schema dependency references, then regenerate the bootstrap and contribution

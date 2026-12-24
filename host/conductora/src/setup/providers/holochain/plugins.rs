@@ -7,6 +7,15 @@ pub fn holochain_plugin(
     provider_key: &str,
     hc_cfg: &HolochainConfig,
 ) -> Result<impl tauri::plugin::Plugin<tauri::Wry>, anyhow::Error> {
+    let (passphrase, config) = runtime_configuration(provider_key, hc_cfg)?;
+    Ok(tauri_plugin_holochain::async_init(passphrase, config))
+}
+
+/// The same fixed configuration/custody policy is used for initial launch and reset.
+pub(crate) fn runtime_configuration(
+    provider_key: &str,
+    hc_cfg: &HolochainConfig,
+) -> anyhow::Result<(tauri_plugin_holochain::SharedLockedArray, HolochainPluginConfig)> {
     let mut plugin_config = HolochainPluginConfig::new(
         holochain_dir(hc_cfg)?,
         network_config_from_storage_config(hc_cfg),
@@ -28,7 +37,7 @@ pub fn holochain_plugin(
         // Unsigned engineering custody. Production assurance requires protected custody.
         vec_to_locked(vec![])
     };
-    Ok(tauri_plugin_holochain::async_init(passphrase, plugin_config))
+    Ok((passphrase, plugin_config))
 }
 
 pub fn network_config_from_storage_config(holochain_config: &HolochainConfig) -> NetworkConfig {

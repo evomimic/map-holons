@@ -96,7 +96,7 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
     assert!(members(&space, "HasSpaceProfile").is_empty());
     assert!(members(&space, "AvailableSchemas").contains(&saved(&context, SCHEMA)));
     let space_type = members(&space, "DescribedBy");
-    let core_id = saved(&context, "MAP Core Schema-v0.0.12").holon_id().unwrap();
+    let core_id = saved(&context, "MAP Core Schema-v0.0.14").holon_id().unwrap();
     // DAHN depends on PersonAgent, so bootstrap already supplies Agent Spaces.
     // Reopening must retain those definitions without another create import.
     let schema_id = saved(&context, SCHEMA).holon_id().unwrap();
@@ -114,7 +114,7 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
     let discovered = reopened.discover_local_holon_space().unwrap().unwrap();
     assert_eq!(discovered.holon_id().unwrap(), space_id);
     reopened.set_space_holon_id(discovered.holon_id().unwrap()).unwrap();
-    assert_eq!(saved(&reopened, "MAP Core Schema-v0.0.12").holon_id().unwrap(), core_id);
+    assert_eq!(saved(&reopened, "MAP Core Schema-v0.0.14").holon_id().unwrap(), core_id);
     assert_eq!(saved(&reopened, SCHEMA).key().unwrap().unwrap().0, SCHEMA);
     assert_eq!(saved(&reopened, SCHEMA).holon_id().unwrap(), schema_id);
     assert_eq!(saved(&reopened, PERSON_TYPE).holon_id().unwrap(), person_type_id);
@@ -125,22 +125,23 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
     assert_eq!(space.holon_id().unwrap(), space_id);
     assert_eq!(space.key().unwrap(), None);
     assert_eq!(members(&space, "DescribedBy"), space_type);
-    assert_eq!(saved(&context, "MAP Core Schema-v0.0.12").holon_id().unwrap(), core_id);
+    assert_eq!(saved(&context, "MAP Core Schema-v0.0.14").holon_id().unwrap(), core_id);
     assert!(members(&space, "IsInteriorOf").is_empty(), "import does not acquire the space");
 
     let person_type = saved(&context, PERSON_TYPE);
     let contract = person_type.holon_descriptor().unwrap();
     // Descriptor classification is independent of the inherited instance contract.
     assert_eq!(contract.header().type_name().unwrap().0, "MetaHolonType");
-    let rule = saved(&context, "PersonAgentName.FormatRule");
-    assert_eq!(rule.property_value("TemplateString").unwrap(), Some("{0}.[1].[2]".to_base_value()));
     assert_eq!(
-        members(&rule, "TemplateParameters"),
-        vec![
-            saved(&context, "LastName.PropertyType"),
-            saved(&context, "FirstName.PropertyType"),
-            saved(&context, "MiddleName.PropertyType")
-        ]
+        HolonDescriptor::from_holon(person_type.clone())
+            .effective_descriptor()
+            .unwrap()
+            .effective_key_rule()
+            .unwrap()
+            .holon()
+            .holon_id()
+            .unwrap(),
+        saved(&context, "Canonical.NoneRule").holon_id().unwrap()
     );
     assert_eq!(saved(&context, SCHEMA).holon_id().unwrap(), schema_id);
     assert_eq!(person_type.holon_id().unwrap(), person_type_id);
@@ -165,12 +166,8 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
     person
         .add_related_holons("HasInterior", vec![context.get_space_holon().unwrap().unwrap()])
         .unwrap();
-    // Key and required name properties are independently validated; repair both before retry.
-    let rejected = execute(&runtime, &context, TransactionAction::Commit).await;
-    status(&rejected, "CommitRequestStatus", "Rejected");
-    assert!(person.validation_findings().unwrap().iter().any(|v| matches!(&v.subject, core_types::ValidationSubjectPath::Property { name, .. } if name == "LastName")));
-    person.with_property_value("LastName", "Smith").unwrap();
-    person.with_property_value(CorePropertyTypeName::Key, "Smith").unwrap();
+    // Initial constitution omits every name; ordinary validation accepts it.
+    assert_eq!(person.key().unwrap(), None);
     let committed = execute(&runtime, &context, TransactionAction::Commit).await;
     status(&committed, "CommitRequestStatus", "Complete");
     let first_id = person.holon_id().unwrap();
@@ -179,7 +176,8 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
     let context = transaction(&runtime).await;
     let first: HolonReference =
         SmartReference::new_from_id(context.space_read_handle(), first_id.clone()).into();
-    assert_eq!(first.key().unwrap(), Some("Smith".into()));
+    assert_eq!(first.key().unwrap(), None);
+    assert_eq!(first.property_value("LastName").unwrap(), None);
     assert_eq!(first.property_value("FirstName").unwrap(), None);
     assert_eq!(first.property_value("MiddleName").unwrap(), None);
     let interior = context.get_space_holon().unwrap().unwrap();
@@ -191,8 +189,17 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
     assert_eq!(inverse.membership_cache_max_age_millis().unwrap(), 86_400_000);
     runtime.session().archive_transaction(&context.tx_id()).unwrap();
 
+    let mut expected_names = [("LastName", None), ("FirstName", None), ("MiddleName", None)];
     let mut predecessor = first_id.clone();
-    for (property, value) in [("FirstName", "Jane"), ("MiddleName", "Marie")] {
+    for (property, value) in [
+        ("LastName", ""),
+        ("FirstName", ""),
+        ("MiddleName", " \t "),
+        ("LastName", " \t "),
+        ("FirstName", " Jane "),
+        ("MiddleName", ""),
+        ("LastName", " Smith "),
+    ] {
         let context = transaction(&runtime).await;
         let previous =
             SmartReference::new_from_id(context.space_read_handle(), predecessor.clone());
@@ -205,11 +212,7 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
         ));
         assert_eq!(members(&next.clone().into(), "HasInterior"), vec![interior.clone()]);
         next.with_property_value(property, value).unwrap();
-        next.with_property_value(
-            CorePropertyTypeName::Key,
-            if property == "FirstName" { "Smith.Jane" } else { "Smith.Jane.Marie" },
-        )
-        .unwrap();
+        assert_eq!(next.key().unwrap(), None);
 
         let reused = context.mutation().stage_new_version_from_id(predecessor.clone()).unwrap();
         assert_eq!(reused.temporary_id(), next.temporary_id());
@@ -225,17 +228,35 @@ async fn agent_schema_preserves_space_and_name_versions_and_rejects_reimport() {
             "Complete",
         );
         let current_id = next.holon_id().unwrap();
+        assert_ne!(current_id, predecessor, "a name edit creates a new exact Agent version");
         runtime.session().archive_transaction(&context.tx_id()).unwrap();
 
         let context = transaction(&runtime).await;
-        let current: HolonReference =
-            SmartReference::new_from_id(context.space_read_handle(), current_id).into();
-        assert_eq!(
-            current.key().unwrap(),
-            Some(if property == "FirstName" { "Smith.Jane" } else { "Smith.Jane.Marie" }.into())
-        );
+        let current = SmartReference::new_from_id(context.space_read_handle(), current_id);
+        assert_eq!(current.lineage_root_id().unwrap(), first_id);
+        let current: HolonReference = current.into();
+        assert_eq!(current.key().unwrap(), None);
+        for (name, expected) in &mut expected_names {
+            if *name == property {
+                *expected = Some(value);
+            }
+            assert_eq!(
+                current.property_value(*name).unwrap(),
+                expected.map(ToBaseValue::to_base_value)
+            );
+        }
         assert_eq!(current.predecessor().unwrap().unwrap().holon_id().unwrap(), predecessor);
-        assert_eq!(members(&current, "HasInterior")[0].holon_id().unwrap(), space_id);
+        assert_eq!(
+            members(&current, "HasInterior")
+                .iter()
+                .map(|h| h.holon_id().unwrap())
+                .collect::<Vec<_>>(),
+            vec![space_id.clone()]
+        );
+        assert_eq!(
+            members(&current, "OwnedBy").iter().map(|h| h.holon_id().unwrap()).collect::<Vec<_>>(),
+            vec![space_id.clone()]
+        );
         let inverse = members(&context.get_space_holon().unwrap().unwrap(), "IsInteriorOf");
         assert_eq!(inverse.len(), 1, "versions contribute one sovereign lineage membership");
         assert_eq!(inverse[0].holon_id().unwrap(), first_id, "inverse is Lineage-bound");

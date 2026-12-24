@@ -41,17 +41,46 @@ pub fn blockers(target: &ConstitutionTarget) -> Vec<AdmissionBlocker> {
 /// or records acquisition completion. Persisted relationships remain authoritative.
 #[derive(Debug, Default)]
 pub struct WelcomeLifecycle {
-    observation: RwLock<Option<Result<ConstitutionTarget, ()>>>,
+    state: RwLock<LifecycleObservation>,
+}
+
+#[derive(Debug, Default)]
+struct LifecycleObservation {
+    generation: u64,
+    observation: Option<Result<ConstitutionTarget, ()>>,
 }
 
 impl WelcomeLifecycle {
     pub fn record(&self, observation: Result<ConstitutionTarget, ()>) -> Result<(), String> {
-        *self.observation.write().map_err(|e| e.to_string())? = Some(observation);
+        self.record_for_generation(self.generation()?, observation)
+    }
+
+    pub fn generation(&self) -> Result<u64, String> {
+        Ok(self.state.read().map_err(|e| e.to_string())?.generation)
+    }
+
+    pub fn invalidate(&self) -> Result<(), String> {
+        let mut state = self.state.write().map_err(|e| e.to_string())?;
+        state.generation =
+            state.generation.checked_add(1).ok_or("Lifecycle generation exhausted")?;
+        state.observation = None;
+        Ok(())
+    }
+
+    pub fn record_for_generation(
+        &self,
+        generation: u64,
+        observation: Result<ConstitutionTarget, ()>,
+    ) -> Result<(), String> {
+        let mut state = self.state.write().map_err(|e| e.to_string())?;
+        if generation == state.generation {
+            state.observation = Some(observation);
+        }
         Ok(())
     }
 
     pub fn observation(&self) -> Result<Option<Result<ConstitutionTarget, ()>>, String> {
-        Ok(self.observation.read().map_err(|e| e.to_string())?.clone())
+        Ok(self.state.read().map_err(|e| e.to_string())?.observation.clone())
     }
 }
 
@@ -59,6 +88,25 @@ impl WelcomeLifecycle {
 mod tests {
     use super::*;
     use core_types::{HolonId, LocalId};
+
+    #[test]
+    fn reset_ignores_late_results_from_the_previous_backend() {
+        let lifecycle = WelcomeLifecycle::default();
+        let old = lifecycle.generation().unwrap();
+        lifecycle.invalidate().unwrap();
+        lifecycle
+            .record_for_generation(
+                old,
+                Ok(ConstitutionTarget {
+                    space: HolonId::Local(LocalId(vec![9; 39])),
+                    sovereignty: SovereigntyObservation::AssociationPresent,
+                }),
+            )
+            .unwrap();
+        assert_eq!(lifecycle.observation().unwrap(), None);
+        lifecycle.record_for_generation(lifecycle.generation().unwrap(), Err(())).unwrap();
+        assert_eq!(lifecycle.observation().unwrap(), Some(Err(())));
+    }
 
     #[test]
     fn observation_does_not_issue_authority_or_reopen_acquisition() {

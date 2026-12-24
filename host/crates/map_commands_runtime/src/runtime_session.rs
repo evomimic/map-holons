@@ -81,6 +81,44 @@ impl RuntimeSession {
         &self.descriptor_registry
     }
 
+    /// Environment replacement must not discard a staged or uncertain transaction.
+    /// Empty observation transactions may finish against their old context; their
+    /// presentation results are invalidated separately by the native lifecycle.
+    pub fn ensure_environment_change_safe(&self) -> Result<(), HolonError> {
+        use holons_core::core_shared_objects::transactions::TransactionLifecycleState;
+        let mut sessions: Vec<_> = self
+            .active_sessions
+            .read()
+            .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
+            .values()
+            .cloned()
+            .collect();
+        sessions.extend(
+            self.archived_sessions
+                .read()
+                .map_err(|e| HolonError::FailedToAcquireLock(e.to_string()))?
+                .values()
+                .cloned(),
+        );
+        for session in sessions {
+            let context = session.context();
+            match context.lifecycle_state() {
+                TransactionLifecycleState::OutcomeUnknown => {
+                    return Err(HolonError::InvalidState(
+                        "Uncertain transaction work prevents changing environments".into(),
+                    ))
+                }
+                TransactionLifecycleState::Open if !context.staged_references()?.is_empty() => {
+                    return Err(HolonError::InvalidState(
+                        "Retained transaction work prevents changing environments".into(),
+                    ))
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     pub fn restore_open_sessions(&self) -> Result<usize, HolonError> {
         let Some(recovery) = self.recovery.clone() else {
             return Ok(0);
@@ -595,5 +633,33 @@ mod tests {
             attempts.into_iter().map(|attempt| usize::from(attempt.join().unwrap())).sum::<usize>()
         });
         assert_eq!(winners, 1);
+    }
+}
+
+#[cfg(test)]
+mod environment_change_tests {
+    use super::*;
+    #[tokio::test]
+    async fn environment_change_refuses_staged_and_unknown_work_but_allows_empty_observers() {
+        let session = RuntimeSession::new(holons_client::init_client_runtime(None), None);
+        let observer = session.begin_transaction().await.unwrap();
+        session.ensure_environment_change_safe().unwrap();
+        session.archive_transaction(&observer).unwrap();
+        let tx = session.begin_transaction().await.unwrap();
+        let context = session.get_transaction(&tx).unwrap();
+        let transient = context.mutation().new_holon(None).unwrap();
+        context.mutation().stage_new_holon(transient).unwrap();
+        assert!(session.ensure_environment_change_safe().is_err());
+        session.archive_transaction(&tx).unwrap();
+        assert!(
+            session.ensure_environment_change_safe().is_err(),
+            "archiving is retention, not disposal"
+        );
+        let session = RuntimeSession::new(holons_client::init_client_runtime(None), None);
+        let unknown = session.begin_transaction().await.unwrap();
+        session.get_transaction(&unknown).unwrap().mark_outcome_unknown();
+        assert!(session.ensure_environment_change_safe().is_err());
+        session.archive_transaction(&unknown).unwrap();
+        assert!(session.ensure_environment_change_safe().is_err());
     }
 }

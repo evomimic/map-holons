@@ -16,7 +16,29 @@ pub fn host_services() -> welcome::host::HostServices {
                 .clone()
                 .ok_or_else(|| "MAP runtime is unavailable".into())
         },
+        startup_failure: |handle| {
+            Ok(handle
+                .state::<super::application_launcher::ApplicationSessionState>()
+                .snapshot()?
+                .failure)
+        },
         environment_base: crate::config::environment::packaged_base,
+        environment_change_available: |handle| {
+            if !handle.state::<super::native_backend::NativeBackend>().can_change_environment()
+                || !handle
+                    .state::<map_commands_runtime::personal_constitution::PersonalConstitution>()
+                    .available()
+            {
+                return false;
+            }
+            handle.state::<crate::runtime::RuntimeState>().read().is_ok_and(|runtime| {
+                runtime.as_ref().is_none_or(|runtime| {
+                    runtime.session().ensure_environment_change_safe().is_ok()
+                })
+            })
+        },
+        prepare_environment_change: super::backend_reset::prepare,
+        change_environment: super::backend_reset::change,
     }
 }
 
@@ -37,7 +59,6 @@ mod tests {
                 "allow-saved-environments",
                 "allow-activate-saved-environment",
                 "allow-trash-saved-environment",
-                "allow-constitute-personal-space",
                 "allow-open-space-navigator"
             ])
         );

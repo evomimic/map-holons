@@ -38,7 +38,7 @@ pub async fn mixed_import_promotes_saved_descriptor_and_preserves_typed_enum_def
             "Description": "Saved contract for extension import"},
         "relationships": [
             {"name": "Extends", "target": [{"$ref": "HolonType.TypeDescriptor"}]},
-            {"name": "ComponentOf", "target": [{"$ref": "MAP Core Schema-v0.0.12"}]},
+            {"name": "ComponentOf", "target": [{"$ref": "MAP Core Schema-v0.0.14"}]},
             {"name": "InstanceProperties", "target": [{"$ref": "TargetBinding.PropertyType"}]}
         ]
     }]});
@@ -92,7 +92,7 @@ pub async fn mixed_import_promotes_saved_descriptor_and_preserves_typed_enum_def
         // another LoaderHolon for it, exercising resolve_staged_write_source.
         ("DescribedBy", "MixedDefaults.HolonType", "MetaHolonType.MetaTypeDescriptor"),
         ("Extends", "ExtraChoice.PropertyType", "PropertyType.TypeDescriptor"),
-        ("ComponentOf", "ExtraChoice.PropertyType", "MAP Core Schema-v0.0.12"),
+        ("ComponentOf", "ExtraChoice.PropertyType", "MAP Core Schema-v0.0.14"),
         ("ValueType", "ExtraChoice.PropertyType", "TargetBinding.MapEnumValueType"),
         ("InstanceProperties", "MixedDefaults.HolonType", "ExtraChoice.PropertyType"),
     ] {

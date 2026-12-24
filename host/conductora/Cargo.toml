@@ -19,7 +19,7 @@ tauri-build = { version = "2", default-features = false, features = [
 [dependencies]
 base_types = { workspace = true }
 serde = "1"
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["unstable"] }
 tauri-plugin-fs = "2"
 rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] }
 url2 = "0.0.6"
@@ -58,6 +58,7 @@ tauri-plugin-holochain = { path = "plugins/tauri-plugin-holochain" }
 tokio = { version = "1.5", features = ["rt", "rt-multi-thread"] }
 
 [dev-dependencies] # for unit tests
+tauri = { version = "2", features = ["test"] }
 type_names = { workspace = true }
 base_types = { workspace = true }
 

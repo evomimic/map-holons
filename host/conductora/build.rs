@@ -29,7 +29,6 @@ fn main() {
         "activate_saved_environment",
         "trash_saved_environment",
         "open_space_navigator",
-        "constitute_personal_space",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

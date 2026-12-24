@@ -20,7 +20,7 @@ pub struct SourcePickerCapabilities {
 /// API capabilities, not a claim that native smoke verification has passed.
 #[tauri::command]
 pub fn source_picker_capabilities(
-    window: tauri::WebviewWindow,
+    window: tauri::Webview,
 ) -> Result<SourcePickerCapabilities, String> {
     crate::packaged_navigator::admit_operational_window(&window)?;
     Ok(SourcePickerCapabilities {

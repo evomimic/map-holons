@@ -101,6 +101,10 @@ impl CoreSchemaBootstrapGate {
         })
     }
 
+    pub(crate) fn begin_environment_change(&self) -> Result<(), HolonError> {
+        self.set_phase(CoreSchemaBootstrapPhase::Bootstrapping)
+    }
+
     /// Opens normal ingress only after bootstrap readiness is verified.
     pub fn mark_ready(&self) -> Result<(), HolonError> {
         self.set_phase(CoreSchemaBootstrapPhase::Ready)

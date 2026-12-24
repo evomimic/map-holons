@@ -151,7 +151,11 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
     let existing_space_id = constitution.get_space_holon().unwrap().unwrap().holon_id().unwrap();
     let person = stage_personal_agent(
         &constitution,
-        PersonalName { last_name: "Canonical tester".into(), first_name: None, middle_name: None },
+        PersonalName {
+            last_name: Some("Canonical tester".into()),
+            first_name: None,
+            middle_name: None,
+        },
     )
     .unwrap();
     let MapResult::Reference(committed) =
@@ -700,7 +704,7 @@ async fn canonical_loader_preserves_authority_outcomes_and_isolation() {
         // re-bound, this case should be Rejected with the finding attached to the
         // staged descriptor, and the unattached-finding branch below must follow.
         (
-            r#"{"holons":[{"key":"Unattached.HolonType","type":"MetaHolonType.MetaTypeDescriptor","properties":{"TypeName":"Unattached","TypeNamePlural":"UnattachedTypes","DisplayName":"Unattached","DisplayNamePlural":"Unattached types","Description":"Unattached finding fixture"},"relationships":[{"name":"Extends","target":{"$ref":"HolonType.TypeDescriptor"}},{"name":"ComponentOf","target":{"$ref":"MAP Core Schema-v0.0.12"}},{"name":"InstanceProperties","target":{"$ref":"DanceDescription.PropertyType"}}]}]}"#,
+            r#"{"holons":[{"key":"Unattached.HolonType","type":"MetaHolonType.MetaTypeDescriptor","properties":{"TypeName":"Unattached","TypeNamePlural":"UnattachedTypes","DisplayName":"Unattached","DisplayNamePlural":"Unattached types","Description":"Unattached finding fixture"},"relationships":[{"name":"Extends","target":{"$ref":"HolonType.TypeDescriptor"}},{"name":"ComponentOf","target":{"$ref":"MAP Core Schema-v0.0.14"}},{"name":"InstanceProperties","target":{"$ref":"DanceDescription.PropertyType"}}]}]}"#,
             "Complete",
         ),
         (r#"{"holons":[{"key":"missing-target","type":"DoesNotExist.HolonType"}]}"#, "Skipped"),

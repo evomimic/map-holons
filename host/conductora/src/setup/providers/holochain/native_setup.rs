@@ -6,7 +6,7 @@ use holons_boundary::envelopes::{DanceRequestEnvelope, DanceResponseEnvelope};
 use holons_trust_channel::{DanceEnvelopeTransport, TrustChannel};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_holochain::{HolochainExt, InstallAppPayload, NativeZomeCaller};
+use tauri_plugin_holochain::{InstallAppPayload, NativeZomeCaller};
 
 #[derive(Debug)]
 struct NativeDanceTransport(NativeZomeCaller);
@@ -22,19 +22,22 @@ impl DanceEnvelopeTransport for NativeDanceTransport {
 }
 
 pub async fn setup(handle: &AppHandle, config: &HolochainConfig) -> anyhow::Result<()> {
-    let runtime = &handle.holochain()?.holochain_runtime;
+    let (passphrase, configuration) = super::plugins::runtime_configuration("holochain", config)?;
+    let backend = handle.state::<crate::setup::native_backend::NativeBackend>();
+    let first_startup = backend.take_initial_startup();
+    let runtime = backend.start(passphrase, configuration).await?;
     anyhow::ensure!(runtime.backend_only, "Packaged startup requires native-only conductor access");
     handle
         .state::<crate::setup::application_launcher::ApplicationSessionState>()
         .mark_activating_holochain_app()
         .map_err(anyhow::Error::msg)?;
-    let upgrade = std::env::args_os().any(|arg| arg == "--upgrade-coordinators");
+    let upgrade = first_startup && std::env::args_os().any(|arg| arg == "--upgrade-coordinators");
     anyhow::ensure!(
         !upgrade || cfg!(all(feature = "local-constitution", debug_assertions)),
         "Explicit local coordinator upgrade requires the packaged local-constitution build"
     );
     let caller = initialize_app_with_upgrade(
-        runtime,
+        &runtime,
         &config.app_id,
         &handle.path().resource_dir()?.join("resources/map-holons.happ"),
         upgrade,
@@ -128,8 +131,7 @@ mod tests {
     use holons_core::{descriptors::Descriptor, reference_layer::ReadableHolon};
     use map_commands_runtime::{
         personal_constitution::{
-            inspect_target, ConstitutionOutcome, PersonalConstitution, PersonalName,
-            SovereigntyObservation,
+            inspect_target, PersonalConstitution, PersonalName, SovereigntyObservation,
         },
         Runtime, RuntimeSession,
     };
@@ -163,6 +165,135 @@ mod tests {
     use tauri_plugin_holochain::{
         vec_to_locked, AllowedOrigins, HolochainRuntime, HolochainRuntimeConfig,
     };
+
+    /// Exercise the same backend owner/selection operations used by native reset.
+    /// Window identity and IPC admission are covered independently by shell tests.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn in_process_reset_retains_old_space_and_reactivation_reopens_exact_identity() {
+        use crate::setup::native_backend::NativeBackend;
+        use welcome::{environment, host::EnvironmentChange};
+        let base = tempdir::TempDir::new("map-backend-reset").unwrap();
+        let resources = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let happ = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../happ/workdir/map-holons.happ");
+        let backend = NativeBackend::default();
+        let loads = Arc::new(AtomicUsize::new(0));
+        fn configuration(root: std::path::PathBuf) -> HolochainRuntimeConfig {
+            let mut network = tauri_plugin_holochain::NetworkConfig::default();
+            network.bootstrap_url = url2::Url2::parse("http://127.0.0.1:1");
+            network.relay_url = url2::Url2::parse("https://127.0.0.1:1");
+            HolochainRuntimeConfig::new(root, network).backend_only(true)
+        }
+        async fn open(
+            backend: &NativeBackend,
+            base: &std::path::Path,
+            resources: &std::path::Path,
+            happ: &std::path::Path,
+            loads: Arc<AtomicUsize>,
+            first_startup: bool,
+        ) -> (
+            Runtime,
+            core_types::HolonId,
+            core_types::HolonId,
+            holochain_client::AgentPubKey,
+            CoreSchemaStartup,
+        ) {
+            assert_eq!(backend.take_initial_startup(), first_startup);
+            let conductor = backend
+                .start(
+                    vec_to_locked(vec![]),
+                    configuration(environment::selected_root(base).unwrap()),
+                )
+                .await
+                .unwrap();
+            let caller = initialize_app(&conductor, "map_holons", happ).await.unwrap();
+            let author = conductor.native_administration().list_apps().await.unwrap()[0]
+                .agent_pub_key
+                .clone();
+            let transport = CountingTransport {
+                inner: NativeDanceTransport(caller),
+                loads,
+                discoveries: Arc::new(AtomicUsize::new(0)),
+            };
+            let manager = holons_client::init_client_runtime(Some(Arc::new(TrustChannel::new(
+                Arc::new(transport),
+            ))));
+            let runtime = Runtime::new(Arc::new(RuntimeSession::new(manager, None)));
+            let phase =
+                prepare_core_schema(&runtime, resources.parent().unwrap(), None).await.unwrap();
+            prepare_space_imports(&runtime, resources.parent().unwrap(), phase, None)
+                .await
+                .unwrap();
+            let created =
+                PersonalConstitution::default().prepare_initial_space(&runtime).await.unwrap();
+            assert_eq!(created, phase == CoreSchemaStartup::Provisioned);
+            let space_id = inspect_target(&runtime).await.unwrap().space;
+            let tx = runtime.session().begin_transaction().await.unwrap();
+            let context = runtime.session().get_transaction(&tx).unwrap();
+            let space = holons_core::agent_spaces::current_personal_space(&context).unwrap();
+            let holons_core::agent_spaces::SovereignAgent::Agent(person) =
+                holons_core::agent_spaces::sovereign_agent(&space).unwrap()
+            else {
+                panic!("saved association")
+            };
+            let person_id = person.holon_id().unwrap();
+            assert_eq!(person.key().unwrap(), None);
+            for property in ["FirstName", "MiddleName", "LastName"] {
+                assert_eq!(person.property_value(property).unwrap(), None);
+            }
+            for relationship in ["HasInterior", "OwnedBy"] {
+                let related = person.related_holons(relationship).unwrap();
+                let related = related.read().unwrap();
+                assert_eq!(related.get_members().len(), 1);
+                assert_eq!(related.get_members()[0].holon_id().unwrap(), space_id);
+            }
+            runtime.session().archive_transaction(&tx).unwrap();
+            runtime.session().ensure_environment_change_safe().unwrap();
+            (runtime, space_id, person_id, author, phase)
+        }
+        let original_root = environment::selected_root(base.path()).unwrap();
+        let (old_runtime, old_space, old_person, old_author, phase) =
+            open(&backend, base.path(), &resources, &happ, loads.clone(), true).await;
+        assert_eq!(phase, CoreSchemaStartup::Provisioned);
+        assert!(backend
+            .start(vec_to_locked(vec![]), configuration(original_root.clone()))
+            .await
+            .is_err());
+        assert!(backend
+            .stop_and_select(base.path(), &EnvironmentChange::Saved("../escape".into()))
+            .await
+            .is_err());
+        assert_eq!(inspect_target(&old_runtime).await.unwrap().space, old_space);
+        let fresh_root =
+            backend.stop_and_select(base.path(), &EnvironmentChange::Fresh).await.unwrap();
+        assert_ne!(fresh_root, original_root);
+        assert!(original_root.is_dir());
+        let (_fresh_runtime, fresh_space, fresh_person, fresh_author, phase) =
+            open(&backend, base.path(), &resources, &happ, loads.clone(), false).await;
+        assert_eq!(phase, CoreSchemaStartup::Provisioned);
+        assert_ne!(fresh_space, old_space);
+        assert_ne!(fresh_person, old_person);
+        assert_ne!(fresh_author, old_author);
+        let before_reactivation = loads.load(Ordering::SeqCst);
+        let reopened = backend
+            .stop_and_select(base.path(), &EnvironmentChange::Saved("local-constitution".into()))
+            .await
+            .unwrap();
+        assert_eq!(reopened, original_root);
+        let (_runtime, space, person, author, phase) =
+            open(&backend, base.path(), &resources, &happ, loads.clone(), false).await;
+        assert_eq!(phase, CoreSchemaStartup::OpenedExisting);
+        assert_eq!(space, old_space);
+        assert_eq!(person, old_person);
+        assert_eq!(author, old_author);
+        assert_eq!(
+            loads.load(Ordering::SeqCst),
+            before_reactivation,
+            "reactivation must not replay imports"
+        );
+        assert!(fresh_root.is_dir());
+        backend.stop().await.unwrap();
+    }
 
     /// Real persistent conductor and packaged hApp; no test keystore, probes or external ingress.
     /// This is a mechanism test, not a packaged WebView/security-assurance test.
@@ -274,13 +405,13 @@ mod tests {
         let staged_agent = holons_core::agent_spaces::stage_personal_agent(
             &context,
             PersonalName {
-                last_name: "Agent-only fixture".into(),
+                last_name: Some("Agent-only fixture".into()),
                 first_name: None,
                 middle_name: None,
             },
         )
         .unwrap();
-        assert_eq!(staged_agent.key().unwrap(), Some("Agent-only fixture".into()));
+        assert_eq!(staged_agent.key().unwrap(), None);
         assert_eq!(
             context.staged_references().unwrap().len(),
             1,
@@ -295,23 +426,9 @@ mod tests {
         // This test-owned conductor has no production admission or Keychain claim.
         let admission = PersonalConstitution::default();
         assert!(admission.available());
-        let (outcome, competing) = tokio::join!(
-            admission.submit(
-                &runtime,
-                PersonalName {
-                    last_name: "Example".into(),
-                    first_name: Some("Alex".into()),
-                    middle_name: None,
-                },
-            ),
-            admission.submit(
-                &runtime,
-                PersonalName { last_name: "Competing".into(), first_name: None, middle_name: None },
-            ),
-        );
-        let outcome = outcome.unwrap();
-        assert!(competing.is_err(), "a concurrent Welcome request must not stage another Agent");
-        assert_eq!(outcome, ConstitutionOutcome::Complete);
+        assert!(admission.prepare_initial_space(&runtime).await.unwrap());
+        // Repeated native setup observes the saved association without creating another Agent.
+        assert!(!admission.prepare_initial_space(&runtime).await.unwrap());
         checkpoint("personal identities committed");
         // This runtime observed an empty inverse before Commit. Welcome must
         // now observe saved membership instead of reusing that cached absence.
@@ -390,15 +507,9 @@ mod tests {
             created_id,
             "personal configuration authority follows the designated Space"
         );
-        assert_eq!(person.key().unwrap(), Some("Example.Alex".into()));
-        assert_eq!(
-            person.property_value(AgentSpacePropertyTypeName::LastName).unwrap(),
-            Some("Example".to_base_value())
-        );
-        assert_eq!(
-            person.property_value(AgentSpacePropertyTypeName::FirstName).unwrap(),
-            Some("Alex".to_base_value())
-        );
+        assert_eq!(person.key().unwrap(), None);
+        assert_eq!(person.property_value(AgentSpacePropertyTypeName::LastName).unwrap(), None);
+        assert_eq!(person.property_value(AgentSpacePropertyTypeName::FirstName).unwrap(), None);
         assert_eq!(person.property_value(AgentSpacePropertyTypeName::MiddleName).unwrap(), None);
         for name in [
             type_names::ToRelationshipName::to_relationship_name(
@@ -439,7 +550,11 @@ mod tests {
         assert!(admission
             .submit(
                 &runtime,
-                PersonalName { last_name: "Another".into(), first_name: None, middle_name: None },
+                PersonalName {
+                    last_name: Some("Another".into()),
+                    first_name: None,
+                    middle_name: None
+                },
             )
             .await
             .is_err());
@@ -652,6 +767,7 @@ mod tests {
         prepare_space_imports(&runtime, resource_root, CoreSchemaStartup::OpenedExisting, None)
             .await
             .unwrap();
+        assert!(!PersonalConstitution::default().prepare_initial_space(&runtime).await.unwrap());
         let reopened = inspect_target(&runtime).await.unwrap();
         assert_eq!(reopened.space, personal_space_id);
         assert_eq!(
@@ -678,10 +794,28 @@ mod tests {
             .get_members()
             .iter()
             .any(|member| member.holon_id().unwrap() == descriptor_id));
+        let holons_core::agent_spaces::SovereignAgent::Agent(reopened_person) =
+            holons_core::agent_spaces::sovereign_agent(&reopened_space).unwrap()
+        else {
+            panic!("expected the retained sovereign Agent")
+        };
+        assert_eq!(reopened_person.holon_id().unwrap(), created_id);
         assert_eq!(
-            context.lookup().get_saved_holon_by_key(&"Example.Alex".into()).unwrap().holon_id(),
+            holons_core::SmartReference::new_from_id(
+                context.space_read_handle(),
+                reopened_person.holon_id().unwrap()
+            )
+            .lineage_root_id()
+            .unwrap(),
             created_id
         );
+        assert_eq!(reopened_person.key().unwrap(), None);
+        for relationship in ["HasInterior", "OwnedBy"] {
+            let related = reopened_person.related_holons(relationship).unwrap();
+            let related = related.read().unwrap();
+            assert_eq!(related.get_members().len(), 1);
+            assert_eq!(related.get_members()[0].holon_id().unwrap(), personal_space_id);
+        }
         assert_eq!(
             context
                 .lookup()
@@ -748,6 +882,10 @@ mod tests {
             conductor.native_administration().list_apps().await.unwrap()[0].agent_pub_key,
             author
         );
+        assert!(!PersonalConstitution::default()
+            .prepare_initial_space(&reopened_runtime)
+            .await
+            .unwrap());
         let observed = inspect_target(&reopened_runtime).await.unwrap();
         assert_eq!(observed.space, personal_space_id);
         assert_eq!(discoveries.load(Ordering::SeqCst), 3, "warm status adds no guest discovery");
@@ -757,7 +895,11 @@ mod tests {
         assert!(PersonalConstitution::default()
             .submit(
                 &reopened_runtime,
-                PersonalName { last_name: "Repeat".into(), first_name: None, middle_name: None },
+                PersonalName {
+                    last_name: Some("Repeat".into()),
+                    first_name: None,
+                    middle_name: None
+                },
             )
             .await
             .is_err());
@@ -773,12 +915,31 @@ mod tests {
                 holons_core::RelationshipReadHint::RequireFresh,
             )
             .unwrap();
-        let retained_person = association.read().unwrap().get_members()[0].clone();
+        let retained_person = {
+            let association = association.read().unwrap();
+            assert_eq!(association.get_members().len(), 1);
+            association.get_members()[0].clone()
+        };
         assert_eq!(retained_person.holon_id().unwrap(), created_id);
-        assert_eq!(retained_person.key().unwrap(), Some("Example.Alex".into()));
+        assert_eq!(retained_person.key().unwrap(), None);
+        assert_eq!(
+            holons_core::SmartReference::new_from_id(
+                context.space_read_handle(),
+                retained_person.holon_id().unwrap()
+            )
+            .lineage_root_id()
+            .unwrap(),
+            created_id
+        );
+        for relationship in ["HasInterior", "OwnedBy"] {
+            let related = retained_person.related_holons(relationship).unwrap();
+            let related = related.read().unwrap();
+            assert_eq!(related.get_members().len(), 1);
+            assert_eq!(related.get_members()[0].holon_id().unwrap(), personal_space_id);
+        }
         assert_eq!(
             retained_person.property_value(AgentSpacePropertyTypeName::LastName).unwrap(),
-            Some("Example".to_base_value())
+            None
         );
         assert_eq!(loads.load(Ordering::SeqCst), baseline);
         reopened_runtime.session().archive_transaction(&tx).unwrap();

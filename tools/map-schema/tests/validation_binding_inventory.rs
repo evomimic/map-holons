@@ -425,7 +425,7 @@ fn key_uniqueness_is_holon_contextual_and_key_inputs_are_definitional() -> Resul
         .as_array()
         .unwrap()
         .iter()
-        .any(|r| r["name"] == "RuleOf" && r["target"][0]["$ref"] == "MAP Core Schema-v0.0.12"));
+        .any(|r| r["name"] == "RuleOf" && r["target"][0]["$ref"] == "MAP Core Schema-v0.0.14"));
     let level = holons
         .iter()
         .find(|h| h["key"] == "ValidationLevel.MapEnumValueType")
@@ -738,7 +738,7 @@ fn canonical_key_rule_instances_have_core_provenance_and_inherit_described_type_
         let instance = all.get(key.as_str()).with_context(|| key.clone())?;
         assert_eq!(instance["type"], format!("{strategy}.KeyRuleType"));
         assert_eq!(instance["properties"]["TypeName"], "Canonical");
-        assert_eq!(relationship_targets(instance, "RuleOf"), ["MAP Core Schema-v0.0.12"]);
+        assert_eq!(relationship_targets(instance, "RuleOf"), ["MAP Core Schema-v0.0.14"]);
         assert!(relationship_targets(instance, "ComponentOf").is_empty());
         assert_eq!(
             relationship_targets(all[format!("{strategy}.KeyRuleType").as_str()], "Extends"),
@@ -770,7 +770,7 @@ fn authored_key_rule_selections_use_instances_and_preserve_configured_selections
     let configured = BTreeMap::from([
         ("HolonSpace.HolonType", "Canonical.NoneRule"),
         ("SpaceProfile.HolonType", "Canonical.NoneRule"),
-        ("PersonAgent.BioSocialAgent", "PersonAgentName.FormatRule"),
+        ("PersonAgent.BioSocialAgent", "Canonical.NoneRule"),
         ("DanceImplementation.HolonType", "ImplementationName.FormatRule"),
         ("ThemeTokenAssignment.HolonType", "ThemeTokenAssignmentPairRule.RelationshipPairRule"),
     ]);
@@ -809,7 +809,7 @@ fn relationship_pair_vocabulary_is_core_owned_and_theme_configuration_stays_boun
     let documents = canonical_documents()?;
     let all: BTreeMap<_, _> = holons(&documents).map(|h| (h["key"].as_str().unwrap(), h)).collect();
     let pair = all["RelationshipPairRule.KeyRuleType"];
-    assert_eq!(relationship_targets(pair, "ComponentOf"), ["MAP Core Schema-v0.0.12"]);
+    assert_eq!(relationship_targets(pair, "ComponentOf"), ["MAP Core Schema-v0.0.14"]);
     assert_eq!(relationship_targets(pair, "Extends"), ["KeyRuleType.HolonType"]);
     assert_eq!(relationship_targets(pair, "InstanceProperties"), ["TemplateString.PropertyType"]);
     let mut selectors = Vec::new();
@@ -843,7 +843,7 @@ fn relationship_pair_vocabulary_is_core_owned_and_theme_configuration_stays_boun
             relationship_targets(selector, "TargetType"),
             ["MetaRelationshipType.MetaTypeDescriptor"]
         );
-        assert_eq!(relationship_targets(selector, "ComponentOf"), ["MAP Core Schema-v0.0.12"]);
+        assert_eq!(relationship_targets(selector, "ComponentOf"), ["MAP Core Schema-v0.0.14"]);
         let inverse_key = format!("(MetaRelationshipType.MetaTypeDescriptor)-[{name}For]->(RelationshipPairRule.KeyRuleType)");
         assert_eq!(relationship_targets(selector, "HasInverse"), [inverse_key.as_str()]);
         let inverse = all[inverse_key.as_str()];
@@ -858,7 +858,7 @@ fn relationship_pair_vocabulary_is_core_owned_and_theme_configuration_stays_boun
             relationship_targets(inverse, "TargetType"),
             ["RelationshipPairRule.KeyRuleType"]
         );
-        assert_eq!(relationship_targets(inverse, "ComponentOf"), ["MAP Core Schema-v0.0.12"]);
+        assert_eq!(relationship_targets(inverse, "ComponentOf"), ["MAP Core Schema-v0.0.14"]);
         assert_eq!(
             relationship_targets(inverse, "Constraints"),
             ["ZeroOrMore.CardinalityConstraint"]

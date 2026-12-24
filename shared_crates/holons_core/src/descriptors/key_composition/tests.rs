@@ -65,10 +65,10 @@ fn composition_reuses_the_registered_effective_descriptor() -> Result<(), HolonE
 
     let mut subject = typed(&context, "schema", "Schema.HolonType")?;
     subject.with_property_value(P::SchemaName, "Example Schema")?;
-    let saved_schema = saved(&context, "MAP Core Schema-v0.0.12")?;
+    let saved_schema = saved(&context, "MAP Core Schema-v0.0.14")?;
     let probe = DerivationProbe::start(true);
     assert_eq!(compose_key(&subject.into())?, keyed("Example Schema"));
-    assert_eq!(compose_key(&saved_schema)?, keyed("MAP Core Schema-v0.0.12"));
+    assert_eq!(compose_key(&saved_schema)?, keyed("MAP Core Schema-v0.0.14"));
     let counters = probe.finish().0;
     assert_eq!(counters["saved_restoration_successes"], 2);
     assert!(!counters.contains_key("schema_resolution_requests"));
@@ -127,7 +127,7 @@ fn user_type(
 fn composed_built_in_keys_use_the_generated_descriptors() -> Result<(), HolonError> {
     let context = corpus();
     for key in [
-        "MAP Core Schema-v0.0.12",
+        "MAP Core Schema-v0.0.14",
         "EnumVariantValueType.ValueType",
         "MapEnumVariantValueType.EnumVariantValueType",
         "TypeDescriptor",

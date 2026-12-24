@@ -9,13 +9,7 @@ const environmentPanel = document.getElementById('saved-environments');
 const environmentList = document.getElementById('environment-list');
 const environmentStatus = document.getElementById('environment-status');
 const environmentRefresh = document.getElementById('refresh-environments');
-const button = document.getElementById('constitute');
-const setupForm = document.getElementById('personal-setup');
 const heading = document.getElementById('state-heading');
-const names = document.getElementById('personal-name');
-const firstName = document.getElementById('first-name');
-const middleName = document.getElementById('middle-name');
-const lastName = document.getElementById('last-name');
 const navigatorButton = document.getElementById('open-navigator');
 const activityMessage = document.getElementById('activity-message');
 const preparationProgress = document.getElementById('preparation-progress');
@@ -24,12 +18,11 @@ const recoveryMessage = document.getElementById('recovery-message');
 const spaceOptions = document.getElementById('space-options');
 const startupDetails = document.getElementById('startup-details');
 let lastStatus = null;
+let statusGeneration = 0;
+let statusRefreshTimer = null;
 let localFailure = false;
 let openingNavigator = false;
 let navigatorAvailable = false;
-let available = false;
-let submitting = false;
-let constitutionCommitted = false;
 const introduction = document.getElementById('state-introduction');
 const activity = document.getElementById('activity');
 const activityStage = document.getElementById('activity-stage');
@@ -185,15 +178,12 @@ function renderStory() {
   const result = lastStatus;
   let view = 'discovery';
   if (localFailure || result?.phase === 'blocked') view = result?.incompatibility && !localFailure ? 'recovery' : 'problem';
-  else if (result?.phase === 'association-present') view = constitutionCommitted ? 'ready' : 'returning';
-  else if (constitutionCommitted && result?.phase === 'foundation-present') view = 'confirming';
-  else if (result?.phase === 'foundation-present') view = result.constitution_available === true ? 'naming' : 'problem';
+  else if (result?.phase === 'association-present') view = result.preparing_new_space ? 'ready' : 'returning';
+  else if (result?.phase === 'foundation-present') view = 'problem';
   else if (result?.preparing_new_space === true) view = 'preparing';
   const states = {
     discovery: ['', '', 'Looking for your personal space…'],
     preparing: ['', '', 'Preparing your space…'],
-    naming: ['Your space is ready. Make yourself at home.', '', ''],
-    confirming: ['Confirming your personal space.', 'MAP is confirming your personal space.', 'Confirming your personal space…'],
     ready: ['You’re on\nthe MAP.', 'Your private space is ready, here on your devices, under your control.', ''],
     returning: ['Welcome\nback to MAP.', 'Your personal space is here, just as you left it.', ''],
     recovery: ['Your Space needs a compatible environment.', 'Your existing Space is preserved.', ''],
@@ -208,8 +198,8 @@ function renderStory() {
   heading.hidden = !title;
   text(introduction, copy);
   introduction.hidden = !copy;
-  preparationProgress.hidden = !['preparing', 'confirming'].includes(view) && !submitting;
-  text(activityMessage, openingNavigator ? 'Entering your space…' : creatingEnvironment ? 'Preparing a fresh environment…' : submitting ? 'Making this space yours…' : activityLabel || progress);
+  preparationProgress.hidden = view !== 'preparing';
+  text(activityMessage, openingNavigator ? 'Entering your space…' : creatingEnvironment ? 'Preparing a fresh environment…' : activityLabel || progress);
   attention.hidden = !['recovery', 'problem'].includes(view);
   text(recoveryMessage, view === 'recovery'
     ? 'This version of MAP cannot open this environment. You can create a fresh environment or select another saved environment. Your previous environment and its data are kept.'
@@ -218,10 +208,12 @@ function renderStory() {
 // Only the approved packaged page runs here. All text is rendered as text,
 // and the backend never supplies credentials, target IDs or an execution permit.
 function render(result) {
+  const previousPhase = lastStatus?.phase;
   lastStatus = result;
+  if (result.phase !== previousPhase && ['association-present', 'blocked'].includes(result.phase)) environmentListLoaded = false;
   localFailure = false;
   environmentPanel.hidden = result.environment_management_available !== true;
-  environmentChangesAvailable = !environmentPanel.hidden && ['foundation-present', 'association-present', 'blocked'].includes(result.phase);
+  environmentChangesAvailable = result.environment_change_available === true && !environmentPanel.hidden && ['foundation-present', 'association-present', 'blocked'].includes(result.phase);
   newEnvironmentButton.hidden = result.new_environment_available !== true;
   newEnvironmentButton.disabled = creatingEnvironment || openingNavigator;
   newEnvironmentButton.textContent = result.navigator_available === true
@@ -231,43 +223,47 @@ function render(result) {
   if (result.incompatibility) spaceOptions.open = true;
   if (['initializing', 'provisioning', 'checking-space'].includes(result.phase)) {
     showActivity(stageLabels[result.stage] || (result.phase === 'provisioning' ? 'Preparing your space' : 'Checking your space'));
-  } else if (constitutionCommitted && result.phase === 'foundation-present') {
-    showActivity('Confirming your personal space');
+
   } else {
     stopActivity();
   }
   navigatorAvailable = result.navigator_available === true;
   navigatorButton.hidden = !navigatorAvailable;
   navigatorButton.disabled = openingNavigator || creatingEnvironment;
-  available = !constitutionCommitted && result.constitution_available === true && result.phase === 'foundation-present';
-  button.disabled = !available || submitting;
-  names.hidden = !available;
-  names.disabled = !available || submitting;
-  button.hidden = !available;
-  status.textContent = constitutionCommitted && result.phase === 'foundation-present'
-    ? 'Your personal space was saved. MAP is confirming its recorded association.'
-    : result.incompatibility ? `This environment is incompatible: ${result.incompatibility}. You can create a separate environment. Your existing environment will be preserved.` : result.message;
+  status.textContent = result.incompatibility ? `This environment is incompatible: ${result.incompatibility}. You can create a separate environment. Your existing environment will be preserved.` : result.failure || result.message;
   renderStory();
   updateEnvironmentControls();
+  if (environmentPanel.open && !environmentListLoaded && !environmentBusy) void loadEnvironments();
 }
-async function refresh() {
+function invalidateStatus() {
+  statusGeneration++;
+  window.clearTimeout(statusRefreshTimer);
+  statusRefreshTimer = null;
+}
+function showEnvironmentTransition(fresh) {
+  stopActivity();
+  environmentListLoaded = false;
+  environmentPanel.open = false;
+  environmentList.replaceChildren();
+  environmentStatus.textContent = 'Open Saved environments to refresh the selected Space.';
+  navigatorAvailable = false;
+  render({ phase: 'initializing', preparing_new_space: fresh, navigator_available: false,
+    environment_management_available: true, message: 'Preparing the selected Space in this window…' });
+}
+async function refresh(generation = statusGeneration) {
   try {
     const result = await window.__TAURI__.core.invoke('welcome_status');
+    if (generation !== statusGeneration) return;
     render(result);
-    if (['initializing', 'provisioning', 'checking-space'].includes(result.phase)
-      || (constitutionCommitted && result.phase === 'foundation-present')) {
-      window.setTimeout(refresh, 1000);
+    if (['initializing', 'provisioning', 'checking-space'].includes(result.phase)) {
+      statusRefreshTimer = window.setTimeout(() => { statusRefreshTimer = null; void refresh(generation); }, 1000);
     }
   } catch {
+    if (generation !== statusGeneration) return;
     stopActivity();
     localFailure = true;
     startupDetails.open = true;
     renderStory();
-    available = false;
-    names.hidden = true;
-    button.hidden = true;
-    names.disabled = true;
-    button.disabled = true;
     status.textContent = 'MAP could not verify this Welcome session. Personal setup is unavailable.';
   }
 }
@@ -297,17 +293,22 @@ async function openNavigator() {
 newEnvironmentButton.addEventListener('click', async () => {
   if (creatingEnvironment || openingNavigator || environmentBusy || newEnvironmentButton.hidden) return;
   creatingEnvironment = true;
+  invalidateStatus();
   updateEnvironmentControls();
   newEnvironmentButton.disabled = true;
   navigatorButton.disabled = true;
-  status.textContent = 'Starting a fresh Space and restarting MAP. Your current Space is kept.';
+  status.textContent = 'Starting a fresh Space in this window. Your current Space is kept.';
   showActivity('Restarting your Space');
   try {
     await window.__TAURI__.core.invoke('create_new_environment');
+    creatingEnvironment = false;
+    showEnvironmentTransition(true);
+    await refresh();
   } catch (error) {
     stopActivity();
-    status.textContent = typeof error === 'string' ? error : 'MAP could not select a new environment. Existing data has been retained.';
     creatingEnvironment = false;
+    await refresh();
+    status.textContent = typeof error === 'string' ? error : 'MAP could not select a new environment. Existing data has been retained.';
     startupDetails.open = true;
     updateEnvironmentControls();
     newEnvironmentButton.disabled = false;
@@ -315,62 +316,10 @@ newEnvironmentButton.addEventListener('click', async () => {
   }
 });
 navigatorButton.addEventListener('click', () => { void openNavigator(); });
-setupForm.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (!available || submitting || environmentBusy || !lastName.reportValidity()) return;
-  const input = { lastName: lastName.value };
-  if (firstName.value !== '') input.firstName = firstName.value;
-  if (middleName.value !== '') input.middleName = middleName.value;
-  submitting = true;
-  updateEnvironmentControls();
-  button.disabled = true;
-  names.disabled = true;
-  status.textContent = 'Creating your personal space…';
-  showActivity('Creating your personal space');
-  try {
-    // Only names are sent; the backend selects the Space, author and principal.
-    const outcome = await window.__TAURI__.core.invoke('constitute_personal_space', { input });
-    if (outcome === 'complete') {
-      constitutionCommitted = true;
-      available = false;
-      await refresh();
-    } else if (outcome === 'rejected') {
-      stopActivity();
-      localFailure = true;
-      renderStory();
-      names.hidden = true;
-      button.hidden = true;
-      startupDetails.open = true;
-      available = false;
-      status.textContent = 'Constitution was rejected. The transaction and findings are retained for correction and resubmission.';
-    } else {
-      throw 'MAP could not determine the constitution outcome.';
-    }
-  } catch (error) {
-    stopActivity();
-    localFailure = true;
-    renderStory();
-    names.hidden = true;
-    button.hidden = true;
-    startupDetails.open = true;
-    status.textContent = typeof error === 'string'
-      ? error
-      : 'MAP could not authorize personal space setup.';
-    available = false;
-    button.disabled = true;
-  } finally {
-    submitting = false;
-    updateEnvironmentControls();
-    button.disabled = !available;
-    names.disabled = !available;
-  }
-});
 function updateEnvironmentControls() {
-  const busy = environmentBusy || openingNavigator || creatingEnvironment || submitting;
+  const busy = environmentBusy || openingNavigator || creatingEnvironment;
   navigatorButton.disabled = !navigatorAvailable || busy;
   newEnvironmentButton.disabled = busy;
-  button.disabled = !available || busy;
-  names.disabled = !available || busy;
   environmentRefresh.disabled = busy;
   for (const control of environmentList.querySelectorAll('button')) control.disabled = busy || localFailure || !environmentChangesAvailable;
 }
@@ -382,7 +331,11 @@ function environmentSize(bytes) {
   return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(bytes)} ${units[unit]}`;
 }
 async function loadEnvironments() {
-  if (environmentBusy || openingNavigator || creatingEnvironment || submitting) return;
+  if (!['foundation-present', 'association-present', 'blocked'].includes(lastStatus?.phase)) {
+    environmentStatus.textContent = 'Wait for the selected Space to finish opening.';
+    return;
+  }
+  if (environmentBusy || openingNavigator || creatingEnvironment) return;
   environmentBusy = true; updateEnvironmentControls();
   environmentStatus.textContent = 'Reading saved environments…';
   try {
@@ -430,18 +383,26 @@ async function loadEnvironments() {
   }
 }
 async function changeEnvironment(command, id) {
-  if (environmentBusy || !environmentChangesAvailable || openingNavigator || creatingEnvironment || submitting) return;
+  if (environmentBusy || !environmentChangesAvailable || openingNavigator || creatingEnvironment) return;
   environmentBusy = true; updateEnvironmentControls();
   const restarting = command === 'activate_saved_environment';
-  environmentStatus.textContent = restarting ? 'Reactivating the selected environment and restarting MAP…' : 'Moving the inactive environment to Trash…';
+  if (restarting) invalidateStatus();
+  environmentStatus.textContent = restarting ? 'Opening the selected environment in this window…' : 'Moving the inactive environment to Trash…';
   try {
     await window.__TAURI__.core.invoke(command, { id });
-    if (restarting) return;
+    if (restarting) {
+      environmentBusy = false;
+      showEnvironmentTransition(false);
+      await refresh();
+      return;
+    }
     environmentBusy = false;
     await loadEnvironments();
   } catch (error) {
     environmentStatus.textContent = typeof error === 'string' ? error : 'MAP could not change the environment. Retry or refresh the list.';
-    environmentBusy = false; updateEnvironmentControls();
+    environmentBusy = false;
+    if (restarting) await refresh();
+    updateEnvironmentControls();
   }
 }
 environmentPanel.addEventListener('toggle', () => { if (environmentPanel.open && !environmentListLoaded) void loadEnvironments(); });

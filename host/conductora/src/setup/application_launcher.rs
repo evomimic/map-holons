@@ -122,6 +122,19 @@ impl ApplicationSessionState {
         }
     }
 
+    /// Environment replacement starts with no authority/selection from its predecessor.
+    pub(crate) fn begin_environment_change(&self, fresh: bool) -> Result<(), String> {
+        let mut session = self.write()?;
+        session.phase = ApplicationSessionPhase::InitializingHost;
+        session.preparing_new_space = fresh;
+        session.active_agent = None;
+        session.active_holon_space = None;
+        session.canvas_selection = None;
+        session.home_dancer_selection = None;
+        session.failure = None;
+        Ok(())
+    }
+
     pub fn mark_opening_space(&self) -> Result<(), String> {
         self.set_phase(ApplicationSessionPhase::OpeningSpace)
     }
@@ -138,6 +151,13 @@ impl ApplicationSessionState {
         let mut session = self.write()?;
         session.preparing_new_space = true;
         session.phase = ApplicationSessionPhase::LoadingCoreSchema;
+        Ok(())
+    }
+
+    /// An interrupted foundation-only setup is also a first personal welcome
+    /// once native setup establishes its saved sovereign association.
+    pub(crate) fn mark_personal_space_created(&self) -> Result<(), String> {
+        self.write()?.preparing_new_space = true;
         Ok(())
     }
 
@@ -355,6 +375,41 @@ mod tests {
             .unwrap();
 
         assert_eq!(state.snapshot().unwrap().home_dancer_selection, Some(home_dancer_selection));
+    }
+
+    #[test]
+    fn environment_change_clears_the_old_runtime_identity_and_failure() {
+        let state = ApplicationSessionState::with_dev_mode(ApplicationExperience::Canvas, false);
+        let id = |value| HolonId::Local(LocalId(vec![value; 39]));
+        state
+            .mark_launch_ready(map_commands_runtime::application_launch::ApplicationLaunch {
+                space: id(1),
+                agent: Some(id(2)),
+                theme_key: "old theme".into(),
+                canvas_key: "old canvas".into(),
+                canvas_visualizer_key: "old visualizer".into(),
+                home: Some(map_commands_runtime::application_launch::HomeDancerLaunch {
+                    dancer: id(3),
+                    rooted_navigation_visualizer: id(4),
+                    root_node_visualizer: id(5),
+                }),
+            })
+            .unwrap();
+        assert!(state.snapshot().unwrap().active_agent.is_some());
+        assert!(state.snapshot().unwrap().home_dancer_selection.is_some());
+        state.mark_personal_space_created().unwrap();
+        state.mark_failed("old failure").unwrap();
+        state.begin_environment_change(true).unwrap();
+        let reset = state.snapshot().unwrap();
+        assert_eq!(reset.phase, ApplicationSessionPhase::InitializingHost);
+        assert_eq!(reset.active_agent, None);
+        assert_eq!(reset.active_holon_space, None);
+        assert_eq!(reset.canvas_selection, None);
+        assert_eq!(reset.home_dancer_selection, None);
+        assert_eq!(reset.failure, None);
+        assert!(state.preparing_new_space().unwrap());
+        state.begin_environment_change(false).unwrap();
+        assert!(!state.preparing_new_space().unwrap());
     }
 
     #[test]

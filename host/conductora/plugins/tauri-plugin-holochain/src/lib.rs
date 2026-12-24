@@ -5,7 +5,7 @@ use std::{
     path::PathBuf,
 };
 
-use hc_seed_bundle::SharedLockedArray;
+pub use hc_seed_bundle::SharedLockedArray;
 use http_server::{pong_iframe, read_asset};
 use tauri::{
     http::response,
