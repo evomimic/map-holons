@@ -280,7 +280,7 @@
         "TypeNamePlural": "ComparisonPredicates",
         "DisplayName": "Comparison Predicate",
         "DisplayNamePlural": "Comparison Predicates",
-        "Description": "Applies one operator to the value of one named property. PropertyName supplies the subject, qualified by an optional SourceBindingName that selects it on a bound variable; the ordered Operands supply exactly Arity minus one authored literals, each typed by the operator's operand specification at its position."
+        "Description": "Applies one operator to the value of one selected property. Its exactly-one Selector identifies the subject, on the input's declared ElementType or, when qualified, on a bound variable; the ordered Operands supply exactly Arity minus one authored literals, each typed by the operator's operand specification at its position."
       },
       "relationships": [
         {
@@ -300,19 +300,11 @@
           ]
         },
         {
-          "name": "InstanceProperties",
-          "target": [
-            {
-              "$ref": "PropertyName.PropertyType"
-            },
-            {
-              "$ref": "SourceBindingName.PropertyType"
-            }
-          ]
-        },
-        {
           "name": "InstanceRelationships",
           "target": [
+            {
+              "$ref": "(ComparisonPredicate.HolonType)-[Selector]->(PropertySelector.HolonType)"
+            },
             {
               "$ref": "(ComparisonPredicate.HolonType)-[Operator]->(OperatorType.HolonType)"
             },
@@ -3612,6 +3604,409 @@
       ]
     },
     {
+      "key": "PropertySelector.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "PropertySelector",
+        "TypeNamePlural": "PropertySelectors",
+        "DisplayName": "Property Selector",
+        "DisplayNamePlural": "Property Selectors",
+        "Description": "Identifies one property for a ComparisonPredicate subject, an OrderBySpec sort key or a ProjectionField source. Without SourceBindingName it is unqualified and PropertyName resolves on the input collection's declared ElementType; with it, PropertyName resolves on that binding variable's declared type. It holds only names: the execution context decides whether qualification is valid, and resolved descriptors are never written back. One selector may serve several owners."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "HolonType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "InstanceProperties",
+          "target": [
+            {
+              "$ref": "PropertyName.PropertyType"
+            },
+            {
+              "$ref": "SourceBindingName.PropertyType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(ComparisonPredicate.HolonType)-[Selector]->(PropertySelector.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "Selector",
+        "TypeNamePlural": "Selectors",
+        "DisplayName": "Selector",
+        "DisplayNamePlural": "Selectors",
+        "Description": "The property selector identifying the subject a ComparisonPredicate compares. Execution rejects a comparison predicate without exactly one selector before reading any member.",
+        "IsDefinitional": true,
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "DeclaredRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "ComparisonPredicate.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "PropertySelector.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "HasInverse",
+          "target": [
+            {
+              "$ref": "(PropertySelector.HolonType)-[SelectorForComparisonPredicates]->(ComparisonPredicate.HolonType)"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ExactlyOne.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(PropertySelector.HolonType)-[SelectorForComparisonPredicates]->(ComparisonPredicate.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "SelectorForComparisonPredicates",
+        "TypeNamePlural": "SelectorForComparisonPredicates",
+        "DisplayName": "Selector For Comparison Predicates",
+        "DisplayNamePlural": "Selector For Comparison Predicates",
+        "Description": "Inverse of Selector, from a property selector to the comparison predicates using it.",
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "InverseRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "PropertySelector.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "ComparisonPredicate.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrMore.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(OrderBySpec.HolonType)-[Selector]->(PropertySelector.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "Selector",
+        "TypeNamePlural": "Selectors",
+        "DisplayName": "Selector",
+        "DisplayNamePlural": "Selectors",
+        "Description": "The property selector identifying the sort key of an OrderBySpec. Execution rejects a order-by spec without exactly one selector before reading any member.",
+        "IsDefinitional": true,
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "DeclaredRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "OrderBySpec.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "PropertySelector.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "HasInverse",
+          "target": [
+            {
+              "$ref": "(PropertySelector.HolonType)-[SelectorForOrderBySpecs]->(OrderBySpec.HolonType)"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ExactlyOne.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(PropertySelector.HolonType)-[SelectorForOrderBySpecs]->(OrderBySpec.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "SelectorForOrderBySpecs",
+        "TypeNamePlural": "SelectorForOrderBySpecs",
+        "DisplayName": "Selector For Order By Specs",
+        "DisplayNamePlural": "Selector For Order By Specs",
+        "Description": "Inverse of Selector, from a property selector to the order-by specs using it.",
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "InverseRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "PropertySelector.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "OrderBySpec.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrMore.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(ProjectionField.HolonType)-[Selector]->(PropertySelector.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "Selector",
+        "TypeNamePlural": "Selectors",
+        "DisplayName": "Selector",
+        "DisplayNamePlural": "Selectors",
+        "Description": "The property selector identifying the source property of a ProjectionField. Execution rejects a projection field without exactly one selector before reading any member.",
+        "IsDefinitional": true,
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "DeclaredRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "ProjectionField.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "PropertySelector.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "HasInverse",
+          "target": [
+            {
+              "$ref": "(PropertySelector.HolonType)-[SelectorForProjectionFields]->(ProjectionField.HolonType)"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ExactlyOne.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "(PropertySelector.HolonType)-[SelectorForProjectionFields]->(ProjectionField.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType",
+      "properties": {
+        "TypeName": "SelectorForProjectionFields",
+        "TypeNamePlural": "SelectorForProjectionFields",
+        "DisplayName": "Selector For Projection Fields",
+        "DisplayNamePlural": "Selector For Projection Fields",
+        "Description": "Inverse of Selector, from a property selector to the projection fields using it.",
+        "DeletionSemantic": {
+          "EnumValue": "Block"
+        }
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "InverseRelationshipType.RelationshipType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Query Schema-v0.0.6"
+            }
+          ]
+        },
+        {
+          "name": "SourceType",
+          "target": [
+            {
+              "$ref": "PropertySelector.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "TargetType",
+          "target": [
+            {
+              "$ref": "ProjectionField.HolonType"
+            }
+          ]
+        },
+        {
+          "name": "Constraints",
+          "target": [
+            {
+              "$ref": "ZeroOrMore.CardinalityConstraint"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "key": "(LiteralOperand.HolonType)-[ValueType]->(ValueType.TypeDescriptor)",
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType",
       "properties": {
@@ -3898,7 +4293,7 @@
         "TypeNamePlural": "OrderBySpecs",
         "DisplayName": "Order By Spec",
         "DisplayNamePlural": "Order By Specs",
-        "Description": "One sort key of an OrderBy: the name of the property to sort by, optionally qualified by the binding variable that supplies it, its direction, and where members missing that value are placed."
+        "Description": "One sort key of an OrderBy: the exactly-one Selector identifying the property to sort by, its direction, and where members missing that value are placed."
       },
       "relationships": [
         {
@@ -3921,16 +4316,18 @@
           "name": "InstanceProperties",
           "target": [
             {
-              "$ref": "PropertyName.PropertyType"
-            },
-            {
-              "$ref": "SourceBindingName.PropertyType"
-            },
-            {
               "$ref": "SortDirection.PropertyType"
             },
             {
               "$ref": "NullPlacement.PropertyType"
+            }
+          ]
+        },
+        {
+          "name": "InstanceRelationships",
+          "target": [
+            {
+              "$ref": "(OrderBySpec.HolonType)-[Selector]->(PropertySelector.HolonType)"
             }
           ]
         }
@@ -4047,7 +4444,7 @@
         "TypeNamePlural": "PropertyNames",
         "DisplayName": "Property Name",
         "DisplayNamePlural": "Property Names",
-        "Description": "Name of the property an OrderBySpec sorts by, a ComparisonPredicate selects as its subject, or a ProjectionField selects as its source, resolved at execution time against the input collection's declared ElementType, inherited declarations included. When an OrderBySpec or ComparisonPredicate also carries SourceBindingName, it resolves instead against that binding variable's declared type. No default.",
+        "Description": "Name of the property a PropertySelector selects, resolved at execution time against the input collection's declared ElementType, inherited declarations included. When the selector also carries SourceBindingName, it resolves instead against that binding variable's declared type. A concrete declared property name, not a path or computed expression. No default.",
         "IsValueRequired": true
       },
       "relationships": [
@@ -4900,7 +5297,7 @@
         "TypeNamePlural": "SourceBindingNames",
         "DisplayName": "Source Binding Name",
         "DisplayNamePlural": "Source Binding Names",
-        "Description": "Name of an in-scope binding variable. Optional at the declaration, with no default: ExtendBindings requires it as the variable it navigates from, which must name a variable of the input binding schema; on a ComparisonPredicate or OrderBySpec it qualifies PropertyName, which then resolves on that variable's declared type and is read from the holon each record binds to it; on a ProjectionField it selects the binding-source projection extension."
+        "Description": "Name of an in-scope binding variable. Optional at the declaration, with no default: ExtendBindings requires it as the variable it navigates from, which must name a variable of the input binding schema; on a PropertySelector it qualifies PropertyName, which then resolves on that variable's declared type and is read from the holon each record binds to it. Only Filter and OrderBy with an input binding schema accept a qualified selector; a qualified ProjectionField selector belongs to the binding-source projection extension."
       },
       "relationships": [
         {
@@ -5815,7 +6212,7 @@
         "TypeNamePlural": "ProjectionFields",
         "DisplayName": "Projection Field",
         "DisplayNamePlural": "Projection Fields",
-        "Description": "One projected property: the source PropertyName, resolved against the input's declared ElementType, with an optional OutputName and an optional OutputIsRequired override. SourceBindingName belongs to the binding-source extension. Each field belongs to one specification."
+        "Description": "One projected property: the source property its exactly-one Selector identifies on the input's declared ElementType, with an optional OutputName and an optional OutputIsRequired override. A qualified selector belongs to the binding-source extension. Each field belongs to one specification."
       },
       "relationships": [
         {
@@ -5838,16 +6235,18 @@
           "name": "InstanceProperties",
           "target": [
             {
-              "$ref": "PropertyName.PropertyType"
-            },
-            {
               "$ref": "OutputName.PropertyType"
             },
             {
               "$ref": "OutputIsRequired.PropertyType"
-            },
+            }
+          ]
+        },
+        {
+          "name": "InstanceRelationships",
+          "target": [
             {
-              "$ref": "SourceBindingName.PropertyType"
+              "$ref": "(ProjectionField.HolonType)-[Selector]->(PropertySelector.HolonType)"
             }
           ]
         }

@@ -44,6 +44,31 @@ pub fn new_literal_operand(
     Ok(operand)
 }
 
+/// Builds a transient `PropertySelector` naming `property`, qualified by the
+/// binding variable `source_binding_name` when one is given.
+///
+/// Names are stored as written. Execution resolves the property, and decides
+/// whether the qualifier names a variable in scope and whether its context
+/// admits qualification at all.
+pub fn new_property_selector<P: ToPropertyName>(
+    context: &Arc<TransactionContext>,
+    property: P,
+    source_binding_name: Option<&str>,
+) -> Result<TransientReference, HolonError> {
+    let property_name = property.to_property_name();
+    let mut selector = new_described(
+        context,
+        &format!("property-selector-{property_name}"),
+        QueryHolonTypeName::PropertySelector,
+    )?;
+    selector.with_property_value(QueryPropertyTypeName::PropertyName, property_name.0)?;
+    if let Some(source_binding_name) = source_binding_name {
+        selector
+            .with_property_value(QueryPropertyTypeName::SourceBindingName, source_binding_name)?;
+    }
+    Ok(selector)
+}
+
 /// Builds a transient `ComparisonPredicate` selecting `property` on
 /// `element_type` and applying `operator` with `ordered_authored_operands`.
 ///
@@ -110,16 +135,13 @@ fn comparison_predicate<P: ToPropertyName, O: ToOperatorName>(
         require_holon_type(operand, &QueryHolonTypeName::LiteralOperand.as_holon_name())?;
     }
 
+    let selector = new_property_selector(context, property_name.clone(), source_binding_name)?;
     let mut predicate = new_described(
         context,
         &format!("comparison-predicate-{property_name}"),
         QueryHolonTypeName::ComparisonPredicate,
     )?;
-    predicate.with_property_value(QueryPropertyTypeName::PropertyName, property_name.0)?;
-    if let Some(source_binding_name) = source_binding_name {
-        predicate
-            .with_property_value(QueryPropertyTypeName::SourceBindingName, source_binding_name)?;
-    }
+    predicate.add_related_holons(QueryRelationshipTypeName::Selector, vec![selector.into()])?;
     predicate
         .add_related_holons(QueryRelationshipTypeName::Operator, vec![operator.holon().clone()])?;
     if !ordered_authored_operands.is_empty() {
@@ -214,8 +236,8 @@ pub fn new_extend_bindings(
     Ok(extend)
 }
 
-/// Builds a transient `ProjectionField` selecting the source property
-/// `property_name`.
+/// Builds a transient `ProjectionField` whose new, unqualified
+/// `PropertySelector` names the source property `property_name`.
 ///
 /// Only supplied overrides are written, so an absent `output_name` or
 /// `output_is_required` stays absent and resolves from the source at execution;
@@ -227,9 +249,10 @@ pub fn new_projection_field(
     output_name: Option<&str>,
     output_is_required: Option<bool>,
 ) -> Result<TransientReference, HolonError> {
+    let selector = new_property_selector(context, property_name, None)?;
     let mut field =
         new_described(context, "projection-field", QueryHolonTypeName::ProjectionField)?;
-    field.with_property_value(QueryPropertyTypeName::PropertyName, property_name)?;
+    field.add_related_holons(QueryRelationshipTypeName::Selector, vec![selector.into()])?;
     if let Some(output_name) = output_name {
         field.with_property_value(QueryPropertyTypeName::OutputName, output_name)?;
     }
@@ -325,7 +348,9 @@ mod tests {
     use crate::descriptors::accessor_helpers::{related_members, require_single_related};
     use crate::descriptors::test_support::build_context;
     use crate::query_layer::predicate::{filter, validate};
-    use crate::query_layer::predicate_test_support::{bytes, text, token, PredicateWorld};
+    use crate::query_layer::predicate_test_support::{
+        bytes, canonical_type, text, token, PredicateWorld,
+    };
     use crate::reference_layer::ReadableHolon;
     use core_types::PropertyName;
     use type_names::{CoreOperatorTypeName, OperatorName};
@@ -336,6 +361,52 @@ mod tests {
 
     fn book(world: &PredicateWorld) -> HolonDescriptor {
         PredicateWorld::descriptor(&world.book)
+    }
+
+    /// The one selector `owner` relates through `Selector`; the read fails
+    /// unless there is exactly one.
+    fn selector_of(owner: &HolonReference) -> HolonReference {
+        require_single_related(owner, QueryRelationshipTypeName::Selector).unwrap()
+    }
+
+    #[test]
+    fn builders_attach_one_selector_and_leave_the_owner_nameless() {
+        let world = world();
+        let predicate: HolonReference = new_comparison_predicate(
+            &world.context,
+            &book(&world),
+            "Title",
+            CoreOperatorTypeName::ContainsOperator,
+            vec![world.substring("x")],
+        )
+        .unwrap()
+        .into();
+        // The predicate world stages only predicate-side types.
+        canonical_type(&world.context, "ProjectionField");
+        let field: HolonReference =
+            new_projection_field(&world.context, "Title", None, None).unwrap().into();
+        for owner in [&predicate, &field] {
+            let selector = selector_of(owner);
+            assert_eq!(
+                selector.property_value(QueryPropertyTypeName::PropertyName).unwrap(),
+                Some(text("Title"))
+            );
+            assert_eq!(
+                selector.property_value(QueryPropertyTypeName::SourceBindingName).unwrap(),
+                None
+            );
+            for name in
+                [QueryPropertyTypeName::PropertyName, QueryPropertyTypeName::SourceBindingName]
+            {
+                assert_eq!(owner.property_value(name).unwrap(), None);
+            }
+        }
+        let qualified: HolonReference =
+            new_property_selector(&world.context, "Title", Some("book")).unwrap().into();
+        assert_eq!(
+            qualified.property_value(QueryPropertyTypeName::SourceBindingName).unwrap(),
+            Some(text("book"))
+        );
     }
 
     #[test]
@@ -421,7 +492,7 @@ mod tests {
         .unwrap()
         .into();
         assert_eq!(
-            leaf.property_value(QueryPropertyTypeName::SourceBindingName).unwrap(),
+            selector_of(&leaf).property_value(QueryPropertyTypeName::SourceBindingName).unwrap(),
             Some(text("story"))
         );
         assert!(matches!(
@@ -446,7 +517,9 @@ mod tests {
         .unwrap()
         .into();
         assert_eq!(
-            unqualified.property_value(QueryPropertyTypeName::SourceBindingName).unwrap(),
+            selector_of(&unqualified)
+                .property_value(QueryPropertyTypeName::SourceBindingName)
+                .unwrap(),
             None
         );
 
@@ -577,7 +650,7 @@ mod tests {
         ];
         for predicate in &forms {
             assert_eq!(
-                predicate.property_value(QueryPropertyTypeName::PropertyName).unwrap(),
+                selector_of(predicate).property_value(QueryPropertyTypeName::PropertyName).unwrap(),
                 Some(text("Title"))
             );
             assert_eq!(
