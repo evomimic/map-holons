@@ -3,7 +3,7 @@
 //! Stages the canonical descriptors predicate validation resolves by key
 //! (`MapStringValueType.StringValueType`, the string matching, Equals and
 //! ordered comparison operators, `QueryPredicate` and the predicate forms extending it, and the
-//! Query literal and Filter types) and builds transient
+//! Query literal, Filter and PropertySelector types) and builds transient
 //! member types over them. Staged holons cannot reference transient ones, so
 //! operator affordances sit on a transient `Text` subtype of the canonical
 //! string type, the way an application string type would extend it. The
@@ -20,6 +20,7 @@ use type_names::{
 
 use super::authoring;
 use crate::core_shared_objects::transactions::TransactionContext;
+use crate::descriptors::accessor_helpers::related_members;
 use crate::descriptors::test_support::{
     core_operator, new_descriptor_holon, new_holon_type_descriptor, new_kind_descriptor,
     new_property_descriptor_holon, new_schema_holon, new_test_holon,
@@ -172,7 +173,11 @@ impl PredicateWorld {
         ] {
             canonical_predicate_type(&context, &type_name.as_holon_name().0, &query_predicate);
         }
-        for type_name in [QueryHolonTypeName::LiteralOperand, QueryHolonTypeName::Filter] {
+        for type_name in [
+            QueryHolonTypeName::LiteralOperand,
+            QueryHolonTypeName::Filter,
+            QueryHolonTypeName::PropertySelector,
+        ] {
             canonical_type(&context, &type_name.as_holon_name().0);
         }
 
@@ -405,13 +410,44 @@ impl PredicateWorld {
     }
 
     /// `leaf`, qualified to select its property on the binding variable
-    /// `variable`. The leaf is changed in place and returned.
+    /// `variable`. The leaf's selector is changed in place and the leaf returned.
     pub(crate) fn qualified(&self, variable: &str, leaf: HolonReference) -> HolonReference {
-        let HolonReference::Transient(mut transient) = leaf.clone() else {
-            panic!("predicate world leaves are transient");
+        self.qualified_with(text(variable), leaf)
+    }
+
+    /// `leaf` with `qualifier` stored as its selector's `SourceBindingName`,
+    /// whatever its value kind. The leaf's selector is changed in place.
+    pub(crate) fn qualified_with(
+        &self,
+        qualifier: BaseValue,
+        leaf: HolonReference,
+    ) -> HolonReference {
+        let selector = related_members(&leaf, QueryRelationshipTypeName::Selector).unwrap();
+        let [HolonReference::Transient(mut selector)] = <[HolonReference; 1]>::try_from(selector)
+            .expect("predicate world leaves have one selector")
+        else {
+            panic!("predicate world selectors are transient");
         };
-        transient.with_property_value(QueryPropertyTypeName::SourceBindingName, variable).unwrap();
+        selector.with_property_value(QueryPropertyTypeName::SourceBindingName, qualifier).unwrap();
         leaf
+    }
+
+    /// A transient unqualified `PropertySelector` naming `property`.
+    pub(crate) fn selector(&self, property: &str) -> HolonReference {
+        self.selector_with(&[(QueryPropertyTypeName::PropertyName, text(property))])
+    }
+
+    /// A transient `PropertySelector` with exactly the given stored values, so
+    /// tests can omit or malform either name.
+    pub(crate) fn selector_with(
+        &self,
+        values: &[(QueryPropertyTypeName, BaseValue)],
+    ) -> HolonReference {
+        let mut selector = self.described("selector", QueryHolonTypeName::PropertySelector);
+        for (name, value) in values {
+            selector.with_property_value(name.clone(), value.clone()).unwrap();
+        }
+        selector.into()
     }
 
     /// The four ordered comparison operators, in a fixed order: LessThan,
@@ -429,7 +465,10 @@ impl PredicateWorld {
         operands: Vec<HolonReference>,
     ) -> HolonReference {
         let mut predicate = self.described("comparison", QueryHolonTypeName::ComparisonPredicate);
-        predicate.with_property_value(QueryPropertyTypeName::PropertyName, property).unwrap();
+        let selector = authoring::new_property_selector(&self.context, property, None).unwrap();
+        predicate
+            .add_related_holons(QueryRelationshipTypeName::Selector, vec![selector.into()])
+            .unwrap();
         predicate
             .add_related_holons(QueryRelationshipTypeName::Operator, vec![operator.clone()])
             .unwrap();

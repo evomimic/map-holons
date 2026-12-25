@@ -16,9 +16,10 @@ const LIMIT_DESCRIPTOR_KEY: &str = "Limit.HolonType";
 const DISTINCT_DESCRIPTOR_KEY: &str = "Distinct.HolonType";
 /// OrderBy schema descriptors. Their runtime lands separately; this slice
 /// proves the bootstrap bundle loads them.
-const ORDER_BY_SCHEMA_KEYS: [&str; 6] = [
+const ORDER_BY_SCHEMA_KEYS: [&str; 7] = [
     "OrderBy.HolonType",
     "OrderBySpec.HolonType",
+    "PropertySelector.HolonType",
     "PropertyName.PropertyType",
     "SortDirection.PropertyType",
     "NullPlacement.PropertyType",
@@ -26,6 +27,7 @@ const ORDER_BY_SCHEMA_KEYS: [&str; 6] = [
 ];
 const ORDER_BY_DESCRIPTOR_KEY: &str = "OrderBy.HolonType";
 const ORDER_BY_SPEC_DESCRIPTOR_KEY: &str = "OrderBySpec.HolonType";
+const PROPERTY_SELECTOR_DESCRIPTOR_KEY: &str = "PropertySelector.HolonType";
 /// Inverse of `AuthoredBy` in the Book/Person test schema.
 const PERSON_TO_BOOK_RELATIONSHIP: &str = "AuthorOf";
 
@@ -81,12 +83,13 @@ const PERSON_3_KEY: &str = "Qry4a.Person.3";
 ///    - Title then PageCount descending (the Title spec holon is shared with
 ///      other OrderBy expressions);
 ///    - `Skip(2) -> OrderBy` versus `OrderBy -> Skip(2)`; empty and singleton input;
-///    - failures: no specs, or a missing / non-string `PropertyName` (all on
+///    - failures: no specs, or a missing / non-string selector `PropertyName` (all on
 ///      empty input); an undeclared variant, a string where an enum value
 ///      belongs, boolean and enum sort domains, and property names the members
 ///      do not declare; and the same failure after a completed `Expand`.
 ///
-///    Every spec selects its property by name (`PropertyName`), resolved against
+///    Every spec selects its property by name, through the `PropertyName` of its
+///    one `PropertySelector`, resolved against
 ///    each member's effective descriptors at execution time. Name resolution
 ///    across distinct same-named `PropertyType`s is covered by the QueryCore
 ///    unit tests, which build such types directly.
@@ -101,8 +104,8 @@ const PERSON_3_KEY: &str = "Qry4a.Person.3";
 ///      because equal values on different holons are different identities;
 ///    - empty input: empty; no input: `MissingRequiredRelationship`.
 ///
-/// The OrderBy schema descriptors (`OrderBy`, `OrderBySpec`, `PropertyName`,
-/// `SortDirection`, `NullPlacement`, `OneToFive`) are resolved by key to prove
+/// The OrderBy schema descriptors (`OrderBy`, `OrderBySpec`, `PropertySelector`,
+/// `PropertyName`, `SortDirection`, `NullPlacement`, `OneToFive`) are resolved by key to prove
 /// the bootstrap bundle loads them.
 pub fn query_qry4a_order_paginate_fixture() -> Result<DancesTestCase, HolonError> {
     let TestCaseInit { mut test_case, fixture_context, mut fixture_holons, .. } = TestCaseInit::new(
@@ -254,6 +257,11 @@ pub fn query_qry4a_order_paginate_fixture() -> Result<DancesTestCase, HolonError
         limit_type: lookup(&mut test_case, &mut fixture_holons, LIMIT_DESCRIPTOR_KEY)?,
         order_by_type: lookup(&mut test_case, &mut fixture_holons, ORDER_BY_DESCRIPTOR_KEY)?,
         spec_type: lookup(&mut test_case, &mut fixture_holons, ORDER_BY_SPEC_DESCRIPTOR_KEY)?,
+        selector_type: lookup(
+            &mut test_case,
+            &mut fixture_holons,
+            PROPERTY_SELECTOR_DESCRIPTOR_KEY,
+        )?,
         distinct_type: lookup(&mut test_case, &mut fixture_holons, DISTINCT_DESCRIPTOR_KEY)?,
         test_case: &mut test_case,
         fixture_context: &fixture_context,
@@ -680,6 +688,7 @@ pub(super) struct TransientAuthoring<'a> {
     pub(super) limit_type: TestReference,
     pub(super) order_by_type: TestReference,
     pub(super) spec_type: TestReference,
+    pub(super) selector_type: TestReference,
     pub(super) distinct_type: TestReference,
 }
 
@@ -814,23 +823,37 @@ impl TransientAuthoring<'_> {
         direction: Option<BaseValue>,
         placement: Option<BaseValue>,
     ) -> Result<TestReference, HolonError> {
+        let selector = self.selector(key, variable, property_name)?;
         let mut values = PropertyMap::new();
-        if let Some(variable) = variable {
-            values.insert(
-                "SourceBindingName".to_property_name(),
-                MapString(variable.to_string()).to_base_value(),
-            );
-        }
-        if let Some(property_name) = property_name {
-            values.insert("PropertyName".to_property_name(), property_name);
-        }
         if let Some(direction) = direction {
             values.insert("SortDirection".to_property_name(), direction);
         }
         if let Some(placement) = placement {
             values.insert("NullPlacement".to_property_name(), placement);
         }
-        self.described(key, values, self.spec_type.clone())
+        let spec = self.described(key, values, self.spec_type.clone())?;
+        self.relate(spec, "Selector", selector, format!("{key} --Selector--> its selector"))
+    }
+
+    /// The `PropertySelector` of the owner keyed `owner_key`, storing
+    /// `property_name` when given and qualified by `variable` when given.
+    pub(super) fn selector(
+        &mut self,
+        owner_key: &str,
+        variable: Option<&str>,
+        property_name: Option<BaseValue>,
+    ) -> Result<TestReference, HolonError> {
+        let mut values = PropertyMap::new();
+        if let Some(property_name) = property_name {
+            values.insert("PropertyName".to_property_name(), property_name);
+        }
+        if let Some(variable) = variable {
+            values.insert(
+                "SourceBindingName".to_property_name(),
+                MapString(variable.to_string()).to_base_value(),
+            );
+        }
+        self.described(&format!("PropertySelector.{owner_key}"), values, self.selector_type.clone())
     }
 
     /// An `OrderBy` relating `specs` in precedence order.
@@ -857,7 +880,7 @@ impl TransientAuthoring<'_> {
     }
 }
 
-/// A `PropertyName` argument selecting `name`.
+/// A selector `PropertyName` naming `name`.
 pub(super) fn selector(name: &str) -> Option<BaseValue> {
     Some(MapString(name.to_string()).to_base_value())
 }

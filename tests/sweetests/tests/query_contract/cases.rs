@@ -108,8 +108,8 @@ pub async fn run(runtime: &Runtime) {
     let mut distinct = described(&context, "distinct", QueryHolonTypeName::Distinct);
     let mut order = described(&context, "order", QueryHolonTypeName::OrderBy);
     let mut spec = described(&context, "spec", QueryHolonTypeName::OrderBySpec);
-    spec.with_property_value(QueryPropertyTypeName::PropertyName, MapString::from("PageCount"))
-        .unwrap();
+    let page_count = authoring::new_property_selector(&context, "PageCount", None).unwrap();
+    spec.add_related_holons(QueryRelationshipTypeName::Selector, vec![page_count.into()]).unwrap();
     order.add_related_holons(QueryRelationshipTypeName::OrderBySpecs, vec![spec.into()]).unwrap();
     let mut skip = described(&context, "skip", QueryHolonTypeName::Skip);
     skip.with_property_value(QueryPropertyTypeName::SkipCount, MapInteger(1)).unwrap();

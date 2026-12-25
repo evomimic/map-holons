@@ -23,8 +23,8 @@
 //!
 //! Selectors (see [`super::selector`]): an unqualified leaf resolves against
 //! the declared `ElementType`'s effective surface, so on a binding collection it
-//! addresses `BindingRecord` itself, never a bound variable. A leaf carrying
-//! `SourceBindingName` selects that variable's property, and is valid only
+//! addresses `BindingRecord` itself, never a bound variable. A leaf whose
+//! selector carries `SourceBindingName` selects that variable's property, and is valid only
 //! through [`validate_in_scope`], which `Filter` calls with its predecessor's
 //! binding schema. [`validate`] supplies no scope, so in every other predicate
 //! context — seed, expansion, `ExtendBindings`' target-local predicate, and
@@ -37,7 +37,7 @@
 //! through `ValueDescriptor::validate_literal`. Stored member values are never revalidated.
 
 use base_types::BaseValue;
-use core_types::{HolonError, PropertyName};
+use core_types::HolonError;
 use type_names::{
     value_type_descriptor_key, CoreRelationshipTypeName, CoreValueTypeName, QueryHolonTypeName,
     QueryPropertyTypeName, QueryRelationshipTypeName,
@@ -295,8 +295,7 @@ fn validate_comparison(
     element_type: &HolonDescriptor,
     scope: Option<&BindingSchema>,
 ) -> Result<ResolvedComparison, HolonError> {
-    let qualifier = selector::read_qualifier(predicate)?;
-    let property_name = read_property_name(predicate)?;
+    let names = selector::read(predicate)?;
     let operator = OperatorDescriptor::from_holon(require_single_related(
         predicate,
         QueryRelationshipTypeName::Operator,
@@ -305,7 +304,8 @@ fn validate_comparison(
 
     // Selectors resolve on the declared type only, inherited declarations
     // included; a member subtype's own declarations are not selectable.
-    let selector = selector::resolve(predicate, qualifier, property_name, element_type, scope)?;
+    let selector =
+        selector::resolve(predicate, names.qualifier, names.property_name, element_type, scope)?;
 
     let operator = operator.resolve_for_subject(selector.value_type())?;
     match operator.kind() {
@@ -318,20 +318,6 @@ fn validate_comparison(
 
     let operand_values = validate_operands(&operator, &operands)?;
     Ok(ResolvedComparison { selector, operator, operands: operand_values })
-}
-
-/// Reads the required, default-less `PropertyName` selector. It must be a
-/// string; there is no fallback.
-fn read_property_name(predicate: &HolonReference) -> Result<PropertyName, HolonError> {
-    match predicate.property_value(QueryPropertyTypeName::PropertyName)? {
-        Some(BaseValue::StringValue(name)) => Ok(PropertyName(name)),
-        Some(other) => {
-            Err(HolonError::UnexpectedValueType(format!("{other:?}"), "String".to_string()))
-        }
-        None => Err(HolonError::EmptyField(
-            QueryPropertyTypeName::PropertyName.as_property_name().to_string(),
-        )),
-    }
 }
 
 /// The string matching operators require a subject ValueType in the
@@ -535,19 +521,26 @@ mod tests {
     #[test]
     fn property_name_must_be_a_present_string() {
         let world = world();
-        let mut missing = world.described("no-name", Q::ComparisonPredicate);
-        missing
-            .add_related_holons(QueryRelationshipTypeName::Operator, vec![world.contains.clone()])
-            .unwrap();
-        let error = validate(&missing.into(), &book(&world)).unwrap_err();
+        let leaf = |key: &str, selector: HolonReference| -> HolonReference {
+            let mut leaf = world.described(key, Q::ComparisonPredicate);
+            leaf.add_related_holons(QueryRelationshipTypeName::Selector, vec![selector])
+                .unwrap()
+                .add_related_holons(
+                    QueryRelationshipTypeName::Operator,
+                    vec![world.contains.clone()],
+                )
+                .unwrap();
+            leaf.into()
+        };
+        let error =
+            validate(&leaf("no-name", world.selector_with(&[])), &book(&world)).unwrap_err();
         assert!(
-            matches!(&error, HolonError::EmptyField(name) if name == "PropertyName"),
+            matches!(&error, HolonError::EmptyField(name) if name.starts_with("PropertyName (")),
             "unexpected error: {error:?}"
         );
 
-        let mut numeric = world.described("numeric-name", Q::ComparisonPredicate);
-        numeric.with_property_value(QueryPropertyTypeName::PropertyName, number(1)).unwrap();
-        let error = validate(&numeric.into(), &book(&world)).unwrap_err();
+        let numeric = world.selector_with(&[(QueryPropertyTypeName::PropertyName, number(1))]);
+        let error = validate(&leaf("numeric-name", numeric), &book(&world)).unwrap_err();
         assert!(
             matches!(error, HolonError::UnexpectedValueType(..)),
             "unexpected error: {error:?}"
@@ -558,10 +551,38 @@ mod tests {
     fn a_comparison_requires_exactly_one_operator() {
         let world = world();
         let mut predicate = world.described("no-operator", Q::ComparisonPredicate);
-        predicate.with_property_value(QueryPropertyTypeName::PropertyName, "Title").unwrap();
+        predicate
+            .add_related_holons(QueryRelationshipTypeName::Selector, vec![world.selector("Title")])
+            .unwrap();
         let error = validate(&predicate.into(), &book(&world)).unwrap_err();
         assert!(
             matches!(&error, HolonError::MissingRequiredRelationship { relationship, .. } if relationship == "Operator"),
+            "unexpected error: {error:?}"
+        );
+    }
+
+    #[test]
+    fn a_comparison_requires_exactly_one_selector_before_anything_else() {
+        let world = world();
+        // Neither the operator nor the operands are read before the selector.
+        let mut bare = world.described("no-selector", Q::ComparisonPredicate);
+        bare.add_related_holons(QueryRelationshipTypeName::Operator, vec![world.contains.clone()])
+            .unwrap();
+        let error = validate(&bare.into(), &book(&world)).unwrap_err();
+        assert!(
+            matches!(&error, HolonError::MissingRequiredRelationship { relationship, .. } if relationship == "Selector"),
+            "unexpected error: {error:?}"
+        );
+        let mut doubled = world.described("two-selectors", Q::ComparisonPredicate);
+        doubled
+            .add_related_holons(
+                QueryRelationshipTypeName::Selector,
+                vec![world.selector("Title"), world.selector("Subtitle")],
+            )
+            .unwrap();
+        let error = validate(&doubled.into(), &book(&world)).unwrap_err();
+        assert!(
+            matches!(&error, HolonError::MultipleRelatedHolons { relationship, .. } if relationship == "Selector"),
             "unexpected error: {error:?}"
         );
     }
@@ -724,13 +745,6 @@ mod tests {
     fn qualified_definition_errors_fail_in_scope_before_any_member_is_read() {
         let s = scoped();
         let w = &s.world;
-        let qualified_by = |qualifier: BaseValue, leaf: HolonReference| {
-            let HolonReference::Transient(mut transient) = leaf.clone() else { unreachable!() };
-            transient
-                .with_property_value(QueryPropertyTypeName::SourceBindingName, qualifier)
-                .unwrap();
-            leaf
-        };
         let cases: Vec<(&str, HolonReference, fn(&HolonError) -> bool)> = vec![
             (
                 "unknown variable",
@@ -752,7 +766,7 @@ mod tests {
                 w.qualified("book.Title", w.contains("Title", "x")),
                 |e| matches!(e, HolonError::InvalidParameter(m) if m.contains("variable name")),
             ),
-            ("non-string qualifier", qualified_by(flag(true), w.contains("Title", "x")), |e| {
+            ("non-string qualifier", w.qualified_with(flag(true), w.contains("Title", "x")), |e| {
                 matches!(e, HolonError::UnexpectedValueType(..))
             }),
             (
@@ -1704,8 +1718,9 @@ mod tests {
             crate::descriptors::test_support::new_test_holon(&world.context, "title-search")
                 .unwrap();
         predicate.with_descriptor(extension_type.into()).unwrap();
-        predicate.with_property_value(QueryPropertyTypeName::PropertyName, "Title").unwrap();
         predicate
+            .add_related_holons(QueryRelationshipTypeName::Selector, vec![world.selector("Title")])
+            .unwrap()
             .add_related_holons(QueryRelationshipTypeName::Operator, vec![world.contains.clone()])
             .unwrap()
             .add_related_holons(QueryRelationshipTypeName::Operands, vec![world.substring("x")])

@@ -122,7 +122,7 @@
     },
     {
       "path": "imports/query/schema.json",
-      "sha256": "216af0f84f3bcfaefc5d876c97d86604c7150bd069209d7bbdce937c69174c1f"
+      "sha256": "3993b186cec531905816957bcb43708ae405933b36e5d3e0b44f85e776f0ef04"
     },
     {
       "path": "imports/query-dance/schema.json",
@@ -256,6 +256,10 @@
     },
     {
       "key": "(ComparisonPredicate.HolonType)-[Operator]->(OperatorType.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(ComparisonPredicate.HolonType)-[Selector]->(PropertySelector.HolonType)",
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
     {
@@ -1011,6 +1015,10 @@
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
     {
+      "key": "(OrderBySpec.HolonType)-[Selector]->(PropertySelector.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
       "key": "(PersonAgent.BioSocialAgent)-[HasPersonalVisualizerPreference]->(VisualizerPreference.HolonType)",
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
@@ -1031,6 +1039,10 @@
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
     {
+      "key": "(ProjectionField.HolonType)-[Selector]->(PropertySelector.HolonType)",
+      "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
+    },
+    {
       "key": "(ProjectionSpecification.HolonType)-[ProjectionFields]->(ProjectionField.HolonType)",
       "type": "MetaDeclaredRelationshipType.MetaRelationshipType"
     },
@@ -1040,6 +1052,18 @@
     },
     {
       "key": "(PropertySalienceOverride.HolonType)-[OverrideOfUsage]->(VisualizerUsage.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(PropertySelector.HolonType)-[SelectorForComparisonPredicates]->(ComparisonPredicate.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(PropertySelector.HolonType)-[SelectorForOrderBySpecs]->(OrderBySpec.HolonType)",
+      "type": "MetaInverseRelationshipType.MetaRelationshipType"
+    },
+    {
+      "key": "(PropertySelector.HolonType)-[SelectorForProjectionFields]->(ProjectionField.HolonType)",
       "type": "MetaInverseRelationshipType.MetaRelationshipType"
     },
     {
@@ -4776,6 +4800,10 @@
     },
     {
       "key": "PropertySalienceOverride.HolonType",
+      "type": "MetaHolonType.MetaTypeDescriptor"
+    },
+    {
+      "key": "PropertySelector.HolonType",
       "type": "MetaHolonType.MetaTypeDescriptor"
     },
     {
