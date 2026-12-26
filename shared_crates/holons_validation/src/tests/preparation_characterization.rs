@@ -853,3 +853,185 @@ fn enum_member_acquisition_failure_is_not_a_declaration_defect() -> Result<(), H
     assert_eq!(result.err(), Some(error));
     Ok(())
 }
+
+/// Installs a computed governor in another snapshot's registry. Both snapshots save the
+/// same graph, so their identities agree and the receiving snapshot's caches stay cold.
+fn publish_prepared_governor(source: &Fixture, target: &Fixture) -> Result<(), HolonError> {
+    use holons_core::descriptors::{
+        ComputedEffectiveSchema, EffectiveHolonDescriptor, PreparedSchema,
+    };
+    let schema = ComputedEffectiveSchema::resolve(&source.nodes["Contract"])?;
+    let registry = target.context.descriptor_registry().unwrap();
+    let rebind = |reference: &HolonReference| {
+        Ok(HolonReference::smart_from_id(target.context.space_read_handle(), reference.holon_id()?))
+    };
+    let mut product = registry.context()?.mutation().new_holon(None)?;
+    product.add_related_holons(R::DescribedHolonType, vec![target.nodes["Contract"].clone()])?;
+    let mut prepared = PreparedSchema {
+        lineage: schema.lineage.iter().map(ReadableHolon::holon_id).collect::<Result<_, _>>()?,
+        ..Default::default()
+    };
+    for (contributions, result) in [
+        (R::InstanceProperties, R::EffectiveInstanceProperties),
+        (R::InstanceRelationships, R::EffectiveInstanceRelationships),
+        (R::AffordsDance, R::EffectiveAffordsDance),
+        (R::AffordsCommand, R::EffectiveAffordsCommand),
+        (R::ValidationBindings, R::EffectiveValidationBindings),
+        (R::Constraints, R::EffectiveConstraints),
+        (R::InstanceKeyRule, R::EffectiveInstanceKeyRule),
+    ] {
+        let entries = schema.contributions(contributions);
+        product.add_related_holons(
+            result,
+            entries.iter().map(|entry| rebind(&entry.member)).collect::<Result<_, HolonError>>()?,
+        )?;
+        prepared.origins.push(
+            entries
+                .iter()
+                .map(|entry| Ok((entry.declared_on.holon_id()?, entry.local_position)))
+                .collect::<Result<_, HolonError>>()?,
+        );
+    }
+    for entry in schema.navigable_relationships()? {
+        prepared.navigation_members.push(entry.member.holon_id()?);
+        prepared.navigation_origins.push((
+            entry.declared_on.holon_id()?,
+            entry.local_position,
+            matches!(entry.source_collection, R::SourceOf),
+        ));
+    }
+    product.with_property_value("PreparedSchema", serde_json::to_string(&prepared).unwrap())?;
+    product.mark_as_immutable()?;
+    registry.publish(
+        target.nodes["Contract"].holon_id()?,
+        &EffectiveHolonDescriptor::from_constructed_holon(product.into()),
+    )
+}
+
+/// Relationship evidence acquired for one governing contract.
+#[derive(Debug, PartialEq, Eq)]
+struct RelationshipDemand {
+    /// Backend membership reads by exact source and edge.
+    backend: Vec<(String, String, usize)>,
+    /// `RelationshipMember` edge requests and the members they returned.
+    requests: Vec<(String, usize, usize)>,
+    structural_diagnoses: usize,
+}
+
+fn relationship_demand(fixture: &Fixture) -> Result<RelationshipDemand, HolonError> {
+    use crate::assessment::{descriptor_package::DescriptorPackages, schema_view::SchemaWorkset};
+    fixture.reset_backend_membership_reads();
+    let probe = holons_core::core_shared_objects::read_observations::DerivationProbe::start(true);
+    let mut requests = Vec::new();
+    let governor = &fixture.nodes["Contract"];
+    let packages = DescriptorPackages::construct_with_observer(
+        &fixture.context,
+        std::slice::from_ref(governor),
+        &[],
+        &SchemaWorkset { schemas: Vec::new() },
+        fixture.diagnoses(),
+        &mut |event| {
+            if let crate::AssessmentEvent::PreparationEdge {
+                role: "RelationshipMember",
+                edge,
+                requests: count,
+                members,
+            } = event
+            {
+                requests.push((edge, count, members));
+            }
+        },
+    )?;
+    let acquired = fixture.backend_membership_inventory();
+    let mut products = DescriptorRuleProducts::new(std::sync::Arc::clone(&packages.diagnoses));
+    products.prepare_effective_schema(
+        packages.effective_schema(governor)?,
+        &holons_core::DescriptorKindSemantics::new(&fixture.context),
+    )?;
+    assert!(!products.has_findings());
+    assert_eq!(
+        acquired,
+        fixture.backend_membership_inventory(),
+        "contract checks consume prepared relationship evidence"
+    );
+    let relationship_edges = ["SourceOf", "SourceType", "TargetType"];
+    Ok(RelationshipDemand {
+        backend: acquired
+            .into_iter()
+            .filter(|(_, edge, _)| relationship_edges.contains(&edge.as_str()))
+            .collect(),
+        requests,
+        structural_diagnoses: probe.finish().0.get("structural_diagnoses").copied().unwrap_or(0),
+    })
+}
+
+/// Pins the exact evidence read for declared, navigation-only and ancestor relationships,
+/// so a change in acquisition demand is visible as a change in this expectation.
+#[test]
+fn relationship_preparation_demand_is_exact_for_cold_warm_and_restored_governors(
+) -> Result<(), HolonError> {
+    let mut fixture = readiness_fixture()?;
+    for (key, navigable, declared) in [
+        ("DeclaredOnly", false, true),
+        ("NavigationOne", true, false),
+        ("NavigationTwo", true, false),
+        ("NavigationThree", true, false),
+    ] {
+        fixture.node(key)?.with_property_value("DefinesInstanceTypeKind", false)?;
+        fixture.link(key, R::Extends, "DeclaredRelationshipType")?;
+        fixture.link(key, R::SourceType, "Contract")?;
+        fixture.link(key, R::TargetType, "HolonType.TypeDescriptor")?;
+        if navigable {
+            fixture.link("Contract", R::SourceOf, key)?;
+        }
+        if declared {
+            fixture.link("Contract", R::InstanceRelationships, key)?;
+        }
+    }
+    // A declared member that the materialized inverse also lists.
+    fixture.link("HolonType.TypeDescriptor", R::SourceOf, "DescribedBy.Relationship")?;
+
+    let cold = fixture.saved_snapshot()?;
+    let restored = fixture.saved_snapshot()?;
+    publish_prepared_governor(&fixture.saved_snapshot()?, &restored)?;
+    let mut acquired: Vec<_> = [
+        ("Contract", "SourceOf"),
+        ("HolonType.TypeDescriptor", "SourceOf"),
+        ("TypeDescriptor", "SourceOf"),
+        // Declared members.
+        ("DeclaredOnly", "SourceType"),
+        ("DeclaredOnly", "TargetType"),
+        ("DescribedBy.Relationship", "SourceType"),
+        ("DescribedBy.Relationship", "TargetType"),
+        // Members discovered only through SourceOf.
+        ("NavigationOne", "SourceType"),
+        ("NavigationTwo", "SourceType"),
+        ("NavigationThree", "SourceType"),
+        // Relationship ancestors.
+        ("DeclaredRelationshipType", "SourceType"),
+        ("DeclaredRelationshipType", "TargetType"),
+        ("DeclaredRelationshipType.RelationshipType", "SourceType"),
+        ("DeclaredRelationshipType.RelationshipType", "TargetType"),
+        ("TypeDescriptor", "SourceType"),
+        ("TypeDescriptor", "TargetType"),
+    ]
+    .into_iter()
+    .map(|(source, edge)| (source.to_string(), edge.to_string(), 1))
+    .collect();
+    acquired.sort();
+    let expected = |backend: &[(String, String, usize)], structural_diagnoses| RelationshipDemand {
+        backend: backend.to_vec(),
+        // Two declared members and their three distinct ancestors.
+        requests: vec![
+            ("Extends".into(), 5, 4),
+            ("SourceType".into(), 5, 2),
+            ("TargetType".into(), 5, 2),
+        ],
+        structural_diagnoses,
+    };
+    assert_eq!(relationship_demand(&cold)?, expected(&acquired, 17), "cold");
+    assert_eq!(relationship_demand(&cold)?, expected(&[], 17), "warm");
+    // Restoration avoids only the governor's own diagnosis.
+    assert_eq!(relationship_demand(&restored)?, expected(&acquired, 16), "restored");
+    Ok(())
+}
