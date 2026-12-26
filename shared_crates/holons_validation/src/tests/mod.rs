@@ -4,6 +4,7 @@ mod declaring_owner;
 mod enforcement_policy;
 mod key_uniqueness;
 mod preparation_characterization;
+mod relationship_endpoints;
 mod schema;
 mod subjects;
 mod support;

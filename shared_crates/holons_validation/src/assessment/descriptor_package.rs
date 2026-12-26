@@ -548,9 +548,7 @@ impl DescriptorPackages {
                             let _ = schema.name_index(vocabulary);
                         }
                         if defines_instances {
-                            let _ = schema.name_index(
-                                holons_core::descriptors::EffectiveVocabulary::Relationships,
-                            );
+                            let _ = schema.relationship_vocabulary();
                         }
                         drop(indexes);
                         for entry in schema.contributions(R::InstanceProperties) {

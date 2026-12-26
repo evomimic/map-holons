@@ -405,7 +405,13 @@ impl DescriptorRuleProducts {
             {
                 continue;
             }
-            let index = projection.name_index(vocabulary)?;
+            let index = if matches!(vocabulary, EffectiveVocabulary::Relationships) {
+                let navigation = projection.relationship_vocabulary()?;
+                self.report_undetermined_navigation(navigation.undetermined);
+                navigation.index
+            } else {
+                projection.name_index(vocabulary)?
+            };
             let mut named_entries = index.entries.iter().collect::<Vec<_>>();
             named_entries.sort_by(|left, right| left.0.cmp(right.0));
             for (name, occurrences) in &named_entries {
@@ -485,6 +491,31 @@ impl DescriptorRuleProducts {
         // Configured constraint and binding conformance remains owned by the
         // existing declaration/readiness and ordinary subject validators.
         Ok(interpretation)
+    }
+
+    /// An unusable source declaration on a member outside the declared contract leaves name
+    /// uniqueness unestablished. It is not a defect of this contract's own members, whose
+    /// endpoints `prepare_namespace` has already checked.
+    fn report_undetermined_navigation(
+        &mut self,
+        undetermined: &[holons_core::descriptors::UndeterminedNavigation],
+    ) {
+        for entry in undetermined {
+            let candidate = &entry.contribution;
+            if !matches!(candidate.source_collection, CoreRelationshipTypeName::SourceOf) {
+                continue;
+            }
+            self.unresolved(
+                CoreValidationRuleName::UniqueSemanticMemberNames,
+                format!(
+                    "Cannot establish whether relationship {}, indexed on {} at local position {}, belongs to the effective navigation vocabulary: it requires exactly one SourceType target; found {}.",
+                    candidate.member.reference_id_string(),
+                    candidate.declared_on.reference_id_string(),
+                    candidate.local_position,
+                    entry.source.occurrences()
+                ),
+            );
+        }
     }
 
     fn prepare_namespace(

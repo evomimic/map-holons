@@ -143,7 +143,7 @@ fn every_always_on_rule_has_an_implementation_or_guarantee() {
 }
 
 /// Compare complete reports and require each expected defect to have its own unbound finding.
-fn assert_unbound_reports(
+pub(super) fn assert_unbound_reports(
     fixture: &Fixture,
     candidate: &StagedReference,
     expected: &[(CoreValidationRuleName, &str)],
