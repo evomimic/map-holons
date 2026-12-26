@@ -422,11 +422,32 @@ impl ComputedEffectiveSchema {
     fn navigation_evidence(
         &self,
     ) -> Result<&effective_relationships::NavigationEvidence, HolonError> {
+        self.navigation_with(&mut effective_relationships::resolve_authored_source)
+    }
+
+    /// Computes navigation with the caller's shared source declarations and returns every
+    /// candidate, established or not. Navigation that already exists is returned unchanged.
+    pub fn prepare_navigation(
+        &self,
+        resolve_source: &mut effective_relationships::SourceResolver<'_>,
+    ) -> Result<impl Iterator<Item = &EffectiveContribution>, HolonError> {
+        let evidence = self.navigation_with(resolve_source)?;
+        Ok(evidence
+            .applicable
+            .iter()
+            .chain(evidence.undetermined.iter().map(|entry| &entry.contribution)))
+    }
+
+    fn navigation_with(
+        &self,
+        resolve_source: &mut effective_relationships::SourceResolver<'_>,
+    ) -> Result<&effective_relationships::NavigationEvidence, HolonError> {
         self.navigation
             .get_or_init(|| {
                 effective_relationships::navigable_occurrences_in_lineage(
                     &self.lineage,
                     self.contributions(CoreRelationshipTypeName::InstanceRelationships).to_vec(),
+                    resolve_source,
                 )
             })
             .as_ref()
@@ -570,27 +591,34 @@ mod tests {
         use crate::descriptors::{EffectiveHolonDescriptor, PreparedSchema};
         use type_names::ToPropertyName;
         let id = |n| HolonId::Local(LocalId(vec![n; 39]));
-        let records =
-            [(1, "HolonType.TypeDescriptor"), (2, "Governor"), (3, "Property"), (4, "Inverse")]
-                .into_iter()
-                .map(|(n, key)| {
-                    crate::core_shared_objects::SavedHolon::new(
-                        id(n).local_id().clone(),
-                        PropertyMap::from([
-                            (
-                                CorePropertyTypeName::Key.to_property_name(),
-                                BaseValue::StringValue(key.into()),
-                            ),
-                            (
-                                CorePropertyTypeName::TypeName.to_property_name(),
-                                BaseValue::StringValue(key.into()),
-                            ),
-                        ]),
-                        None,
-                        base_types::MapInteger(1),
-                    )
-                })
-                .collect();
+        let records = [
+            (1, "HolonType.TypeDescriptor"),
+            (2, "Governor"),
+            (3, "Property"),
+            (4, "Inverse"),
+            (5, "DeclaredAndIndexed"),
+            (6, "DeclaredOutsideLineage"),
+            (7, "DeclaredOnly"),
+        ]
+        .into_iter()
+        .map(|(n, key)| {
+            crate::core_shared_objects::SavedHolon::new(
+                id(n).local_id().clone(),
+                PropertyMap::from([
+                    (
+                        CorePropertyTypeName::Key.to_property_name(),
+                        BaseValue::StringValue(key.into()),
+                    ),
+                    (
+                        CorePropertyTypeName::TypeName.to_property_name(),
+                        BaseValue::StringValue(key.into()),
+                    ),
+                ]),
+                None,
+                base_types::MapInteger(1),
+            )
+        })
+        .collect();
         let context = crate::descriptors::test_support::build_context_with_saved_holons(
             records,
             HashMap::from([
@@ -599,7 +627,17 @@ mod tests {
                     (id(2), CoreRelationshipTypeName::InstanceProperties.as_relationship_name()),
                     vec![id(3), id(3)],
                 ),
-                ((id(2), CoreRelationshipTypeName::SourceOf.as_relationship_name()), vec![id(4)]),
+                (
+                    (id(2), CoreRelationshipTypeName::SourceOf.as_relationship_name()),
+                    vec![id(5), id(4)],
+                ),
+                (
+                    (id(2), CoreRelationshipTypeName::InstanceRelationships.as_relationship_name()),
+                    vec![id(7), id(5), id(6), id(7)],
+                ),
+                ((id(5), CoreRelationshipTypeName::SourceType.as_relationship_name()), vec![id(2)]),
+                ((id(6), CoreRelationshipTypeName::SourceType.as_relationship_name()), vec![id(3)]),
+                ((id(7), CoreRelationshipTypeName::SourceType.as_relationship_name()), vec![id(1)]),
                 ((id(4), CoreRelationshipTypeName::SourceType.as_relationship_name()), vec![id(2)]),
             ]),
         );
@@ -614,6 +652,14 @@ mod tests {
             )?;
         }
         let navigation = computed.navigable_relationships()?;
+        // Declared occurrences in order, then members known only from the index.
+        assert_eq!(
+            navigation
+                .iter()
+                .map(|e| (e.member.holon_id().unwrap(), e.local_position))
+                .collect::<Vec<_>>(),
+            [(id(7), 0), (id(5), 1), (id(7), 3), (id(4), 1)]
+        );
         let metadata = PreparedSchema {
             lineage: computed
                 .lineage

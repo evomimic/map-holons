@@ -11,7 +11,7 @@ use core_types::{CommitValidationViolationKind, HolonError};
 use holons_core::{
     descriptors::{
         same_definition, ContractContributions, DescriptorKindSemantics, ExtendsLineageDefect,
-        KindResolutionError, StructuralPrerequisites,
+        KindResolutionError, RelationshipEndpoint, StructuralPrerequisites,
     },
     HolonReference, ReadableHolon,
 };
@@ -330,14 +330,7 @@ impl DescriptorRuleProducts {
         let mut interpretation = ContractInterpretation::default();
         self.prepare_namespace(
             &contributions.properties,
-            &MemberNamespace {
-                name: "property",
-                expected_kind: CoreDefinitionRole::PropertyType,
-                required_edges: &[(
-                    CoreRelationshipTypeName::ValueType,
-                    Some(CoreDefinitionRole::ValueType),
-                )],
-            },
+            &MemberNamespace { name: "property", expected_kind: CoreDefinitionRole::PropertyType },
             kind_roots,
             &mut interpretation,
         )?;
@@ -346,10 +339,6 @@ impl DescriptorRuleProducts {
             &MemberNamespace {
                 name: "relationship",
                 expected_kind: CoreDefinitionRole::DeclaredRelationshipType,
-                required_edges: &[
-                    (CoreRelationshipTypeName::SourceType, None),
-                    (CoreRelationshipTypeName::TargetType, None),
-                ],
             },
             kind_roots,
             &mut interpretation,
@@ -521,7 +510,7 @@ impl DescriptorRuleProducts {
     fn prepare_namespace(
         &mut self,
         contributions: &[holons_core::EffectiveRelationshipMember],
-        definition: &MemberNamespace<'_>,
+        definition: &MemberNamespace,
         kind_roots: &DescriptorKindSemantics,
         interpretation: &mut ContractInterpretation,
     ) -> Result<(), HolonError> {
@@ -605,29 +594,31 @@ impl DescriptorRuleProducts {
                 if matches!(definition.expected_kind, CoreDefinitionRole::PropertyType) {
                     interpretation.unusable_properties.insert(self.diagnoses.identity(&member)?);
                 }
-                if self.diagnose(&member)?.defects.iter().any(|defect| {
-                    matches!(
-                        defect,
-                        ExtendsLineageDefect::Cycle { .. }
-                            | ExtendsLineageDefect::MultipleParents { .. }
-                    )
-                }) {
+                if self.diagnose(&member)?.is_untraversable() {
                     continue;
                 }
             }
-            for (edge, target_kind) in definition.required_edges {
-                let targets = self.require_one_target(&member, edge.clone(), namespace)?;
-                let mut usable = targets.len() == 1;
-                if let (Some(expected), [target]) = (target_kind, targets.as_slice()) {
-                    usable &= self.check_member_kind(
+            if matches!(definition.expected_kind, CoreDefinitionRole::PropertyType) {
+                let edge = CoreRelationshipTypeName::ValueType;
+                let targets = crate::assessment::support::targets(&member, edge.clone())?;
+                self.require_one_target(&member, edge.clone(), namespace, targets.len());
+                let usable = match targets.as_slice() {
+                    [target] => self.check_member_kind(
                         target,
-                        *expected,
+                        CoreDefinitionRole::ValueType,
                         &format!("{namespace} {} target", edge.as_relationship_name()),
                         kind_roots,
-                    )?;
-                }
-                if matches!(definition.expected_kind, CoreDefinitionRole::PropertyType) && !usable {
+                    )?,
+                    _ => false,
+                };
+                if !usable {
                     interpretation.unusable_values.insert(self.diagnoses.identity(&member)?);
+                }
+            } else {
+                // Navigation evidence never stands in for a member's authored endpoints.
+                for endpoint in RelationshipEndpoint::ALL {
+                    let found = self.diagnoses.endpoint(&member, endpoint)?.occurrences();
+                    self.require_one_target(&member, endpoint.relationship(), namespace, found);
                 }
             }
         }
@@ -639,28 +630,18 @@ impl DescriptorRuleProducts {
         member: &HolonReference,
         relationship: CoreRelationshipTypeName,
         namespace: &str,
-    ) -> Result<Vec<HolonReference>, HolonError> {
-        let targets = if matches!(relationship, CoreRelationshipTypeName::ValueType) {
-            crate::assessment::support::targets(member, relationship.clone())?
-        } else {
-            self.diagnose(member)?
-                .encountered_relationship_targets(relationship.clone())?
-                .into_iter()
-                .map(|contribution| contribution.member)
-                .collect()
-        };
-        if targets.len() != 1 {
+        found: usize,
+    ) {
+        if found != 1 {
             self.violation(
                 CoreValidationRuleName::WellFormedEffectiveMemberDefinitions,
                 format!(
-                    "Effective {namespace} member {} requires exactly one {} target; found {}.",
+                    "Effective {namespace} member {} requires exactly one {} target; found {found}.",
                     member.reference_id_string(),
                     relationship.as_relationship_name(),
-                    targets.len()
                 ),
             );
         }
-        Ok(targets)
     }
 
     fn check_member_kind(
@@ -753,10 +734,8 @@ impl DescriptorRuleProducts {
     }
 }
 
-/// Required structural edges and any kind policy for their selected targets.
-/// Endpoint compatibility is deliberately absent: it belongs to C4.
-struct MemberNamespace<'a> {
+/// One effective member collection and the descriptor category its members must have.
+struct MemberNamespace {
     name: &'static str,
     expected_kind: CoreDefinitionRole,
-    required_edges: &'a [(CoreRelationshipTypeName, Option<CoreDefinitionRole>)],
 }

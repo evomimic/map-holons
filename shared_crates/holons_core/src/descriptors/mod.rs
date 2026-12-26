@@ -84,7 +84,8 @@ pub use definition_identity::{lineage_contains, same_definition};
 pub use descriptor::Descriptor;
 pub(crate) use effective_relationships::bind_relationship_policy;
 pub use effective_relationships::{
-    effective_relationship_declaration, QualifiedRelationship, UndeterminedNavigation,
+    effective_relationship_declaration, QualifiedRelationship, SourceResolver,
+    UndeterminedNavigation,
 };
 pub use holon_descriptor::HolonDescriptor;
 pub use holon_space_descriptor::HolonSpaceDescriptor;
@@ -113,7 +114,8 @@ pub use operator_descriptor::OperatorDescriptor;
 pub use property_descriptor::{EffectiveValue, PropertyDescriptor};
 pub use relationship_descriptor::{EffectiveCardinality, RelationshipDescriptor, TargetBinding};
 pub use relationship_endpoints::{
-    resolve_relationship_endpoint, EndpointDeclaration, EndpointResolution, RelationshipEndpoint,
+    resolve_relationship_endpoint, resolve_relationship_endpoints, EndpointDeclaration,
+    EndpointResolution, RelationshipEndpoint,
 };
 pub use resolved_operator::{OperatorKind, OrderedComparison, ResolvedOperator};
 pub use schema_ownership::{

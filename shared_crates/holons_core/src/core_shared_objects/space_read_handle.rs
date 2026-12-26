@@ -168,7 +168,7 @@ impl SpaceReadHandle {
         &self,
         source: &HolonId,
         names: &[RelationshipName],
-    ) -> Result<(), HolonError> {
+    ) -> Result<RelationshipMap, HolonError> {
         self.space_manager.get_cache_access().prepare_relationships(source, names)
     }
 

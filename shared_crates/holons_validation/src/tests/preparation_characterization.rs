@@ -856,7 +856,10 @@ fn enum_member_acquisition_failure_is_not_a_declaration_defect() -> Result<(), H
 
 /// Installs a computed governor in another snapshot's registry. Both snapshots save the
 /// same graph, so their identities agree and the receiving snapshot's caches stay cold.
-fn publish_prepared_governor(source: &Fixture, target: &Fixture) -> Result<(), HolonError> {
+pub(super) fn publish_prepared_governor(
+    source: &Fixture,
+    target: &Fixture,
+) -> Result<(), HolonError> {
     use holons_core::descriptors::{
         ComputedEffectiveSchema, EffectiveHolonDescriptor, PreparedSchema,
     };
@@ -916,6 +919,9 @@ struct RelationshipDemand {
     /// `RelationshipMember` edge requests and the members they returned.
     requests: Vec<(String, usize, usize)>,
     structural_diagnoses: usize,
+    /// Authored declarations resolved for navigation and for structural checks, then
+    /// preparation requests served from those resolutions. A cache hit cannot hide a repeat.
+    endpoint_resolutions: [usize; 3],
 }
 
 fn relationship_demand(fixture: &Fixture) -> Result<RelationshipDemand, HolonError> {
@@ -955,13 +961,20 @@ fn relationship_demand(fixture: &Fixture) -> Result<RelationshipDemand, HolonErr
         "contract checks consume prepared relationship evidence"
     );
     let relationship_edges = ["SourceOf", "SourceType", "TargetType"];
+    let counts = probe.finish().0;
+    let count = |operation| counts.get(operation).copied().unwrap_or(0);
     Ok(RelationshipDemand {
         backend: acquired
             .into_iter()
             .filter(|(_, edge, _)| relationship_edges.contains(&edge.as_str()))
             .collect(),
         requests,
-        structural_diagnoses: probe.finish().0.get("structural_diagnoses").copied().unwrap_or(0),
+        structural_diagnoses: count("structural_diagnoses"),
+        endpoint_resolutions: [
+            count("navigation_endpoint_resolutions"),
+            count("structural_endpoint_resolutions"),
+            count("endpoint_declaration_reuses"),
+        ],
     })
 }
 
@@ -1003,35 +1016,23 @@ fn relationship_preparation_demand_is_exact_for_cold_warm_and_restored_governors
         ("DeclaredOnly", "TargetType"),
         ("DescribedBy.Relationship", "SourceType"),
         ("DescribedBy.Relationship", "TargetType"),
-        // Members discovered only through SourceOf.
-        ("NavigationOne", "SourceType"),
-        ("NavigationTwo", "SourceType"),
-        ("NavigationThree", "SourceType"),
-        // Relationship ancestors.
-        ("DeclaredRelationshipType", "SourceType"),
-        ("DeclaredRelationshipType", "TargetType"),
-        ("DeclaredRelationshipType.RelationshipType", "SourceType"),
-        ("DeclaredRelationshipType.RelationshipType", "TargetType"),
-        ("TypeDescriptor", "SourceType"),
-        ("TypeDescriptor", "TargetType"),
     ]
     .into_iter()
     .map(|(source, edge)| (source.to_string(), edge.to_string(), 1))
     .collect();
     acquired.sort();
-    let expected = |backend: &[(String, String, usize)], structural_diagnoses| RelationshipDemand {
+    let expected = |backend: &[_], structural_diagnoses, endpoint_resolutions| RelationshipDemand {
         backend: backend.to_vec(),
-        // Two declared members and their three distinct ancestors.
-        requests: vec![
-            ("Extends".into(), 5, 4),
-            ("SourceType".into(), 5, 2),
-            ("TargetType".into(), 5, 2),
-        ],
+        // Only the two declared members need endpoints.
+        requests: vec![("SourceType".into(), 2, 2), ("TargetType".into(), 2, 2)],
         structural_diagnoses,
+        endpoint_resolutions,
     };
-    assert_eq!(relationship_demand(&cold)?, expected(&acquired, 17), "cold");
-    assert_eq!(relationship_demand(&cold)?, expected(&[], 17), "warm");
-    // Restoration avoids only the governor's own diagnosis.
-    assert_eq!(relationship_demand(&restored)?, expected(&acquired, 16), "restored");
+    // Navigation resolves only the declared member that SourceOf does not list.
+    assert_eq!(relationship_demand(&cold)?, expected(&acquired, 14, [1, 3, 1]), "cold");
+    assert_eq!(relationship_demand(&cold)?, expected(&[], 14, [1, 3, 1]), "warm");
+    // Restored navigation needs no evidence; restoration also avoids the governor's diagnosis.
+    acquired.retain(|(_, edge, _)| edge != "SourceOf");
+    assert_eq!(relationship_demand(&restored)?, expected(&acquired, 13, [0, 4, 0]), "restored");
     Ok(())
 }

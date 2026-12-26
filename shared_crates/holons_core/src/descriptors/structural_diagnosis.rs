@@ -126,19 +126,20 @@ impl<'a> ValidExtendsLineage<'a> {
 }
 
 impl ExtendsLineageDiagnosis {
-    /// Projects relationship occurrences from already encountered lineage members.
-    /// This preserves evidence on a rootless lineage without asserting structural validity.
-    pub fn encountered_relationship_targets(
-        &self,
-        relationship: type_names::CoreRelationshipTypeName,
-    ) -> Result<Vec<super::EffectiveRelationshipMember>, HolonError> {
-        super::inheritance::relationship_targets_in_lineage(&self.lineage, relationship)
-    }
-
     /// Tests encountered role evidence without asserting full lineage validity.
     /// Binding placement needs this fact even when the supporting definition is rootless.
     pub fn encountered_role(&self, role: CoreDefinitionRole) -> bool {
         self.member_keys.iter().any(|key| key.as_ref().is_some_and(|key| key.0 == role.key()))
+    }
+
+    /// Whether a cycle or multiple parents prevented the complete lineage from being walked.
+    pub fn is_untraversable(&self) -> bool {
+        self.defects.iter().any(|defect| {
+            matches!(
+                defect,
+                ExtendsLineageDefect::Cycle { .. } | ExtendsLineageDefect::MultipleParents { .. }
+            )
+        })
     }
 
     /// Applies to any holon, without requiring descriptor classification.

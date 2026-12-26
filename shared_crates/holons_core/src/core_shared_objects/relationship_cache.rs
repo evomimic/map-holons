@@ -132,8 +132,8 @@ impl RelationshipCache {
         service: &dyn HolonServiceApi,
         source: &HolonId,
         names: &[RelationshipName],
-    ) -> Result<(), HolonError> {
-        self.read_set(transactions, service, source, names, false, &[]).map(|_| ())
+    ) -> Result<RelationshipMap, HolonError> {
+        self.read_set(transactions, service, source, names, false, &[])
     }
 
     /// Returns valid resident memberships and fills misses from one source-wide query.

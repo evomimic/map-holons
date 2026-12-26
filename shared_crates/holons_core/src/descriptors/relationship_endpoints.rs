@@ -6,7 +6,11 @@
 use core_types::HolonError;
 use type_names::CoreRelationshipTypeName;
 
-use super::{accessor_helpers, inheritance::effective_relationship_targets};
+use super::{
+    accessor_helpers,
+    inheritance::{effective_relationship_targets, inheritance_rule, InheritanceRule},
+    EffectiveRelationshipMember,
+};
 use crate::{DefinitionIdentity, HolonReference};
 
 /// One end of a relationship descriptor.
@@ -17,6 +21,9 @@ pub enum RelationshipEndpoint {
 }
 
 impl RelationshipEndpoint {
+    /// Both endpoints, source first.
+    pub const ALL: [Self; 2] = [Self::Source, Self::Target];
+
     /// The relationship through which a descriptor declares this endpoint.
     pub fn relationship(self) -> CoreRelationshipTypeName {
         match self {
@@ -45,6 +52,31 @@ pub enum EndpointResolution {
 }
 
 impl EndpointResolution {
+    fn from_targets(targets: Vec<EffectiveRelationshipMember>) -> Result<Self, HolonError> {
+        let declare = |target: EffectiveRelationshipMember| {
+            Ok(EndpointDeclaration {
+                identity: DefinitionIdentity::for_optional_context(
+                    &target.member,
+                    target.member.transaction_context().as_ref(),
+                )?,
+                reference: target.member,
+                declared_on: target.declared_on,
+            })
+        };
+        let mut targets = targets.into_iter();
+        Ok(match (targets.next(), targets.next()) {
+            (None, _) => Self::Missing,
+            (Some(only), None) => Self::Unique(declare(only)?),
+            (Some(first), Some(second)) => Self::Ambiguous(
+                [first, second]
+                    .into_iter()
+                    .chain(targets)
+                    .map(declare)
+                    .collect::<Result<_, HolonError>>()?,
+            ),
+        })
+    }
+
     /// Counts the authored occurrences.
     pub fn occurrences(&self) -> usize {
         match self {
@@ -83,24 +115,55 @@ pub fn resolve_relationship_endpoint(
     member: &HolonReference,
     endpoint: RelationshipEndpoint,
 ) -> Result<EndpointResolution, HolonError> {
-    let mut declarations = effective_relationship_targets(member, endpoint.relationship())?
-        .into_iter()
-        .map(|target| {
-            Ok(EndpointDeclaration {
-                identity: DefinitionIdentity::for_optional_context(
-                    &target.member,
-                    target.member.transaction_context().as_ref(),
-                )?,
-                reference: target.member,
-                declared_on: target.declared_on,
-            })
+    EndpointResolution::from_targets(effective_relationship_targets(
+        member,
+        endpoint.relationship(),
+    )?)
+}
+
+/// Resolves several endpoints of one relationship descriptor, in the order requested.
+/// A saved descriptor supplies them all from one membership request.
+pub fn resolve_relationship_endpoints(
+    member: &HolonReference,
+    endpoints: &[RelationshipEndpoint],
+) -> Result<Vec<EndpointResolution>, HolonError> {
+    let local = endpoints
+        .iter()
+        .all(|end| matches!(inheritance_rule(&end.relationship()), InheritanceRule::Local));
+    let saved = match member {
+        HolonReference::Smart(saved) if local => saved,
+        _ => {
+            return endpoints
+                .iter()
+                .map(|end| resolve_relationship_endpoint(member, *end))
+                .collect()
+        }
+    };
+    let names: Vec<_> =
+        endpoints.iter().map(|end| end.relationship().as_relationship_name()).collect();
+    let memberships = saved.prepare_relationships(&names)?;
+    names
+        .iter()
+        .map(|name| {
+            let collection =
+                memberships.get_collection_for_relationship(name).ok_or_else(|| {
+                    HolonError::InvalidState(format!(
+                        "{name} was not returned by its membership read"
+                    ))
+                })?;
+            let targets = collection
+                .read()
+                .map_err(accessor_helpers::lock_error)?
+                .get_members()
+                .iter()
+                .map(|target| EffectiveRelationshipMember {
+                    member: target.clone(),
+                    declared_on: member.clone(),
+                })
+                .collect();
+            EndpointResolution::from_targets(targets)
         })
-        .collect::<Result<Vec<_>, HolonError>>()?;
-    Ok(match declarations.len() {
-        0 => EndpointResolution::Missing,
-        1 => EndpointResolution::Unique(declarations.remove(0)),
-        _ => EndpointResolution::Ambiguous(declarations),
-    })
+        .collect()
 }
 
 #[cfg(test)]
