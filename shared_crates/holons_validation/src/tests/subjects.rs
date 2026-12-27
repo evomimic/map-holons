@@ -4589,3 +4589,43 @@ fn fixed_saved_membership_including_absence_rejects_reconstructed_updates() -> R
     }
     Ok(())
 }
+
+/// A repeated declaration of one definition is a contract finding. It neither makes the
+/// member ambiguous nor assesses it twice.
+#[test]
+fn inherited_redeclaration_is_a_finding_and_members_are_assessed_once() -> Result<(), HolonError> {
+    for saved in [false, true] {
+        for repeated_on in ["Contract", "HolonType.TypeDescriptor"] {
+            let mut fixture = readiness_fixture()?;
+            fixture.link(
+                repeated_on,
+                CoreRelationshipTypeName::InstanceProperties,
+                "Title.PropertyType",
+            )?;
+            let fixture = if saved { fixture.saved_snapshot()? } else { fixture };
+            let subject = fixture.staged_subject("governed")?;
+            let mut candidates = vec![subject.clone()];
+            if !saved {
+                let HolonReference::Staged(contract) = fixture.nodes["Contract"].clone() else {
+                    unreachable!()
+                };
+                candidates.push(contract);
+            }
+            let report = assess_commit_candidates(&fixture.context, &candidates)?.report;
+            let path = subject.full_reference_id_string();
+            let presence = report.violations.iter().filter(|finding| {
+                matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "DS-PROP-001")
+                    && matches!(&finding.subject, ValidationSubjectPath::Property { holon_identity, .. } if holon_identity == &path)
+            });
+            assert_eq!(presence.count(), 1, "{saved} {repeated_on}: {report:#?}");
+            // Only a declaration repeated by another owner is an inherited redeclaration.
+            let expected = if saved { "Saved governing contract" } else { "was declared on both" };
+            assert_eq!(
+                report.violations.iter().any(|finding| finding.message.contains(expected)),
+                repeated_on != "Contract",
+                "{saved} {repeated_on}: {report:#?}"
+            );
+        }
+    }
+    Ok(())
+}

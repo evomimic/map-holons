@@ -331,7 +331,12 @@ pub(crate) fn assess_holon(
 ) -> Result<(), HolonError> {
     let mut names = HashSet::new();
     let mut properties = Vec::new();
+    let mut assessed = HashSet::new();
     for member in &contributions.properties {
+        // Contract checks report an inherited redeclaration; it is still one member.
+        if !assessed.insert(DefinitionIdentity::for_reference(&member.member, &values.context)?) {
+            continue;
+        }
         let property = PropertyDescriptor::from_holon(member.member.clone());
         let name = property.property_name()?;
         if !names.insert(name.clone()) {
