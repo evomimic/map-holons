@@ -133,7 +133,9 @@ pub use type_header::TypeHeader;
 pub use type_membership::{
     classify_descriptor_lineage, classify_holon_type, has_type, require_holon_type,
 };
-pub use universal_descriptor_contract::UniversalDescriptorContract;
+pub use universal_descriptor_contract::{
+    MemberMinimumApplicability, SubjectAbstractness, UniversalDescriptorContract,
+};
 pub use value_descriptor::{ValueDescriptor, ValueDescriptorKind};
 pub use value_descriptor_subtypes::{
     EnumValueDescriptor, IntegerValueDescriptor, StringValueDescriptor, ValueArrayDescriptor,

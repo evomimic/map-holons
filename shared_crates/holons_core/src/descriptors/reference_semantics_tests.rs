@@ -185,8 +185,20 @@ fn universal_contract_uses_explicit_meta_type_with_split_bootstrap_and_successor
     descriptor.add_related_holons(R::Extends, vec![root])?;
     let descriptor = descriptor.into();
     let unrelated = new_test_holon(&context, "unrelated")?.into();
-    assert!(!contract.enforce_minimum(&descriptor, true, &unrelated)?);
-    assert!(contract.enforce_minimum(&descriptor, true, &member.into())?);
+    assert_eq!(
+        contract.member_minimum_applicability(
+            &SubjectAbstractness::new(&descriptor, true),
+            &unrelated
+        )?,
+        MemberMinimumApplicability::Exempt
+    );
+    assert_eq!(
+        contract.member_minimum_applicability(
+            &SubjectAbstractness::new(&descriptor, true),
+            &member.into()
+        )?,
+        MemberMinimumApplicability::Applies
+    );
     Ok(())
 }
 
@@ -216,7 +228,8 @@ fn universal_contract_does_not_adopt_successor_member_content() -> Result<(), Ho
         )]),
     );
     let root = context.mutation().stage_new_holon(new_test_holon(&context, "TypeDescriptor")?)?;
-    let successor_member: HolonReference = new_test_holon(&context, "successor-member")?.into();
+    let successor_member: HolonReference =
+        context.mutation().stage_new_holon(new_test_holon(&context, "successor-member")?)?.into();
     let mut snapshot = new_test_holon(&context, "MetaTypeDescriptor.HolonType")?;
     snapshot.add_related_holons(R::InstanceProperties, vec![successor_member.clone()])?;
     let successor = stage_update_snapshot(&context, ids[0].local_id().clone(), snapshot)?;
@@ -228,7 +241,30 @@ fn universal_contract_does_not_adopt_successor_member_content() -> Result<(), Ho
     subject.add_related_holons(R::Extends, vec![root.into()])?;
     let subject = subject.into();
     let saved_member = HolonReference::smart_from_id(context.space_read_handle(), ids[1].clone());
-    assert!(contract.enforce_minimum(&subject, true, &saved_member)?);
-    assert!(!contract.enforce_minimum(&subject, true, &successor_member)?);
+    assert_eq!(
+        contract.member_minimum_applicability(
+            &SubjectAbstractness::new(&subject, true),
+            &saved_member
+        )?,
+        MemberMinimumApplicability::Applies
+    );
+    assert_eq!(
+        contract.member_minimum_applicability(
+            &SubjectAbstractness::new(&subject, true),
+            &successor_member
+        )?,
+        MemberMinimumApplicability::Exempt
+    );
+    // The successor's own contract is separate, not a replacement for the saved one.
+    let next = UniversalDescriptorContract::from_meta_type(&context, &successor.into())?;
+    for (member, expected) in [
+        (&saved_member, MemberMinimumApplicability::Exempt),
+        (&successor_member, MemberMinimumApplicability::Applies),
+    ] {
+        assert_eq!(
+            next.member_minimum_applicability(&SubjectAbstractness::new(&subject, true), member)?,
+            expected
+        );
+    }
     Ok(())
 }

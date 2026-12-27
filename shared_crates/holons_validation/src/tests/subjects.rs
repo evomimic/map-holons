@@ -23,7 +23,7 @@ fn select_title_value_type(fixture: &mut Fixture, key: &str) -> Result<(), Holon
 }
 
 /// Builds an abstract descriptor's meta-contract, including its authored structural edges.
-fn declare_abstract_property(fixture: &mut Fixture) -> Result<(), HolonError> {
+pub(super) fn declare_abstract_property(fixture: &mut Fixture) -> Result<(), HolonError> {
     fixture.link(
         "HolonType.TypeDescriptor",
         CoreRelationshipTypeName::DescribedBy,
@@ -35,15 +35,22 @@ fn declare_abstract_property(fixture: &mut Fixture) -> Result<(), HolonError> {
         CoreRelationshipTypeName::Extends,
         "MetaHolonType.MetaTypeDescriptor",
     )?;
+    // As in Core, these are required universal properties with a default.
     for name in ["IsAbstractType", "DefinesInstanceTypeKind"] {
         let key = format!("{name}.PropertyType");
         fixture
             .node(&key)?
             .with_property_value("TypeName", name)?
+            .with_property_value("IsValueRequired", true)?
+            .with_property_value("DefaultValue", false)?
             .with_property_value("DefinesInstanceTypeKind", false)?;
         fixture.link(&key, CoreRelationshipTypeName::Extends, "PropertyType.TypeDescriptor")?;
         fixture.link(&key, CoreRelationshipTypeName::ValueType, "BooleanValueType.ValueType")?;
-        fixture.link("AbstractMetaType", CoreRelationshipTypeName::InstanceProperties, &key)?;
+        fixture.link(
+            "MetaTypeDescriptor.HolonType",
+            CoreRelationshipTypeName::InstanceProperties,
+            &key,
+        )?;
     }
     for key in ["Title.PropertyType", "Key.PropertyType"] {
         fixture.link("AbstractMetaType", CoreRelationshipTypeName::InstanceProperties, key)?;
@@ -74,7 +81,9 @@ fn declare_abstract_property(fixture: &mut Fixture) -> Result<(), HolonError> {
     Ok(())
 }
 
-fn abstract_subject(fixture: &Fixture) -> Result<holons_core::StagedReference, HolonError> {
+pub(super) fn abstract_subject(
+    fixture: &Fixture,
+) -> Result<holons_core::StagedReference, HolonError> {
     let mut input = fixture.context.mutation().new_holon(Some("abstract-subject".into()))?;
     input.add_related_holons(
         CoreRelationshipTypeName::Extends,
@@ -3070,12 +3079,19 @@ fn universal_membership_uses_identity_even_when_category_members_have_the_same_n
         &fixture.context,
         &fixture.nodes["MetaTypeDescriptor.HolonType"],
     )?;
-    assert!(!contract.enforce_minimum(
-        &subject.clone().into(),
-        true,
-        &fixture.nodes["Title.PropertyType"]
-    )?);
-    assert!(contract.enforce_minimum(&subject.into(), true, &fixture.nodes["UniversalTitle"])?);
+    let subject = subject.into();
+    for (member, expected) in [
+        ("Title.PropertyType", holons_core::MemberMinimumApplicability::Exempt),
+        ("UniversalTitle", holons_core::MemberMinimumApplicability::Applies),
+    ] {
+        assert_eq!(
+            contract.member_minimum_applicability(
+                &holons_core::SubjectAbstractness::new(&subject, true),
+                &fixture.nodes[member],
+            )?,
+            expected
+        );
+    }
     Ok(())
 }
 
@@ -3203,10 +3219,15 @@ fn mixed_meta_type_definitions_keep_separate_universal_contracts() -> Result<(),
     // occur in the second governing lineage; the nearest role member must win.
     let successor = fixture.stage_update_of_with("MetaTypeDescriptor.HolonType", |model| {
         let mut relationships = model.relationships.as_ref().unwrap().clone_for_staged()?;
-        relationships = super::support::without_relationship(
-            &relationships,
-            &CoreRelationshipTypeName::Extends.as_relationship_name(),
-        )?;
+        // Its own universal properties would repeat those inherited from the predecessor.
+        for replaced in
+            [CoreRelationshipTypeName::Extends, CoreRelationshipTypeName::InstanceProperties]
+        {
+            relationships = super::support::without_relationship(
+                &relationships,
+                &replaced.as_relationship_name(),
+            )?;
+        }
         relationships.add_related_holons_with_keys(
             CoreRelationshipTypeName::Extends.as_relationship_name(),
             vec![(fixture.nodes["AbstractMetaType"].clone(), None)],

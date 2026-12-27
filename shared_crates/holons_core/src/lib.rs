@@ -31,10 +31,11 @@ pub use descriptors::{
     ComputedEffectiveSchema, ContractContributions, DescribingCompatibility,
     DescribingTypeResolution, Descriptor, DescriptorKindSemantics, EffectiveHolonDescriptor,
     EffectiveRelationshipMember, ExtendsIter, ExtendsLineageDefect, ExtendsLineageDiagnosis,
-    HolonDescriptor, HolonSpaceDescriptor, PropertyDescriptor, RelationshipDescriptor,
-    RelationshipDirection, RequiredCategory, SchemaOwnershipKind, SchemaOwnershipResolution,
-    StructuralPrerequisites, TransactionDescriptor, TypeHeader, UniversalDescriptorContract,
-    ValidExtendsLineage, ValueDescriptor, ValueDescriptorKind,
+    HolonDescriptor, HolonSpaceDescriptor, MemberMinimumApplicability, PropertyDescriptor,
+    RelationshipDescriptor, RelationshipDirection, RequiredCategory, SchemaOwnershipKind,
+    SchemaOwnershipResolution, StructuralPrerequisites, SubjectAbstractness, TransactionDescriptor,
+    TypeHeader, UniversalDescriptorContract, ValidExtendsLineage, ValueDescriptor,
+    ValueDescriptorKind,
 };
 pub use reference_layer::{
     assert_reference_transaction_compatible, AdoptedEuConfiguration, DefinitionIdentity,

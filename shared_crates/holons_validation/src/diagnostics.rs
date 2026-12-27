@@ -20,6 +20,9 @@ pub struct ValidationObservations {
     pub effective_constraint_count: usize,
     /// Scalar evaluator invocations, including incompatible-value-kind declines.
     pub evaluated_value_constraint_count: usize,
+    /// Subjects whose abstractness was evaluated for an absent category member. This includes
+    /// unusable values and members that prove optional. It does not count property reads.
+    pub abstractness_evaluations: usize,
     /// Effective attachments inspected by declaration assessment, including reused constraints.
     pub constraint_attachment_count: usize,
     /// Distinct configured constraints declaration-checked in the assessment's Schema scope.
