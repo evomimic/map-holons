@@ -333,8 +333,9 @@ pub(crate) fn assess_holon(
     let mut properties = Vec::new();
     let mut assessed = HashSet::new();
     for member in &contributions.properties {
-        // Contract checks report an inherited redeclaration; it is still one member.
-        if !assessed.insert(DefinitionIdentity::for_reference(&member.member, &values.context)?) {
+        // Contract checks report a repeated declaration; it is still one member.
+        let identity = DefinitionIdentity::for_reference(&member.member, &values.context)?;
+        if !assessed.insert(identity.clone()) {
             continue;
         }
         let property = PropertyDescriptor::from_holon(member.member.clone());
@@ -344,7 +345,7 @@ pub(crate) fn assess_holon(
                 "Ambiguous property {name} passed the contract guard"
             )));
         }
-        properties.push((name, property));
+        properties.push((name, property, identity));
     }
     let subject_path = path(subject);
     let diagnosis = packages.diagnoses.get(subject)?;
@@ -418,8 +419,7 @@ pub(crate) fn assess_holon(
             );
         }
     }
-    for (name, property) in properties {
-        let identity = DefinitionIdentity::for_reference(property.holon(), &values.context)?;
+    for (name, property, identity) in properties {
         if interpretation.unusable_properties.contains(&identity) {
             blocked(
                 collector,

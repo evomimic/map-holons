@@ -300,7 +300,7 @@ fn saved_navigation_only_defects_are_equal_for_computed_and_restored_governors(
         }
     }
     let (_, findings) = &results[0];
-    assert!(findings[0][0].message.contains("name Peer has 2 declaration occurrences"));
+    assert!(findings[0][0].message.contains("name Peer is claimed by 2 distinct definitions"));
     assert!(findings[1][0].message.contains("requires a non-empty string TypeName"));
     assert!(findings[2][0].message.contains("no declared/inverse relationship category"));
     assert!(findings.iter().all(|findings| findings.len() == 1), "{findings:#?}");
@@ -787,5 +787,61 @@ fn endpoint_checks_need_no_backend_reads_after_preparation() -> Result<(), Holon
         })?;
     assert!(!report.is_accepted());
     assert_eq!(before, Some(reads()));
+    Ok(())
+}
+
+#[test]
+fn cold_warm_and_restored_governors_report_the_same_findings() -> Result<(), HolonError> {
+    let mut fixture = readiness_fixture()?;
+    endpoint_definitions(&mut fixture)?;
+    for (key, sources, targets) in [
+        ("Usable", &["Contract"][..], &["Concrete"][..]),
+        ("Absent", &["Contract"], &[]),
+        ("ToOrdinary", &["Contract"], &["Ordinary"]),
+    ] {
+        relationship(&mut fixture, key, sources, targets)?;
+        fixture.link("Contract", R::InstanceRelationships, key)?;
+        fixture.link("Contract", R::SourceOf, key)?;
+    }
+    relationship(&mut fixture, "NavigationOnly", &["Contract"], &["Ordinary"])?;
+    fixture.link("Contract", R::SourceOf, "NavigationOnly")?;
+    for usable in [false, true] {
+        if usable {
+            // The same graph with its two contract defects corrected.
+            fixture.link("Absent", R::TargetType, "Concrete")?;
+            fixture.ensure_extends("Ordinary", "HolonType.TypeDescriptor")?;
+        }
+        let mut reports = Vec::new();
+        for (index, fixture) in computed_and_restored(&fixture)?.into_iter().enumerate() {
+            let mut subject = fixture.staged_subject("governed")?;
+            subject
+                .with_property_value("Key", 42_i64)?
+                .with_property_value("Undescribed", "value")?;
+            for state in ["cold", "warm"] {
+                let probe = DerivationProbe::start(true);
+                let report = assess_commit_candidates(&fixture.context, &[subject.clone()])?.report;
+                assert_eq!(
+                    probe.finish().0.contains_key("saved_restoration_successes"),
+                    index == 1,
+                    "{state}"
+                );
+                // Only the staged subject's temporary identity differs between snapshots.
+                let subject_identity = subject.full_reference_id_string();
+                let findings: Vec<_> = report
+                    .violations
+                    .into_iter()
+                    .map(|finding| {
+                        format!("{finding:?}").replace(&subject_identity, "governed subject")
+                    })
+                    .collect();
+                reports.push(findings);
+            }
+        }
+        // The aggregate contract finding, and the subject's own three.
+        assert_eq!(reports[0].len(), if usable { 3 } else { 4 }, "{:#?}", reports[0]);
+        for report in &reports[1..] {
+            assert_eq!(&reports[0], report);
+        }
+    }
     Ok(())
 }

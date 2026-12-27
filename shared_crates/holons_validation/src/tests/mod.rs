@@ -7,6 +7,7 @@ mod minimum_applicability;
 mod preparation_characterization;
 mod relationship_endpoints;
 mod schema;
+mod self_conformance;
 mod subjects;
 mod support;
 

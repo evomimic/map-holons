@@ -3367,8 +3367,26 @@ fn lossless_projection_leaves_all_four_name_vocabularies_for_commit_validation(
         fixture.node(key)?.with_property_value(type_names::CorePropertyTypeName::TypeName, key)?;
         fixture.link(key, CoreRelationshipTypeName::Extends, parent)?;
     }
-    fixture.link("ProjectionRelationship", CoreRelationshipTypeName::SourceType, "Contract")?;
-    fixture.link("ProjectionRelationship", CoreRelationshipTypeName::TargetType, "Contract")?;
+    // Each vocabulary has two distinct claimants of one name, and one repeated declaration.
+    for (alias, member, parent) in [
+        ("AliasRelationship", "ProjectionRelationship", "RelationshipType.TypeDescriptor"),
+        ("AliasDance", "ProjectionDance", "DanceType.HolonType"),
+        ("AliasCommand", "ProjectionCommand", "CommandType.HolonType"),
+    ] {
+        fixture.node(alias)?.with_property_value("TypeName", member)?;
+        fixture.link(alias, CoreRelationshipTypeName::Extends, parent)?;
+    }
+    for key in ["ProjectionRelationship", "AliasRelationship"] {
+        fixture.link(key, CoreRelationshipTypeName::SourceType, "Contract")?;
+        fixture.link(key, CoreRelationshipTypeName::TargetType, "Contract")?;
+    }
+    for (collection, alias) in [
+        (CoreRelationshipTypeName::InstanceRelationships, "AliasRelationship"),
+        (CoreRelationshipTypeName::AffordsDance, "AliasDance"),
+        (CoreRelationshipTypeName::AffordsCommand, "AliasCommand"),
+    ] {
+        fixture.link("Contract", collection, alias)?;
+    }
     for (collection, member) in [
         (CoreRelationshipTypeName::InstanceRelationships, "ProjectionRelationship"),
         (CoreRelationshipTypeName::AffordsDance, "ProjectionDance"),
@@ -3387,17 +3405,24 @@ fn lossless_projection_leaves_all_four_name_vocabularies_for_commit_validation(
     let mut products = DescriptorRuleProducts::new(fixture.diagnoses());
     products.prepare_effective_schema(&projection, &roots)?;
     assert_eq!(fixture.saved_key_lookup_reads(), keyed_reads);
-    let findings = emit_descriptor_product_rule(
-        &mut fixture,
-        CoreValidationRuleName::UniqueSemanticMemberNames,
-        &products,
-        &subject,
-    )?;
-    for namespace in ["property", "relationship", "dance", "command"] {
-        assert!(
-            findings.iter().any(|finding| finding.message.contains(namespace)),
-            "missing {namespace} conflict: {findings:?}"
-        );
+    for (rule, labels) in [
+        (
+            CoreValidationRuleName::UniqueSemanticMemberNames,
+            ["property", "relationship", "dance", "command"],
+        ),
+        (
+            CoreValidationRuleName::NoInheritedMemberRedeclaration,
+            ["property", "relationship", "AffordsDance", "AffordsCommand"],
+        ),
+    ] {
+        let findings = emit_descriptor_product_rule(&mut fixture, rule, &products, &subject)?;
+        assert_eq!(findings.len(), labels.len(), "{findings:#?}");
+        for label in labels {
+            assert!(
+                findings.iter().any(|finding| finding.message.contains(label)),
+                "missing {label} for {rule:?}: {findings:#?}"
+            );
+        }
     }
     Ok(())
 }
@@ -4593,7 +4618,7 @@ fn fixed_saved_membership_including_absence_rejects_reconstructed_updates() -> R
 /// A repeated declaration of one definition is a contract finding. It neither makes the
 /// member ambiguous nor assesses it twice.
 #[test]
-fn inherited_redeclaration_is_a_finding_and_members_are_assessed_once() -> Result<(), HolonError> {
+fn repeated_declaration_is_a_finding_and_members_are_assessed_once() -> Result<(), HolonError> {
     for saved in [false, true] {
         for repeated_on in ["Contract", "HolonType.TypeDescriptor"] {
             let mut fixture = readiness_fixture()?;
@@ -4618,11 +4643,14 @@ fn inherited_redeclaration_is_a_finding_and_members_are_assessed_once() -> Resul
                     && matches!(&finding.subject, ValidationSubjectPath::Property { holon_identity, .. } if holon_identity == &path)
             });
             assert_eq!(presence.count(), 1, "{saved} {repeated_on}: {report:#?}");
-            // Only a declaration repeated by another owner is an inherited redeclaration.
-            let expected = if saved { "Saved governing contract" } else { "was declared on both" };
+            let expected = match (saved, repeated_on) {
+                (true, _) => "Saved governing contract has invalid effective member definitions",
+                (false, "Contract") => "is declared more than once on",
+                (false, _) => "was declared on both",
+            };
             assert_eq!(
-                report.violations.iter().any(|finding| finding.message.contains(expected)),
-                repeated_on != "Contract",
+                report.violations.iter().filter(|f| f.message.contains(expected)).count(),
+                1,
                 "{saved} {repeated_on}: {report:#?}"
             );
         }

@@ -405,31 +405,54 @@ impl DescriptorRuleProducts {
             let mut named_entries = index.entries.iter().collect::<Vec<_>>();
             named_entries.sort_by(|left, right| left.0.cmp(right.0));
             for (name, occurrences) in &named_entries {
-                if occurrences.len() > 1 {
-                    let origins = occurrences
-                        .iter()
-                        .map(|entry| {
-                            format!(
-                                "{} at local position {}",
-                                entry.declared_on.reference_id_string(),
-                                entry.local_position
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    self.violation(
-                        UniqueSemanticMemberNames,
-                        format!(
-                            "Effective {} name {} has {} declaration occurrences: {}.",
-                            vocabulary.label(),
-                            name,
-                            occurrences.len(),
-                            origins
-                        ),
-                    );
+                // Repeating one definition is a redeclaration, not a name collision.
+                let mut definitions = std::collections::HashSet::new();
+                let mut claimants = Vec::new();
+                for entry in occurrences.iter() {
+                    if definitions.insert(self.diagnoses.identity(&entry.member)?) {
+                        claimants.push(entry);
+                    }
                 }
+                // `prepare_namespace` has already compared declared relationships with each
+                // other. Navigation adds only the collisions of members it discovered.
+                let already_reported = matches!(vocabulary, EffectiveVocabulary::Relationships)
+                    && claimants.iter().all(|entry| {
+                        !matches!(entry.source_collection, CoreRelationshipTypeName::SourceOf)
+                    });
+                if claimants.len() < 2 || already_reported {
+                    continue;
+                }
+                let origins = claimants
+                    .iter()
+                    .map(|entry| {
+                        format!(
+                            "{} declared on {} at local position {}",
+                            entry.member.reference_id_string(),
+                            entry.declared_on.reference_id_string(),
+                            entry.local_position
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                self.violation(
+                    UniqueSemanticMemberNames,
+                    format!(
+                        "Effective {} name {} is claimed by {} distinct definitions: {}.",
+                        vocabulary.label(),
+                        name,
+                        claimants.len(),
+                        origins
+                    ),
+                );
             }
             for entry in &index.unnamed {
+                // `prepare_namespace` has already reported unnamed declared relationships.
+                if matches!(
+                    entry.source_collection,
+                    CoreRelationshipTypeName::InstanceRelationships
+                ) {
+                    continue;
+                }
                 self.violation(WellFormedEffectiveMemberDefinitions, format!("Effective {} member {} at {} position {} requires a non-empty string TypeName.", vocabulary.label(), entry.member.reference_id_string(), entry.declared_on.reference_id_string(), entry.local_position));
             }
             if matches!(vocabulary, EffectiveVocabulary::Relationships) {
@@ -530,16 +553,27 @@ impl DescriptorRuleProducts {
                 }
             }
             if let Some(first_owner) = first_owner {
-                if !same_definition(first_owner, &declared_on)? {
-                    self.violation(NoInheritedMemberRedeclaration, format!(
-                        "Inherited {namespace} member {} was declared on both {} and {}; remove the later contribution.",
-                        member.reference_id_string(),
+                let repetition = if same_definition(first_owner, &declared_on)? {
+                    format!(
+                        "is declared more than once on {}; remove the repeated declaration",
+                        declared_on.reference_id_string()
+                    )
+                } else {
+                    format!(
+                        "was declared on both {} and {}; remove the later contribution",
                         first_owner.reference_id_string(),
                         declared_on.reference_id_string()
-                    ));
-                }
+                    )
+                };
+                self.violation(
+                    NoInheritedMemberRedeclaration,
+                    format!(
+                        "Effective {namespace} member {} {repetition}.",
+                        member.reference_id_string()
+                    ),
+                );
                 // Name collisions require distinct member definitions; this identity's
-                // inherited redeclaration was assessed above.
+                // repetition was reported above.
                 continue;
             }
             prior_members.push((member.clone(), declared_on.clone()));
