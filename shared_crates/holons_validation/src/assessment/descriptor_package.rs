@@ -305,6 +305,13 @@ impl DescriptorPackages {
                             demand.0 += 1;
                             demand.1 += resolution.occurrences();
                         }
+                        // Endpoint types need no descriptor product, only a diagnosed lineage.
+                        crate::assessment::phases::observe_operation(
+                            observer,
+                            "EndpointClassification",
+                            role.label(),
+                            || diagnoses.relationship_endpoints(&reference),
+                        )?;
                     }
                 }
                 Evidence => {

@@ -3,13 +3,15 @@
 //! Resolution separates a readable declaration defect (a missing or ambiguous endpoint)
 //! from a failure to read the declaration, which remains an error. Each consumer decides
 //! what a defect means for it; no fallback endpoint is ever selected.
+use std::sync::Arc;
+
 use core_types::HolonError;
 use type_names::CoreRelationshipTypeName;
 
 use super::{
     accessor_helpers,
     inheritance::{effective_relationship_targets, inheritance_rule, InheritanceRule},
-    EffectiveRelationshipMember,
+    DescriptorKindSemantics, EffectiveRelationshipMember, ExtendsLineageDiagnosis,
 };
 use crate::{DefinitionIdentity, HolonReference};
 
@@ -48,7 +50,7 @@ pub enum EndpointResolution {
     Missing,
     Unique(EndpointDeclaration),
     /// Every authored occurrence. Repeating one target is still ambiguous.
-    Ambiguous(Vec<EndpointDeclaration>),
+    Ambiguous(Arc<[EndpointDeclaration]>),
 }
 
 impl EndpointResolution {
@@ -164,6 +166,83 @@ pub fn resolve_relationship_endpoints(
             EndpointResolution::from_targets(targets)
         })
         .collect()
+}
+
+/// Why an authored endpoint cannot be interpreted, with the evidence that shows it.
+#[derive(Clone, Debug)]
+pub enum EndpointDefect {
+    Missing,
+    Ambiguous(Arc<[EndpointDeclaration]>),
+    /// The unique target is an ordinary holon.
+    NotDescriptor(EndpointDeclaration),
+    /// The unique target's `Extends` lineage is malformed, so it cannot be classified.
+    UnusableLineage(EndpointDeclaration, Arc<ExtendsLineageDiagnosis>),
+}
+
+/// One authored endpoint after structural classification of its target.
+#[derive(Clone, Debug)]
+pub enum PreparedEndpoint {
+    Usable(EndpointDeclaration),
+    Defective(EndpointDefect),
+}
+
+impl PreparedEndpoint {
+    /// Establishes whether a resolved endpoint selects a structurally valid descriptor.
+    ///
+    /// Only a unique declaration is diagnosed. Abstract descriptors are usable; hierarchy,
+    /// concreteness and occurrence compatibility belong to other checks. Failures to read
+    /// the target remain errors.
+    pub fn classify(
+        resolution: &EndpointResolution,
+        kinds: &DescriptorKindSemantics,
+        diagnose: impl FnOnce(&EndpointDeclaration) -> Result<Arc<ExtendsLineageDiagnosis>, HolonError>,
+    ) -> Result<Self, HolonError> {
+        let declaration = match resolution {
+            EndpointResolution::Missing => return Ok(Self::Defective(EndpointDefect::Missing)),
+            EndpointResolution::Ambiguous(declarations) => {
+                return Ok(Self::Defective(EndpointDefect::Ambiguous(Arc::clone(declarations))))
+            }
+            EndpointResolution::Unique(declaration) => declaration.clone(),
+        };
+        let diagnosis = diagnose(&declaration)?;
+        let is_descriptor = match diagnosis.valid_lineage() {
+            Some(lineage) => kinds.is_descriptor(lineage)?,
+            None => {
+                return Ok(Self::Defective(EndpointDefect::UnusableLineage(declaration, diagnosis)))
+            }
+        };
+        Ok(if is_descriptor {
+            Self::Usable(declaration)
+        } else {
+            Self::Defective(EndpointDefect::NotDescriptor(declaration))
+        })
+    }
+
+    /// Guards every check that consumes this endpoint. A defect blocks that check; it never
+    /// supplies a substitute endpoint.
+    pub fn usable(&self) -> Result<&EndpointDeclaration, &EndpointDefect> {
+        match self {
+            Self::Usable(declaration) => Ok(declaration),
+            Self::Defective(defect) => Err(defect),
+        }
+    }
+}
+
+/// Both endpoints of one exact relationship definition. A defect in one leaves the other
+/// available.
+#[derive(Clone, Debug)]
+pub struct PreparedRelationshipEndpoints {
+    pub source: PreparedEndpoint,
+    pub target: PreparedEndpoint,
+}
+
+impl PreparedRelationshipEndpoints {
+    pub fn endpoint(&self, endpoint: RelationshipEndpoint) -> &PreparedEndpoint {
+        match endpoint {
+            RelationshipEndpoint::Source => &self.source,
+            RelationshipEndpoint::Target => &self.target,
+        }
+    }
 }
 
 #[cfg(test)]

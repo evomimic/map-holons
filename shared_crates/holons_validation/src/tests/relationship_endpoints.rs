@@ -3,15 +3,18 @@ use core_types::{
     CommitValidationViolation, CommitValidationViolationKind, HolonError, ValidationSubjectPath,
 };
 use holons_core::{
-    core_shared_objects::{holon::ValidationState, read_observations::DerivationProbe},
-    HolonReference, StagedReference, WritableHolon,
+    core_shared_objects::{
+        holon::ValidationState, read_observations::DerivationProbe, WritableRelationship,
+    },
+    descriptors::{EndpointDefect, PreparedRelationshipEndpoints},
+    same_definition, HolonReference, StagedReference, WritableHolon,
 };
 use type_names::{CoreRelationshipTypeName as R, CoreValidationRuleName};
 
 use super::{
     enforcement_policy::assert_unbound_reports,
     preparation_characterization::publish_prepared_governor,
-    support::{emit_descriptor_product_rule, readiness_fixture, Fixture},
+    support::{emit_descriptor_product_rule, readiness_fixture, without_relationship, Fixture},
 };
 use crate::{
     assess_commit_candidates,
@@ -418,5 +421,371 @@ fn authored_source_is_resolved_once_across_consumers_contracts_and_candidates(
     assert_eq!(counts.get("navigation_endpoint_resolutions"), Some(&1));
     assert_eq!(counts.get("structural_endpoint_resolutions"), Some(&3));
     assert_eq!(counts.get("endpoint_declaration_reuses"), Some(&2));
+    Ok(())
+}
+
+/// Adds the endpoint definitions that classification must tell apart.
+fn endpoint_definitions(fixture: &mut Fixture) -> Result<(), HolonError> {
+    for (key, parents) in [
+        ("Concrete", &["HolonType.TypeDescriptor"][..]),
+        ("Abstract", &["HolonType.TypeDescriptor"]),
+        ("Ordinary", &[]),
+        ("Cyclic", &["Cyclic"]),
+        ("MultiParent", &["HolonType.TypeDescriptor", "Contract"]),
+        ("WronglyTerminated", &["Ordinary"]),
+    ] {
+        fixture.node(key)?.with_property_value("IsAbstractType", key == "Abstract")?;
+        for parent in parents {
+            fixture.node(parent)?;
+            fixture.link(key, R::Extends, parent)?;
+        }
+    }
+    Ok(())
+}
+
+/// Endpoint definitions with the reason expected when one cannot be used.
+const ENDPOINT_DEFINITIONS: [(&str, Option<&str>); 7] = [
+    ("Concrete", None),
+    ("Abstract", None),
+    ("TypeDescriptor", None),
+    ("Ordinary", Some("it is not a descriptor")),
+    ("Cyclic", Some("it repeats")),
+    ("MultiParent", Some("has 2 parents")),
+    ("WronglyTerminated", Some("it terminates at")),
+];
+
+fn prepare_packages(
+    fixture: &Fixture,
+    roots: &[&str],
+) -> Result<(DescriptorPackages, std::collections::BTreeMap<&'static str, usize>), HolonError> {
+    let probe = DerivationProbe::start(true);
+    let roots: Vec<_> = roots.iter().map(|key| fixture.nodes[*key].clone()).collect();
+    let packages = DescriptorPackages::construct(
+        &fixture.context,
+        &roots,
+        &[],
+        &SchemaWorkset { schemas: Vec::new() },
+    )?;
+    Ok((packages, probe.finish().0))
+}
+
+#[test]
+fn endpoints_must_select_structurally_valid_descriptors() -> Result<(), HolonError> {
+    use CoreValidationRuleName::WellFormedEffectiveMemberDefinitions;
+    for (endpoint, reason) in ENDPOINT_DEFINITIONS {
+        for edge in ["SourceType", "TargetType"] {
+            let mut fixture = readiness_fixture()?;
+            endpoint_definitions(&mut fixture)?;
+            let (source, target) =
+                if edge == "SourceType" { (endpoint, "Contract") } else { ("Contract", endpoint) };
+            relationship(&mut fixture, "Member", &[source], &[target])?;
+            fixture.link("Contract", R::InstanceRelationships, "Member")?;
+
+            // A staged declaring type names the member, the endpoint and the reason.
+            fixture.node("Subtype")?;
+            fixture.link("Subtype", R::Extends, "Contract")?;
+            let candidate = staged(&fixture, "Subtype");
+            let expected: &[_] = match reason {
+                Some(_) => &[(WellFormedEffectiveMemberDefinitions, "DS-CONTRACT-003")],
+                None => &[],
+            };
+            assert_unbound_reports(&fixture, &candidate, expected)?;
+            let findings = candidate.validation_findings()?;
+            let findings = findings_for(&findings, WellFormedEffectiveMemberDefinitions);
+            assert_eq!(findings.len(), usize::from(reason.is_some()), "{endpoint}: {findings:#?}");
+            if let Some(reason) = reason {
+                for text in [
+                    reason,
+                    edge,
+                    &fixture.nodes["Member"].reference_id_string(),
+                    &fixture.nodes["Contract"].reference_id_string(),
+                    &fixture.nodes[endpoint].reference_id_string(),
+                ] {
+                    assert!(findings[0].message.contains(text), "{text}: {findings:#?}");
+                }
+            }
+
+            // A saved governor blocks its instances without hiding their own findings.
+            let fixture = fixture.saved_snapshot()?;
+            // Undeclared content can only be attached before the descriptor that rejects it.
+            let mut input = fixture.context.mutation().new_holon(Some("governed".into()))?;
+            input.add_related_holons("Undeclared", vec![fixture.nodes["Contract"].clone()])?;
+            let mut subject = fixture.context.mutation().stage_new_holon(input)?;
+            subject.with_descriptor(fixture.nodes["Contract"].clone())?;
+            subject
+                .with_property_value("Key", 42_i64)?
+                .with_property_value("Undescribed", "value")?;
+            let report = validate_commit_candidates(&fixture.context, &[subject.clone()])?;
+            assert_eq!(
+                report
+                    .unattached_findings()?
+                    .iter()
+                    .filter(|finding| finding.message.contains(SAVED_CONTRACT_DEFECT))
+                    .count(),
+                usize::from(reason.is_some()),
+                "{endpoint}: {report:#?}"
+            );
+            let findings = subject.validation_findings()?;
+            for rule in [
+                CoreValidationRuleName::BaseValueKindMatchesString,
+                CoreValidationRuleName::RequiredPropertyPresence,
+                CoreValidationRuleName::NoUndescribedProperties,
+            ] {
+                assert_eq!(findings_for(&findings, rule).len(), 1, "{rule:?}: {findings:#?}");
+            }
+            assert!(
+                findings.iter().any(|finding| matches!(&finding.kind,
+                    CommitValidationViolationKind::RuleViolation { code } if code == "UndeclaredRelationship")),
+                "{findings:#?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn endpoint_lineage_is_read_once_and_its_read_failure_is_operational() -> Result<(), HolonError> {
+    let mut fixture = readiness_fixture()?;
+    endpoint_definitions(&mut fixture)?;
+    relationship(&mut fixture, "Member", &["Concrete"], &["Concrete"])?;
+    fixture.link("Contract", R::InstanceRelationships, "Member")?;
+    for error in [None, Some(HolonError::InvalidState("unreadable endpoint lineage".into()))] {
+        let fixture = fixture.saved_snapshot()?;
+        fixture.control_saved_relationship_reads("Concrete", R::Extends, error.clone())?;
+        let mut subject = fixture.staged_subject("governed")?;
+        subject.with_property_value("Title", "valid")?;
+        subject.replace_validation_outcome(ValidationState::Validated, Vec::new())?;
+        let result = validate_commit_candidates(&fixture.context, &[subject.clone()]);
+        assert_eq!(fixture.backend_reads_for_source("Concrete", &R::Extends), 1);
+        match error {
+            None => assert!(result?.is_accepted()),
+            Some(error) => assert_eq!(result.err(), Some(error)),
+        }
+        assert_eq!(subject.validation_state()?, ValidationState::Validated);
+        assert!(subject.validation_findings()?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn classified_endpoints_keep_their_evidence_after_sealing() -> Result<(), HolonError> {
+    let mut fixture = readiness_fixture()?;
+    endpoint_definitions(&mut fixture)?;
+    relationship(&mut fixture, "Absent", &[], &["Concrete"])?;
+    relationship(&mut fixture, "Repeated", &["Concrete"], &["Abstract", "Concrete"])?;
+    relationship(&mut fixture, "ToOrdinary", &["Concrete"], &["Ordinary"])?;
+    relationship(&mut fixture, "ToCyclic", &["Concrete"], &["Cyclic"])?;
+    relationship(&mut fixture, "Unprepared", &["Concrete"], &["Concrete"])?;
+    for key in ["Absent", "Repeated", "ToOrdinary", "ToCyclic"] {
+        fixture.link("Contract", R::InstanceRelationships, key)?;
+    }
+    let fixture = fixture.saved_snapshot()?;
+    let (packages, _) = prepare_packages(&fixture, &["Contract"])?;
+    packages.diagnoses.seal();
+    let reads = (fixture.backend_node_reads(), fixture.backend_relationship_reads());
+    let probe = DerivationProbe::start(true);
+    let endpoints = |key: &str| packages.diagnoses.relationship_endpoints(&fixture.nodes[key]);
+    let is =
+        |reference: &HolonReference, key: &str| same_definition(reference, &fixture.nodes[key]);
+
+    let absent = endpoints("Absent")?;
+    assert!(matches!(absent.source.usable(), Err(EndpointDefect::Missing)));
+    let target = absent.target.usable().expect("a defective source never hides the target");
+    assert!(is(&target.reference, "Concrete")? && is(&target.declared_on, "Absent")?);
+
+    let repeated = endpoints("Repeated")?;
+    assert!(repeated.source.usable().is_ok());
+    let Err(EndpointDefect::Ambiguous(declarations)) = repeated.target.usable() else { panic!() };
+    assert_eq!(declarations.len(), 2);
+    assert!(is(&declarations[0].reference, "Abstract")?);
+    assert!(is(&declarations[1].reference, "Concrete")?);
+
+    let ordinary = endpoints("ToOrdinary")?;
+    let Err(EndpointDefect::NotDescriptor(declaration)) = ordinary.target.usable() else {
+        panic!()
+    };
+    assert!(is(&declaration.reference, "Ordinary")? && is(&declaration.declared_on, "ToOrdinary")?);
+
+    let cyclic = endpoints("ToCyclic")?;
+    let Err(EndpointDefect::UnusableLineage(declaration, diagnosis)) = cyclic.target.usable()
+    else {
+        panic!()
+    };
+    assert!(is(&declaration.reference, "Cyclic")?);
+    assert!(diagnosis.is_untraversable());
+
+    assert!(matches!(endpoints("Unprepared"), Err(HolonError::InvalidState(_))));
+    assert_eq!(reads, (fixture.backend_node_reads(), fixture.backend_relationship_reads()));
+    assert!(probe.finish().0.values().all(|count| *count == 0));
+    Ok(())
+}
+
+#[test]
+fn classification_adds_one_diagnosis_per_new_distinct_endpoint() -> Result<(), HolonError> {
+    // Each case adds declared members beside the fixture's own, and states how many endpoints
+    // are classified and how many new endpoint definitions that diagnoses.
+    let cases: [(&str, &[(&[&str], &[&str])], usize, usize); 5] = [
+        (
+            "shared endpoint",
+            &[(&["Contract"], &["Concrete"]), (&["Contract"], &["Concrete"])],
+            4,
+            1,
+        ),
+        ("distinct endpoints", &[(&["Concrete"], &["Abstract"])], 2, 2),
+        ("already diagnosed", &[(&["Contract"], &["Contract"])], 2, 0),
+        ("missing and ambiguous", &[(&[], &["Concrete", "Abstract"])], 0, 0),
+        ("one ambiguous", &[(&["Concrete", "Concrete"], &["Abstract"])], 1, 1),
+    ];
+    for (name, members, classified, diagnosed) in cases {
+        let mut fixture = readiness_fixture()?;
+        endpoint_definitions(&mut fixture)?;
+        fixture.node("Subtype")?.with_property_value("DefinesInstanceTypeKind", false)?;
+        fixture.link("Subtype", R::Extends, "Contract")?;
+        let baseline = prepare_packages(&fixture.saved_snapshot()?, &["Contract"])?.1;
+        for (index, (sources, targets)) in members.iter().enumerate() {
+            let key = format!("Member{index}");
+            relationship(&mut fixture, &key, sources, targets)?;
+            fixture.link("Contract", R::InstanceRelationships, &key)?;
+        }
+        // A second contract inheriting the same members classifies nothing again.
+        for roots in [&["Contract"][..], &["Contract", "Subtype"]] {
+            let fixture = fixture.saved_snapshot()?;
+            let counts = prepare_packages(&fixture, roots)?.1;
+            let added = |operation: &str| counts[operation] - baseline[operation];
+            assert_eq!(added("endpoint_classifications"), classified, "{name} {roots:?}");
+            assert_eq!(
+                added("endpoint_diagnosis_reuses"),
+                classified - diagnosed,
+                "{name} {roots:?}"
+            );
+            for key in ["Concrete", "Abstract"] {
+                let expected = usize::from(match key {
+                    "Concrete" => diagnosed == 2 || name == "shared endpoint",
+                    _ => diagnosed == 2 || name == "one ambiguous",
+                });
+                assert_eq!(
+                    fixture.backend_reads_for_source(key, &R::Extends),
+                    expected,
+                    "{name}: {key}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn only_declared_members_classify_their_endpoints() -> Result<(), HolonError> {
+    for declared in [false, true] {
+        let mut fixture = readiness_fixture()?;
+        endpoint_definitions(&mut fixture)?;
+        relationship(&mut fixture, "Indexed", &["Contract"], &["Ordinary"])?;
+        fixture.link("Contract", R::SourceOf, "Indexed")?;
+        if declared {
+            fixture.link("Contract", R::InstanceRelationships, "Indexed")?;
+        }
+        let mut fixture = fixture.saved_snapshot()?;
+        let (names, findings) = assess_governor(
+            &mut fixture,
+            &[
+                CoreValidationRuleName::WellFormedEffectiveMemberDefinitions,
+                CoreValidationRuleName::UniqueSemanticMemberNames,
+            ],
+        )?;
+        assert!(names.contains(&"Indexed".to_string()));
+        assert_eq!(findings[0].len(), usize::from(declared), "{findings:#?}");
+        assert!(findings[1].is_empty());
+        for (key, edge) in [("Indexed", R::TargetType), ("Ordinary", R::Extends)] {
+            assert_eq!(fixture.backend_reads_for_source(key, &edge), usize::from(declared));
+        }
+    }
+    Ok(())
+}
+
+/// Stages a version of `key` whose `edge` selects only `target`.
+fn successor(
+    fixture: &Fixture,
+    key: &str,
+    edge: R,
+    target: HolonReference,
+) -> Result<HolonReference, HolonError> {
+    let successor = fixture.stage_update_of_with(key, |model| {
+        let relationships = model.relationships.as_ref().unwrap().clone_for_staged()?;
+        let mut relationships = without_relationship(&relationships, &edge.as_relationship_name())?;
+        relationships
+            .add_related_holons_with_keys(edge.as_relationship_name(), vec![(target, None)])?;
+        model.relationships = Some(relationships.into());
+        Ok(())
+    })?;
+    Ok(successor.into())
+}
+
+#[test]
+fn endpoint_facts_belong_to_exact_versions() -> Result<(), HolonError> {
+    let mut fixture = readiness_fixture()?;
+    endpoint_definitions(&mut fixture)?;
+    relationship(&mut fixture, "Member", &["Contract"], &["Concrete"])?;
+    let fixture = fixture.saved_snapshot()?;
+    // One endpoint type has a usable saved version and an unusable staged one.
+    let broken = successor(&fixture, "Concrete", R::Extends, fixture.nodes["Ordinary"].clone())?;
+    let retargeted = successor(&fixture, "Member", R::TargetType, broken.clone())?;
+    let target = |endpoints: &PreparedRelationshipEndpoints| match endpoints.target.usable() {
+        Ok(declaration) => (true, declaration.reference.clone()),
+        Err(EndpointDefect::UnusableLineage(declaration, _)) => {
+            (false, declaration.reference.clone())
+        }
+        Err(defect) => panic!("unexpected defect: {defect:?}"),
+    };
+    // Neither version's facts redirect or overwrite the other's, whichever is prepared first.
+    let versions = [
+        (&retargeted, false, &broken),
+        (&fixture.nodes["Member"], true, &fixture.nodes["Concrete"]),
+    ];
+    for order in [[0, 1], [1, 0]] {
+        let diagnoses = fixture.diagnoses();
+        // The second pass reads both versions back from the memo.
+        for index in order.into_iter().chain(order) {
+            let (member, expected_usable, expected) = versions[index];
+            let (usable, reference) = target(diagnoses.relationship_endpoints(member)?.as_ref());
+            assert_eq!(usable, expected_usable, "{order:?}");
+            assert!(same_definition(&reference, expected)?, "{order:?}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn endpoint_checks_need_no_backend_reads_after_preparation() -> Result<(), HolonError> {
+    let mut fixture = readiness_fixture()?;
+    endpoint_definitions(&mut fixture)?;
+    relationship(&mut fixture, "Member", &["Concrete"], &["Ordinary"])?;
+    fixture.link("Contract", R::InstanceRelationships, "Member")?;
+    let fixture_graph = fixture;
+    let fixture = fixture_graph.saved_snapshot()?;
+    let reads = || (fixture.backend_node_reads(), fixture.backend_relationship_reads());
+
+    // Contract checks run during construction, but only on prepared evidence.
+    let (packages, _) = prepare_packages(&fixture, &["Contract"])?;
+    let mut products = DescriptorRuleProducts::new(std::sync::Arc::clone(&packages.diagnoses));
+    let prepared = reads();
+    products.prepare_effective_schema(
+        packages.effective_schema(&fixture.nodes["Contract"])?,
+        &holons_core::DescriptorKindSemantics::new(&fixture.context),
+    )?;
+    assert!(products.has_findings());
+    assert_eq!(prepared, reads());
+
+    let fixture = fixture_graph.saved_snapshot()?;
+    let reads = || (fixture.backend_node_reads(), fixture.backend_relationship_reads());
+    let candidates = [fixture.staged_subject("governed")?];
+    let mut before = None;
+    let report =
+        crate::validate_commit_candidates_with_profile(&fixture.context, &candidates, |event| {
+            if event == crate::AssessmentEvent::Phase(crate::AssessmentPhase::PackageValidation) {
+                before = Some(reads());
+            }
+        })?;
+    assert!(!report.is_accepted());
+    assert_eq!(before, Some(reads()));
     Ok(())
 }

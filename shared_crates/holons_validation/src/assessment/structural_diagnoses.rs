@@ -2,7 +2,11 @@
 use core_types::HolonError;
 use holons_core::{
     core_shared_objects::{read_observations::record_derivation, transactions::TransactionContext},
-    descriptors::{resolve_relationship_endpoints, EndpointResolution, RelationshipEndpoint},
+    descriptors::{
+        resolve_relationship_endpoints, DescriptorKindSemantics, EndpointResolution,
+        PreparedEndpoint, PreparedRelationshipEndpoints, RelationshipEndpoint,
+    },
+    reference_layer::assert_reference_transaction_compatible,
     DefinitionIdentity, ExtendsLineageDiagnosis, HolonReference,
 };
 use std::{
@@ -10,6 +14,8 @@ use std::{
     collections::HashMap,
     sync::Arc,
 };
+
+const STRUCTURAL_RESOLUTIONS: &str = "structural_endpoint_resolutions";
 
 type Memoized<T> = Result<Arc<T>, HolonError>;
 
@@ -21,6 +27,7 @@ pub(crate) struct StructuralDiagnoses {
     entries: RefCell<HashMap<DefinitionIdentity, Memoized<ExtendsLineageDiagnosis>>>,
     endpoints:
         RefCell<HashMap<(DefinitionIdentity, RelationshipEndpoint), Memoized<EndpointResolution>>>,
+    classified: RefCell<HashMap<DefinitionIdentity, Memoized<PreparedRelationshipEndpoints>>>,
 }
 impl StructuralDiagnoses {
     /// Opens a structural evidence scope for the active transaction.
@@ -30,6 +37,7 @@ impl StructuralDiagnoses {
             sealed: Cell::new(false),
             entries: RefCell::new(HashMap::new()),
             endpoints: RefCell::new(HashMap::new()),
+            classified: RefCell::new(HashMap::new()),
         }
     }
     /// Prevents evaluation from silently discovering undeclared structural demand.
@@ -53,20 +61,30 @@ impl StructuralDiagnoses {
         &self,
         reference: &HolonReference,
     ) -> Result<Arc<ExtendsLineageDiagnosis>, HolonError> {
-        let identity = DefinitionIdentity::for_reference(reference, &self.context)?;
-        if let Some(diagnosis) = self.entries.borrow().get(&identity) {
-            return diagnosis.clone();
+        self.diagnose(&self.identity(reference)?, reference).0
+    }
+
+    /// Diagnoses an already identified definition, and states whether an entry was reused.
+    /// `identity` must be the identity of `reference` in this assessment's transaction.
+    fn diagnose(
+        &self,
+        identity: &DefinitionIdentity,
+        reference: &HolonReference,
+    ) -> (Memoized<ExtendsLineageDiagnosis>, bool) {
+        if let Some(diagnosis) = self.entries.borrow().get(identity) {
+            return (diagnosis.clone(), true);
         }
         if self.sealed.get() {
-            return Err(HolonError::InvalidState(format!(
+            let error = HolonError::InvalidState(format!(
                 "Missing structural diagnosis for {} (assessment consumer)",
                 reference.reference_id_string()
-            )));
+            ));
+            return (Err(error), false);
         }
         let definition = identity.definition_reference(&self.context, reference);
         let diagnosis = ExtendsLineageDiagnosis::assess(&definition).map(Arc::new);
-        self.entries.borrow_mut().insert(identity, diagnosis.clone());
-        diagnosis
+        self.entries.borrow_mut().insert(identity.clone(), diagnosis.clone());
+        (diagnosis, false)
     }
 
     /// Prepares the authored source that navigation needs. This establishes no other
@@ -89,21 +107,61 @@ impl StructuralDiagnoses {
         &self,
         member: &HolonReference,
     ) -> Result<[Arc<EndpointResolution>; 2], HolonError> {
-        self.prepare_endpoints(member, RelationshipEndpoint::ALL, "structural_endpoint_resolutions")
+        self.prepare_endpoints(member, RelationshipEndpoint::ALL, STRUCTURAL_RESOLUTIONS)
     }
 
-    /// Reads one prepared endpoint. Before sealing, an endpoint without a preparation
-    /// request is resolved here for its structural consumer.
-    pub fn endpoint(
+    /// Shares the structural classification of a relationship's authored endpoints.
+    /// The facts remain readable after sealing for every consumer of an endpoint. Before
+    /// sealing, a relationship without earlier preparation is resolved here.
+    pub fn relationship_endpoints(
         &self,
         member: &HolonReference,
-        endpoint: RelationshipEndpoint,
-    ) -> Result<Arc<EndpointResolution>, HolonError> {
-        let prepared = self.endpoints.borrow().get(&(self.identity(member)?, endpoint)).cloned();
-        prepared.unwrap_or_else(|| {
-            let [resolution] =
-                self.prepare_endpoints(member, [endpoint], "structural_endpoint_resolutions")?;
-            Ok(resolution)
+    ) -> Result<Arc<PreparedRelationshipEndpoints>, HolonError> {
+        let identity = self.identity(member)?;
+        if let Some(prepared) = self.classified.borrow().get(&identity) {
+            return prepared.clone();
+        }
+        if self.sealed.get() {
+            return Err(HolonError::InvalidState(format!(
+                "Missing classified endpoints for {} (assessment consumer)",
+                member.reference_id_string()
+            )));
+        }
+        let prepared = self.classify_endpoints(&identity, member).map(Arc::new);
+        self.classified.borrow_mut().insert(identity, prepared.clone());
+        prepared
+    }
+
+    fn classify_endpoints(
+        &self,
+        identity: &DefinitionIdentity,
+        member: &HolonReference,
+    ) -> Result<PreparedRelationshipEndpoints, HolonError> {
+        let kinds = DescriptorKindSemantics::new(&self.context);
+        let classify = |end| {
+            let known = self.endpoints.borrow().get(&(identity.clone(), end)).cloned();
+            let resolution = match known {
+                Some(resolution) => resolution?,
+                None => {
+                    let [resolution] =
+                        self.prepare_endpoints(member, [end], STRUCTURAL_RESOLUTIONS)?;
+                    resolution
+                }
+            };
+            PreparedEndpoint::classify(&resolution, &kinds, |target| {
+                // The declaration already carries its identity; only its transaction is checked.
+                assert_reference_transaction_compatible(&target.reference, &self.context)?;
+                record_derivation("endpoint_classifications", 1);
+                let (diagnosis, reused) = self.diagnose(&target.identity, &target.reference);
+                if reused {
+                    record_derivation("endpoint_diagnosis_reuses", 1);
+                }
+                diagnosis
+            })
+        };
+        Ok(PreparedRelationshipEndpoints {
+            source: classify(RelationshipEndpoint::Source)?,
+            target: classify(RelationshipEndpoint::Target)?,
         })
     }
 

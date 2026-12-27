@@ -115,7 +115,8 @@ pub use property_descriptor::{EffectiveValue, PropertyDescriptor};
 pub use relationship_descriptor::{EffectiveCardinality, RelationshipDescriptor, TargetBinding};
 pub use relationship_endpoints::{
     resolve_relationship_endpoint, resolve_relationship_endpoints, EndpointDeclaration,
-    EndpointResolution, RelationshipEndpoint,
+    EndpointDefect, EndpointResolution, PreparedEndpoint, PreparedRelationshipEndpoints,
+    RelationshipEndpoint,
 };
 pub use resolved_operator::{OperatorKind, OrderedComparison, ResolvedOperator};
 pub use schema_ownership::{

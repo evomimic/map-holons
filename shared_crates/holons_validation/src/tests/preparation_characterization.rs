@@ -445,32 +445,6 @@ fn requiredness_and_value_selection_are_concrete_declarations() -> Result<(), Ho
 }
 
 #[test]
-fn relationship_endpoints_require_identity_without_target_lineage() -> Result<(), HolonError> {
-    let mut fixture = readiness_fixture()?;
-    fixture.node("UnreadEndpoint")?;
-    fixture
-        .node("UnusedRelationship")?
-        .with_property_value("TypeName", "Unused")?
-        .with_property_value("DefinesInstanceTypeKind", false)?;
-    fixture.link("UnusedRelationship", R::Extends, "DeclaredRelationshipType.RelationshipType")?;
-    fixture.link("UnusedRelationship", R::SourceType, "Contract")?;
-    fixture.link("UnusedRelationship", R::TargetType, "UnreadEndpoint")?;
-    fixture.link("Contract", R::InstanceRelationships, "UnusedRelationship")?;
-    let fixture = fixture.saved_snapshot()?;
-    fixture.control_saved_relationship_reads(
-        "UnreadEndpoint",
-        R::Extends,
-        Some(HolonError::InvalidState("endpoint lineage has no consumer".into())),
-    )?;
-    let mut subject = fixture.staged_subject("identity-only-endpoint")?;
-    subject.with_property_value("Title", "valid")?;
-    let report = validate_commit_candidates(&fixture.context, &[subject])?;
-    assert!(report.is_accepted(), "{report:?}");
-    assert_eq!(fixture.backend_reads_for_source("UnreadEndpoint", &R::Extends), 0);
-    Ok(())
-}
-
-#[test]
 fn unusable_requiredness_preserves_independent_value_checks() -> Result<(), HolonError> {
     for defect in 0..7 {
         let mut fixture = readiness_fixture()?;
@@ -922,6 +896,9 @@ struct RelationshipDemand {
     /// Authored declarations resolved for navigation and for structural checks, then
     /// preparation requests served from those resolutions. A cache hit cannot hide a repeat.
     endpoint_resolutions: [usize; 3],
+    /// Classified endpoint targets, then those whose diagnosis already existed. The
+    /// difference is the structural diagnoses that classification added.
+    endpoint_classifications: [usize; 2],
 }
 
 fn relationship_demand(fixture: &Fixture) -> Result<RelationshipDemand, HolonError> {
@@ -975,6 +952,10 @@ fn relationship_demand(fixture: &Fixture) -> Result<RelationshipDemand, HolonErr
             count("structural_endpoint_resolutions"),
             count("endpoint_declaration_reuses"),
         ],
+        endpoint_classifications: [
+            count("endpoint_classifications"),
+            count("endpoint_diagnosis_reuses"),
+        ],
     })
 }
 
@@ -1021,18 +1002,27 @@ fn relationship_preparation_demand_is_exact_for_cold_warm_and_restored_governors
     .map(|(source, edge)| (source.to_string(), edge.to_string(), 1))
     .collect();
     acquired.sort();
-    let expected = |backend: &[_], structural_diagnoses, endpoint_resolutions| RelationshipDemand {
+    let expected = |backend: &[_],
+                    structural_diagnoses,
+                    endpoint_resolutions,
+                    endpoint_classifications| RelationshipDemand {
         backend: backend.to_vec(),
         // Only the two declared members need endpoints.
         requests: vec![("SourceType".into(), 2, 2), ("TargetType".into(), 2, 2)],
         structural_diagnoses,
         endpoint_resolutions,
+        endpoint_classifications,
     };
     // Navigation resolves only the declared member that SourceOf does not list.
-    assert_eq!(relationship_demand(&cold)?, expected(&acquired, 14, [1, 3, 1]), "cold");
-    assert_eq!(relationship_demand(&cold)?, expected(&[], 14, [1, 3, 1]), "warm");
-    // Restored navigation needs no evidence; restoration also avoids the governor's diagnosis.
+    assert_eq!(relationship_demand(&cold)?, expected(&acquired, 14, [1, 3, 1], [4, 4]), "cold");
+    assert_eq!(relationship_demand(&cold)?, expected(&[], 14, [1, 3, 1], [4, 4]), "warm");
+    // Restored navigation needs no evidence. Restoration also avoids the governor's own
+    // diagnosis, until classification needs it as the source endpoint.
     acquired.retain(|(_, edge, _)| edge != "SourceOf");
-    assert_eq!(relationship_demand(&restored)?, expected(&acquired, 13, [0, 4, 0]), "restored");
+    assert_eq!(
+        relationship_demand(&restored)?,
+        expected(&acquired, 14, [0, 4, 0], [4, 3]),
+        "restored"
+    );
     Ok(())
 }

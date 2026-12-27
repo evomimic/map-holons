@@ -10,8 +10,8 @@ use base_types::BaseValue;
 use core_types::{CommitValidationViolationKind, HolonError};
 use holons_core::{
     descriptors::{
-        same_definition, ContractContributions, DescriptorKindSemantics, ExtendsLineageDefect,
-        KindResolutionError, RelationshipEndpoint, StructuralPrerequisites,
+        same_definition, ContractContributions, DescriptorKindSemantics, EndpointDefect,
+        ExtendsLineageDefect, KindResolutionError, RelationshipEndpoint, StructuralPrerequisites,
     },
     HolonReference, ReadableHolon,
 };
@@ -308,12 +308,13 @@ impl DescriptorRuleProducts {
     ///
     /// DS-CONTRACT-003 covers these structural fields: required singular `TypeName` on
     /// each member; required singular `ValueType` on property members; and
-    /// required singular `SourceType` and `TargetType` on relationship members.
+    /// required singular `SourceType` and `TargetType` on relationship members, each
+    /// selecting a structurally valid descriptor, whether abstract or concrete.
     /// Optional scalar fields are singular by the property map representation.
     /// Constraint declaration configuration is checked by the Schema-scoped
     /// constraint declaration assessment, not here.
-    /// Default/key/value policies continue in C3; inverse, endpoint, collection,
-    /// and governed occurrence policies continue in C4.
+    /// This establishes only that members can be interpreted. Default, key, value, inverse,
+    /// endpoint compatibility, collection and occurrence policies are assessed elsewhere.
     pub fn prepare_contract(
         &mut self,
         contributions: &ContractContributions,
@@ -616,13 +617,74 @@ impl DescriptorRuleProducts {
                 }
             } else {
                 // Navigation evidence never stands in for a member's authored endpoints.
+                let endpoints = self.diagnoses.relationship_endpoints(&member)?;
                 for endpoint in RelationshipEndpoint::ALL {
-                    let found = self.diagnoses.endpoint(&member, endpoint)?.occurrences();
-                    self.require_one_target(&member, endpoint.relationship(), namespace, found);
+                    // Checks that consume a defective endpoint must stop at this guard;
+                    // the member's other checks are independent of it.
+                    if let Err(defect) = endpoints.endpoint(endpoint).usable() {
+                        self.report_endpoint_defect(&member, &declared_on, endpoint, defect);
+                    }
                 }
             }
         }
         Ok(())
+    }
+
+    /// DS-CONTRACT-003 requires each authored endpoint to select one valid descriptor.
+    fn report_endpoint_defect(
+        &mut self,
+        member: &HolonReference,
+        declared_on: &HolonReference,
+        endpoint: RelationshipEndpoint,
+        defect: &EndpointDefect,
+    ) {
+        let (declaration, reason) = match defect {
+            EndpointDefect::Missing => {
+                return self.require_one_target(member, endpoint.relationship(), "relationship", 0)
+            }
+            EndpointDefect::Ambiguous(declarations) => {
+                return self.require_one_target(
+                    member,
+                    endpoint.relationship(),
+                    "relationship",
+                    declarations.len(),
+                )
+            }
+            EndpointDefect::NotDescriptor(declaration) => {
+                (declaration, "it is not a descriptor".to_string())
+            }
+            EndpointDefect::UnusableLineage(declaration, diagnosis) => {
+                let reasons: Vec<_> = diagnosis
+                    .defects
+                    .iter()
+                    .map(|defect| match defect {
+                        ExtendsLineageDefect::MultipleParents { subject, count } => {
+                            format!("{} has {count} parents", subject.reference_id_string())
+                        }
+                        ExtendsLineageDefect::Cycle { repeated_descriptor, .. } => {
+                            format!("it repeats {repeated_descriptor}")
+                        }
+                        ExtendsLineageDefect::WrongTermination { terminal } => {
+                            format!("it terminates at {}", terminal.reference_id_string())
+                        }
+                        ExtendsLineageDefect::RootHasParent => {
+                            "its TypeDescriptor root has a parent".into()
+                        }
+                    })
+                    .collect();
+                (declaration, format!("its Extends lineage is unusable ({})", reasons.join("; ")))
+            }
+        };
+        self.violation(
+            CoreValidationRuleName::WellFormedEffectiveMemberDefinitions,
+            format!(
+                "Effective relationship member {} declared on {} requires a descriptor as its {} target; {} cannot be used because {reason}.",
+                member.reference_id_string(),
+                declared_on.reference_id_string(),
+                endpoint.relationship().as_relationship_name(),
+                declaration.reference.reference_id_string(),
+            ),
+        );
     }
 
     fn require_one_target(
