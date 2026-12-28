@@ -501,6 +501,16 @@ impl Fixture {
         Ok(())
     }
 
+    /// Gives a definition a parent unless the test has already linked one.
+    pub fn ensure_extends(&mut self, key: &str, parent: &str) -> Result<(), HolonError> {
+        let parents = self.node(key)?.related_holons(CoreRelationshipTypeName::Extends)?;
+        let has_parent = !parents.read()?.get_members().is_empty();
+        if has_parent {
+            return Ok(());
+        }
+        self.link(key, CoreRelationshipTypeName::Extends, parent)
+    }
+
     /// Stages and describes a subject. Contract declares no Title default, so
     /// attachment leaves Title absent until the test supplies it.
     pub fn staged_subject(&self, key: &str) -> Result<StagedReference, HolonError> {
@@ -978,11 +988,10 @@ pub(super) fn core_fixture() -> Result<Fixture, HolonError> {
             &key,
         )?;
     }
-    fixture.link(
-        "Schema.HolonType",
-        CoreRelationshipTypeName::Extends,
-        "HolonType.TypeDescriptor",
-    )?;
+    // Metadata relationships must select descriptors as their endpoints.
+    for endpoint in ["Schema.HolonType", "Rule.HolonType"] {
+        fixture.ensure_extends(endpoint, "HolonType.TypeDescriptor")?;
+    }
     fixture.node("CoreOwner")?;
     fixture.link("CoreOwner", CoreRelationshipTypeName::DescribedBy, "Schema.HolonType")?;
     for core_definition in
@@ -1081,33 +1090,8 @@ pub(super) fn bounded_constraint(
     maximum: Option<i64>,
 ) -> Result<(), HolonError> {
     fixture.node("ConstraintType.HolonType")?;
-    if fixture.nodes["ConstraintType.HolonType"]
-        .related_holons(CoreRelationshipTypeName::Extends)?
-        .read()
-        .unwrap()
-        .get_members()
-        .is_empty()
-    {
-        fixture.link(
-            "ConstraintType.HolonType",
-            CoreRelationshipTypeName::Extends,
-            "HolonType.TypeDescriptor",
-        )?;
-    }
-    fixture.node(constraint_type)?;
-    if fixture.nodes[constraint_type]
-        .related_holons(CoreRelationshipTypeName::Extends)?
-        .read()
-        .unwrap()
-        .get_members()
-        .is_empty()
-    {
-        fixture.link(
-            constraint_type,
-            CoreRelationshipTypeName::Extends,
-            "ConstraintType.HolonType",
-        )?;
-    }
+    fixture.ensure_extends("ConstraintType.HolonType", "HolonType.TypeDescriptor")?;
+    fixture.ensure_extends(constraint_type, "ConstraintType.HolonType")?;
     fixture.link(
         constraint_type,
         CoreRelationshipTypeName::ApplicableToDescriptorTypes,

@@ -3,8 +3,11 @@ mod core_successors;
 mod declaring_owner;
 mod enforcement_policy;
 mod key_uniqueness;
+mod minimum_applicability;
 mod preparation_characterization;
+mod relationship_endpoints;
 mod schema;
+mod self_conformance;
 mod subjects;
 mod support;
 

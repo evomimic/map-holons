@@ -25,6 +25,7 @@ mod effective_schema;
 mod prepared_schema;
 pub use effective_schema::{
     ComputedEffectiveSchema, EffectiveContribution, EffectiveNameIndex, EffectiveVocabulary,
+    RelationshipVocabulary,
 };
 pub use prepared_schema::{PreparedRelationship, PreparedSchema, RelationshipNavigation};
 pub mod effective_relationships;
@@ -44,6 +45,7 @@ pub mod operator_category;
 pub mod operator_descriptor;
 pub mod property_descriptor;
 pub mod relationship_descriptor;
+mod relationship_endpoints;
 pub mod resolved_operator;
 #[cfg(test)]
 mod schema_contract_tests;
@@ -81,7 +83,10 @@ pub use declaring_owner::{
 pub use definition_identity::{lineage_contains, same_definition};
 pub use descriptor::Descriptor;
 pub(crate) use effective_relationships::bind_relationship_policy;
-pub use effective_relationships::{effective_relationship_declaration, QualifiedRelationship};
+pub use effective_relationships::{
+    effective_relationship_declaration, QualifiedRelationship, SourceResolver,
+    UndeterminedNavigation,
+};
 pub use holon_descriptor::HolonDescriptor;
 pub use holon_space_descriptor::HolonSpaceDescriptor;
 pub use inheritance::{
@@ -108,6 +113,11 @@ pub use operator_category::OperatorCategory;
 pub use operator_descriptor::OperatorDescriptor;
 pub use property_descriptor::{EffectiveValue, PropertyDescriptor};
 pub use relationship_descriptor::{EffectiveCardinality, RelationshipDescriptor, TargetBinding};
+pub use relationship_endpoints::{
+    resolve_relationship_endpoint, resolve_relationship_endpoints, EndpointDeclaration,
+    EndpointDefect, EndpointResolution, PreparedEndpoint, PreparedRelationshipEndpoints,
+    RelationshipEndpoint,
+};
 pub use resolved_operator::{OperatorKind, OrderedComparison, ResolvedOperator};
 pub use schema_ownership::{
     resolve_schema_ownership, schema_components, schema_dependencies, schema_rules,
@@ -123,7 +133,9 @@ pub use type_header::TypeHeader;
 pub use type_membership::{
     classify_descriptor_lineage, classify_holon_type, has_type, require_holon_type,
 };
-pub use universal_descriptor_contract::UniversalDescriptorContract;
+pub use universal_descriptor_contract::{
+    MemberMinimumApplicability, SubjectAbstractness, UniversalDescriptorContract,
+};
 pub use value_descriptor::{ValueDescriptor, ValueDescriptorKind};
 pub use value_descriptor_subtypes::{
     EnumValueDescriptor, IntegerValueDescriptor, StringValueDescriptor, ValueArrayDescriptor,

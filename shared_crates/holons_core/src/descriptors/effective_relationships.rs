@@ -34,12 +34,16 @@
 //! policy belongs at the schema-import/holon-space level (alongside per-space
 //! unique-`key` enforcement) and is deliberately not implemented here.
 
-use std::collections::HashSet;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use crate::descriptors::{
-    accessor_helpers, inheritance::effective_relationship_targets, DeclaredRelationshipDescriptor,
-    Descriptor, HolonDescriptor, InverseRelationshipDescriptor, RelationshipDescriptor,
-    RelationshipDirection,
+    accessor_helpers, inheritance::effective_relationship_targets, resolve_relationship_endpoint,
+    DeclaredRelationshipDescriptor, Descriptor, EndpointResolution, HolonDescriptor,
+    InverseRelationshipDescriptor, RelationshipDescriptor, RelationshipDirection,
+    RelationshipEndpoint,
 };
 use crate::reference_layer::{HolonReference, ReadableHolon};
 use core_types::{HolonError, RelationshipName};
@@ -101,99 +105,126 @@ pub(crate) fn effective_declared_relationships(
     })
 }
 
+/// A relationship whose authored `SourceType` cannot establish navigation applicability.
+#[derive(Clone, Debug)]
+pub struct UndeterminedNavigation {
+    /// The declaration or `SourceOf` occurrence that offered the relationship.
+    pub contribution: super::EffectiveContribution,
+    /// The missing or ambiguous source declaration.
+    pub source: Arc<EndpointResolution>,
+}
+
+/// Navigation established for a lineage, beside the candidates it could not establish.
+#[derive(Debug, Default)]
+pub(crate) struct NavigationEvidence {
+    pub applicable: Vec<super::EffectiveContribution>,
+    pub undetermined: Vec<UndeterminedNavigation>,
+}
+
+impl NavigationEvidence {
+    /// Returns the complete vocabulary, or the first defect that leaves it incomplete.
+    pub(crate) fn complete(&self) -> Result<&[super::EffectiveContribution], HolonError> {
+        for entry in &self.undetermined {
+            entry
+                .source
+                .require_unique(&entry.contribution.member, RelationshipEndpoint::Source)?;
+        }
+        Ok(&self.applicable)
+    }
+}
+
+/// Resolves the authored source declaration of a relationship that inverse evidence
+/// cannot settle. An assessment supplies its own to share the resolution.
+pub type SourceResolver<'a> =
+    dyn FnMut(&HolonReference) -> Result<Arc<EndpointResolution>, HolonError> + 'a;
+
+/// Resolves the authored source declaration without sharing it between operations.
+pub(crate) fn resolve_authored_source(
+    member: &HolonReference,
+) -> Result<Arc<EndpointResolution>, HolonError> {
+    resolve_relationship_endpoint(member, RelationshipEndpoint::Source).map(Arc::new)
+}
+
 /// Discovers the canonical SourceType vocabulary from a resolved target lineage.
+///
+/// The materialized `SourceOf` index of a saved lineage member settles applicability for
+/// the relationships it lists. It says nothing about whether their authored `SourceType`
+/// is singular, which contract checks establish separately. Every other candidate is
+/// decided by `resolve_source`, including those listed by a staged or transient member.
+///
 /// Missing indexes on unsaved definitions are expected; actual graph errors propagate.
+/// A readable SourceType defect is retained as evidence without hiding other members.
 pub(crate) fn navigable_occurrences_in_lineage(
     lineage: &[HolonReference],
-    mut result: Vec<super::EffectiveContribution>,
-) -> Result<Vec<super::EffectiveContribution>, HolonError> {
-    let lineage_ids = lineage
-        .iter()
-        .map(|reference| {
-            crate::DefinitionIdentity::for_optional_context(
-                reference,
-                reference.transaction_context().as_ref(),
-            )
-        })
-        .collect::<Result<HashSet<_>, HolonError>>()?;
-    let mut applicability = std::collections::HashMap::new();
-    let mut applicable = Vec::new();
-    // Applicability is a projection operation, not descriptor validation. Resolve
-    // SourceType once per definition while preserving every selected occurrence.
-    for occurrence in result.drain(..) {
-        let identity = crate::DefinitionIdentity::for_optional_context(
-            &occurrence.member,
-            occurrence.member.transaction_context().as_ref(),
-        )?;
-        let applies = match applicability.get(&identity) {
-            Some(applies) => *applies,
-            None => {
-                let source = accessor_helpers::require_single_related(
-                    &occurrence.member,
-                    CoreRelationshipTypeName::SourceType,
-                )?;
-                let source_id = crate::DefinitionIdentity::for_optional_context(
-                    &source,
-                    source.transaction_context().as_ref(),
-                )?;
-                let applies = lineage_ids.contains(&source_id);
-                applicability.insert(identity, applies);
-                applies
+    declared: Vec<super::EffectiveContribution>,
+    resolve_source: &mut SourceResolver<'_>,
+) -> Result<NavigationEvidence, HolonError> {
+    let identity_of = |reference: &HolonReference| {
+        crate::DefinitionIdentity::for_optional_context(
+            reference,
+            reference.transaction_context().as_ref(),
+        )
+    };
+    let lineage_ids =
+        lineage.iter().map(identity_of).collect::<Result<HashSet<_>, HolonError>>()?;
+    let mut settled = HashSet::new();
+    let mut indexed = Vec::new();
+    for ancestor in lineage {
+        let members =
+            accessor_helpers::related_members(ancestor, CoreRelationshipTypeName::SourceOf)?;
+        for (local_position, member) in members.into_iter().enumerate() {
+            let identity = identity_of(&member)?;
+            if matches!(ancestor, HolonReference::Smart(_)) {
+                settled.insert(identity.clone());
             }
-        };
-        if applies {
-            applicable.push(occurrence);
+            let contribution = super::EffectiveContribution {
+                member,
+                declared_on: ancestor.clone(),
+                source_collection: CoreRelationshipTypeName::SourceOf,
+                local_position,
+            };
+            indexed.push((identity, contribution));
         }
     }
-    // Rediscovery through SourceOf is not another declaration occurrence.
+
+    let mut evidence = NavigationEvidence::default();
+    // Repeated declarations remain separate occurrences, but rediscovery through
+    // SourceOf is not another one. Each definition's source is resolved at most once.
+    let mut resolved = HashMap::<crate::DefinitionIdentity, Arc<EndpointResolution>>::new();
     let mut discovered = HashSet::new();
-    for member in &applicable {
-        discovered.insert(crate::DefinitionIdentity::for_optional_context(
-            &member.member,
-            member.member.transaction_context().as_ref(),
-        )?);
-    }
-    for ancestor in lineage {
-        let collection = ancestor.related_holons(CoreRelationshipTypeName::SourceOf)?;
-        let candidates =
-            collection.read().map_err(accessor_helpers::lock_error)?.get_members().clone();
-        for (local_position, candidate) in candidates.into_iter().enumerate() {
-            let identity = crate::DefinitionIdentity::for_optional_context(
-                &candidate,
-                candidate.transaction_context().as_ref(),
-            )?;
-            if discovered.contains(&identity) {
-                continue;
-            }
-            let applies = match applicability.get(&identity) {
-                Some(applies) => *applies,
+    let declared = declared.into_iter().map(|contribution| {
+        Ok::<_, HolonError>((identity_of(&contribution.member)?, contribution))
+    });
+    for candidate in declared.chain(indexed.into_iter().map(Ok)) {
+        let (identity, contribution) = candidate?;
+        let rediscovery =
+            matches!(contribution.source_collection, CoreRelationshipTypeName::SourceOf);
+        if rediscovery && discovered.contains(&identity) {
+            continue;
+        }
+        if !settled.contains(&identity) {
+            let source = match resolved.get(&identity) {
+                Some(source) => Arc::clone(source),
                 None => {
-                    let source = accessor_helpers::require_single_related(
-                        &candidate,
-                        CoreRelationshipTypeName::SourceType,
-                    )?;
-                    let source_id = crate::DefinitionIdentity::for_optional_context(
-                        &source,
-                        source.transaction_context().as_ref(),
-                    )?;
-                    let applies = lineage_ids.contains(&source_id);
-                    applicability.insert(identity.clone(), applies);
-                    applies
+                    let source = resolve_source(&contribution.member)?;
+                    resolved.insert(identity.clone(), Arc::clone(&source));
+                    source
                 }
             };
-            if applies {
-                discovered.insert(identity);
-                applicable.push(super::EffectiveContribution {
-                    member: candidate,
-                    declared_on: ancestor.clone(),
-                    source_collection: CoreRelationshipTypeName::SourceOf,
-                    local_position,
-                });
+            match source.as_ref() {
+                EndpointResolution::Unique(source) if lineage_ids.contains(&source.identity) => {}
+                EndpointResolution::Unique(_) => continue,
+                EndpointResolution::Missing | EndpointResolution::Ambiguous(_) => {
+                    discovered.insert(identity);
+                    evidence.undetermined.push(UndeterminedNavigation { contribution, source });
+                    continue;
+                }
             }
         }
+        discovered.insert(identity);
+        evidence.applicable.push(contribution);
     }
-    let result = applicable;
-    Ok(result)
+    Ok(evidence)
 }
 
 fn collect_declared_from_relationship_members(
@@ -463,7 +494,6 @@ mod tests {
     use crate::reference_layer::{HolonReference, TransientReference, WritableHolon};
     use base_types::MapString;
     use core_types::RelationshipName;
-    use std::sync::Arc;
     use type_names::{CoreHolonTypeName, CoreRelationshipTypeName};
 
     #[test]
@@ -706,14 +736,32 @@ mod tests {
             vec![(&fixture.declared).into()],
         )?;
         let source: HolonReference = (&fixture.source_type).into();
-        assert_eq!(navigable_occurrences_in_lineage(&[source.clone()], vec![])?.len(), 1);
+        assert_eq!(
+            navigable_occurrences_in_lineage(
+                &[source.clone()],
+                vec![],
+                &mut resolve_authored_source
+            )?
+            .complete()?
+            .len(),
+            1
+        );
         let contribution = crate::descriptors::EffectiveContribution {
             member: (&fixture.declared).into(),
             declared_on: source.clone(),
             source_collection: CoreRelationshipTypeName::InstanceRelationships,
             local_position: 0,
         };
-        assert_eq!(navigable_occurrences_in_lineage(&[source], vec![contribution])?.len(), 1);
+        assert_eq!(
+            navigable_occurrences_in_lineage(
+                &[source],
+                vec![contribution],
+                &mut resolve_authored_source
+            )?
+            .complete()?
+            .len(),
+            1
+        );
         Ok(())
     }
 
@@ -736,10 +784,14 @@ mod tests {
         )?;
         let child: HolonReference = child.into();
         let lineage = crate::descriptors::ancestors(&child)?;
-        let members = navigable_occurrences_in_lineage(&lineage, vec![])?;
+        let navigation =
+            navigable_occurrences_in_lineage(&lineage, vec![], &mut resolve_authored_source)?;
+        let members = navigation.complete()?;
         assert_eq!(members.len(), 1);
         assert!(crate::descriptors::same_definition(&members[0].member, &fixture.inverse.into())?);
-        assert!(navigable_occurrences_in_lineage(&[child], vec![])?.is_empty());
+        assert!(navigable_occurrences_in_lineage(&[child], vec![], &mut resolve_authored_source)?
+            .complete()?
+            .is_empty());
         Ok(())
     }
 

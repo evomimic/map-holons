@@ -65,15 +65,17 @@ pub(crate) trait HolonCacheAccess: Debug + Send + Sync {
     }
 
     /// Prepares explicit membership demand without discovering descriptor relationships.
+    /// Returns the memberships so that uncached ones need no second read.
     fn prepare_relationships(
         &self,
         source: &HolonId,
         names: &[RelationshipName],
-    ) -> Result<(), HolonError> {
+    ) -> Result<RelationshipMap, HolonError> {
+        let mut memberships = RelationshipMap::new_empty();
         for name in names {
-            self.get_related_holons(source, name)?;
+            memberships.insert(name.clone(), self.get_related_holons(source, name)?);
         }
-        Ok(())
+        Ok(memberships)
     }
 
     /// Retrieves all relationships visible from a saved source.

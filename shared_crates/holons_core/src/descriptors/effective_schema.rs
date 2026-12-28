@@ -50,6 +50,13 @@ pub struct EffectiveNameIndex {
     pub unnamed: Vec<EffectiveContribution>,
 }
 
+/// The navigable members that could be established, beside those that could not.
+/// Validation reports the undetermined members; other consumers use the strict accessors.
+pub struct RelationshipVocabulary<'a> {
+    pub index: &'a EffectiveNameIndex,
+    pub undetermined: &'a [effective_relationships::UndeterminedNavigation],
+}
+
 pub(super) struct EffectiveCollection {
     pub source: CoreRelationshipTypeName,
     pub result: CoreRelationshipTypeName,
@@ -71,7 +78,7 @@ pub struct ComputedEffectiveSchema {
     // Preserve the decoded lifecycle facts when restoring a saved descriptor.
     // A fresh schema uses its already computed lineage and declarations instead.
     restored: Option<Box<RestoredLifecycle>>,
-    navigation: OnceLock<Result<Vec<EffectiveContribution>, HolonError>>,
+    navigation: OnceLock<Result<effective_relationships::NavigationEvidence, HolonError>>,
     properties: OnceLock<Result<EffectiveNameIndex, HolonError>>,
     relationships: OnceLock<Result<EffectiveNameIndex, HolonError>>,
     declared_relationships: OnceLock<Result<EffectiveNameIndex, HolonError>>,
@@ -169,7 +176,11 @@ impl ComputedEffectiveSchema {
                 local_position: *position,
             })
             .collect();
-        let _ = navigation.set(Ok(navigation_members));
+        // Only a complete vocabulary is ever materialized.
+        let _ = navigation.set(Ok(effective_relationships::NavigationEvidence {
+            applicable: navigation_members,
+            undetermined: Vec::new(),
+        }));
         Ok(Self {
             target,
             lineage,
@@ -394,16 +405,52 @@ impl ComputedEffectiveSchema {
     }
 
     /// Complete navigable vocabulary, retaining conflicting declarations and their origins.
+    /// A member whose applicability cannot be established is an error.
     pub fn navigable_relationships(&self) -> Result<&[EffectiveContribution], HolonError> {
+        self.navigation_evidence()?.complete()
+    }
+
+    /// Navigable names that could be established, with every member that could not.
+    /// Shares the computation behind the strict navigation accessors.
+    pub fn relationship_vocabulary(&self) -> Result<RelationshipVocabulary<'_>, HolonError> {
+        Ok(RelationshipVocabulary {
+            index: self.cached_name_index(EffectiveVocabulary::Relationships)?,
+            undetermined: &self.navigation_evidence()?.undetermined,
+        })
+    }
+
+    fn navigation_evidence(
+        &self,
+    ) -> Result<&effective_relationships::NavigationEvidence, HolonError> {
+        self.navigation_with(&mut effective_relationships::resolve_authored_source)
+    }
+
+    /// Computes navigation with the caller's shared source declarations and returns every
+    /// candidate, established or not. Navigation that already exists is returned unchanged.
+    pub fn prepare_navigation(
+        &self,
+        resolve_source: &mut effective_relationships::SourceResolver<'_>,
+    ) -> Result<impl Iterator<Item = &EffectiveContribution>, HolonError> {
+        let evidence = self.navigation_with(resolve_source)?;
+        Ok(evidence
+            .applicable
+            .iter()
+            .chain(evidence.undetermined.iter().map(|entry| &entry.contribution)))
+    }
+
+    fn navigation_with(
+        &self,
+        resolve_source: &mut effective_relationships::SourceResolver<'_>,
+    ) -> Result<&effective_relationships::NavigationEvidence, HolonError> {
         self.navigation
             .get_or_init(|| {
                 effective_relationships::navigable_occurrences_in_lineage(
                     &self.lineage,
                     self.contributions(CoreRelationshipTypeName::InstanceRelationships).to_vec(),
+                    resolve_source,
                 )
             })
             .as_ref()
-            .map(Vec::as_slice)
             .map_err(Clone::clone)
     }
 
@@ -424,7 +471,21 @@ impl ComputedEffectiveSchema {
         }
     }
 
+    /// Complete name index for one vocabulary. Relationship names require every navigation
+    /// candidate's applicability to be established.
     pub fn name_index(
+        &self,
+        vocabulary: EffectiveVocabulary,
+    ) -> Result<&EffectiveNameIndex, HolonError> {
+        if matches!(vocabulary, EffectiveVocabulary::Relationships) {
+            self.navigable_relationships()?;
+        }
+        self.cached_name_index(vocabulary)
+    }
+
+    /// Builds each index once. The relationship index holds established members only, so
+    /// callers must account for undetermined navigation themselves.
+    fn cached_name_index(
         &self,
         vocabulary: EffectiveVocabulary,
     ) -> Result<&EffectiveNameIndex, HolonError> {
@@ -445,7 +506,7 @@ impl ComputedEffectiveSchema {
                     EffectiveVocabulary::Properties => {
                         self.contributions(CoreRelationshipTypeName::InstanceProperties)
                     }
-                    EffectiveVocabulary::Relationships => self.navigable_relationships()?,
+                    EffectiveVocabulary::Relationships => &self.navigation_evidence()?.applicable,
                     EffectiveVocabulary::DeclaredRelationships => {
                         self.contributions(CoreRelationshipTypeName::InstanceRelationships)
                     }
@@ -530,27 +591,34 @@ mod tests {
         use crate::descriptors::{EffectiveHolonDescriptor, PreparedSchema};
         use type_names::ToPropertyName;
         let id = |n| HolonId::Local(LocalId(vec![n; 39]));
-        let records =
-            [(1, "HolonType.TypeDescriptor"), (2, "Governor"), (3, "Property"), (4, "Inverse")]
-                .into_iter()
-                .map(|(n, key)| {
-                    crate::core_shared_objects::SavedHolon::new(
-                        id(n).local_id().clone(),
-                        PropertyMap::from([
-                            (
-                                CorePropertyTypeName::Key.to_property_name(),
-                                BaseValue::StringValue(key.into()),
-                            ),
-                            (
-                                CorePropertyTypeName::TypeName.to_property_name(),
-                                BaseValue::StringValue(key.into()),
-                            ),
-                        ]),
-                        None,
-                        base_types::MapInteger(1),
-                    )
-                })
-                .collect();
+        let records = [
+            (1, "HolonType.TypeDescriptor"),
+            (2, "Governor"),
+            (3, "Property"),
+            (4, "Inverse"),
+            (5, "DeclaredAndIndexed"),
+            (6, "DeclaredOutsideLineage"),
+            (7, "DeclaredOnly"),
+        ]
+        .into_iter()
+        .map(|(n, key)| {
+            crate::core_shared_objects::SavedHolon::new(
+                id(n).local_id().clone(),
+                PropertyMap::from([
+                    (
+                        CorePropertyTypeName::Key.to_property_name(),
+                        BaseValue::StringValue(key.into()),
+                    ),
+                    (
+                        CorePropertyTypeName::TypeName.to_property_name(),
+                        BaseValue::StringValue(key.into()),
+                    ),
+                ]),
+                None,
+                base_types::MapInteger(1),
+            )
+        })
+        .collect();
         let context = crate::descriptors::test_support::build_context_with_saved_holons(
             records,
             HashMap::from([
@@ -559,7 +627,17 @@ mod tests {
                     (id(2), CoreRelationshipTypeName::InstanceProperties.as_relationship_name()),
                     vec![id(3), id(3)],
                 ),
-                ((id(2), CoreRelationshipTypeName::SourceOf.as_relationship_name()), vec![id(4)]),
+                (
+                    (id(2), CoreRelationshipTypeName::SourceOf.as_relationship_name()),
+                    vec![id(5), id(4)],
+                ),
+                (
+                    (id(2), CoreRelationshipTypeName::InstanceRelationships.as_relationship_name()),
+                    vec![id(7), id(5), id(6), id(7)],
+                ),
+                ((id(5), CoreRelationshipTypeName::SourceType.as_relationship_name()), vec![id(2)]),
+                ((id(6), CoreRelationshipTypeName::SourceType.as_relationship_name()), vec![id(3)]),
+                ((id(7), CoreRelationshipTypeName::SourceType.as_relationship_name()), vec![id(1)]),
                 ((id(4), CoreRelationshipTypeName::SourceType.as_relationship_name()), vec![id(2)]),
             ]),
         );
@@ -574,6 +652,14 @@ mod tests {
             )?;
         }
         let navigation = computed.navigable_relationships()?;
+        // Declared occurrences in order, then members known only from the index.
+        assert_eq!(
+            navigation
+                .iter()
+                .map(|e| (e.member.holon_id().unwrap(), e.local_position))
+                .collect::<Vec<_>>(),
+            [(id(7), 0), (id(5), 1), (id(7), 3), (id(4), 1)]
+        );
         let metadata = PreparedSchema {
             lineage: computed
                 .lineage
@@ -769,6 +855,74 @@ mod tests {
         assert!(projection
             .named(EffectiveVocabulary::Relationships, &MapString("Peers".into()))
             .is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn strict_and_partial_navigation_share_one_computation() -> Result<(), HolonError> {
+        use crate::core_shared_objects::read_observations::DerivationProbe;
+        for (sources, declared) in [(0, true), (2, true), (0, false), (2, false)] {
+            let (context, _, mut child) = fixture()?;
+            let mut usable = new_test_holon(&context, "usable-relationship")?;
+            usable.with_property_value(CorePropertyTypeName::TypeName, "Usable")?;
+            usable.add_related_holons(
+                CoreRelationshipTypeName::SourceType,
+                vec![child.clone().into()],
+            )?;
+            let mut defective = new_test_holon(&context, "defective-relationship")?;
+            defective.with_property_value(CorePropertyTypeName::TypeName, "Defective")?;
+            if sources > 0 {
+                defective.add_related_holons(
+                    CoreRelationshipTypeName::SourceType,
+                    vec![child.clone().into(); sources],
+                )?;
+            }
+            // Discovery through SourceOf adds no second occurrence of a declared member.
+            child.add_related_holons(
+                CoreRelationshipTypeName::SourceOf,
+                vec![usable.clone().into(), defective.clone().into()],
+            )?;
+            if declared {
+                child.add_related_holons(
+                    CoreRelationshipTypeName::InstanceRelationships,
+                    vec![defective.clone().into(), usable.into()],
+                )?;
+            }
+            let schema = ComputedEffectiveSchema::resolve(&child.into())?;
+            let probe = DerivationProbe::start(true);
+            let strict_error = |error: HolonError| match sources {
+                0 => matches!(error, HolonError::MissingRequiredRelationship { .. }),
+                _ => matches!(error, HolonError::MultipleRelatedHolons { count: 2, .. }),
+            };
+            let name = MapString("Usable".into());
+            assert!(schema.navigable_relationships().is_err_and(strict_error));
+            assert!(schema.name_index(EffectiveVocabulary::Relationships).is_err_and(strict_error));
+            assert!(schema
+                .named(EffectiveVocabulary::Relationships, &name)
+                .is_err_and(strict_error));
+
+            let vocabulary = schema.relationship_vocabulary()?;
+            assert_eq!(vocabulary.index.entries.keys().collect::<Vec<_>>(), [&name]);
+            assert_eq!(vocabulary.index.entries[&name].len(), 1);
+            let [undetermined] = vocabulary.undetermined else {
+                panic!("one undetermined member: {:?}", vocabulary.undetermined)
+            };
+            assert!(super::super::same_definition(
+                &undetermined.contribution.member,
+                &defective.into()
+            )?);
+            assert_eq!(undetermined.source.occurrences(), sources);
+            assert_eq!(
+                matches!(
+                    undetermined.contribution.source_collection,
+                    CoreRelationshipTypeName::InstanceRelationships
+                ),
+                declared
+            );
+            // The partial view never relaxes a later strict request.
+            assert!(schema.name_index(EffectiveVocabulary::Relationships).is_err_and(strict_error));
+            assert_eq!(probe.finish().0.get("name_index_builds"), Some(&1));
+        }
         Ok(())
     }
 

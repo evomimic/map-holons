@@ -778,7 +778,11 @@ fn assess_candidate(
             subject.key_claim.as_ref(),
             values,
             binding_roles,
-            subject.universal_contract.as_deref(),
+            subjects::SubjectMinimums::new(
+                &subject.subject,
+                subject.is_descriptor,
+                subject.universal_contract.as_deref(),
+            ),
             collector,
             packages,
             interpretation,

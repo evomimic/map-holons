@@ -11,6 +11,7 @@ use holons_core::descriptors::{
         ConfigurationDiagnosis, ConstraintConfiguration, ConstraintInterpretation,
         ConstraintParameters, ConstraintTypeDefect,
     },
+    RelationshipEndpoint,
 };
 use holons_core::{
     core_shared_objects::transactions::TransactionContext, ContractContributions,
@@ -273,8 +274,45 @@ impl DescriptorPackages {
                     ]);
                 }
                 RelationshipMember => {
-                    diagnoses.get(&reference)?;
-                    edges.extend([R::Extends, R::SourceType, R::TargetType]);
+                    let diagnosis = diagnoses.get(&reference)?;
+                    // Kind checks read designations throughout the diagnosed lineage.
+                    for member in &diagnosis.lineage {
+                        if content_seen.insert(DefinitionIdentity::for_reference(member, context)?)
+                        {
+                            if let HolonReference::Smart(saved) = member {
+                                content.push(crate::assessment::phases::observe_operation(
+                                    observer,
+                                    "ContentRetention",
+                                    "SavedContent",
+                                    || saved.retain_content(),
+                                )?);
+                            }
+                        }
+                    }
+                    // Contract checks stop at a lineage that cannot be traversed.
+                    if !diagnosis.is_untraversable() {
+                        let endpoints = crate::assessment::phases::observe_operation(
+                            observer,
+                            "EndpointDeclarations",
+                            role.label(),
+                            || diagnoses.prepare_structural_endpoints(&reference),
+                        )?;
+                        for (endpoint, resolution) in
+                            RelationshipEndpoint::ALL.into_iter().zip(endpoints)
+                        {
+                            let edge = endpoint.relationship().as_relationship_name().to_string();
+                            let demand = edge_demand.entry((role.label(), edge)).or_default();
+                            demand.0 += 1;
+                            demand.1 += resolution.occurrences();
+                        }
+                        // Endpoint types need no descriptor product, only a diagnosed lineage.
+                        crate::assessment::phases::observe_operation(
+                            observer,
+                            "EndpointClassification",
+                            role.label(),
+                            || diagnoses.relationship_endpoints(&reference),
+                        )?;
+                    }
                 }
                 Evidence => {
                     diagnoses.get(&reference)?;
@@ -505,33 +543,23 @@ impl DescriptorPackages {
                             role.label(),
                         );
                         if defines_instances {
-                            for ancestor in &schema.lineage {
-                                if let HolonReference::Smart(saved) = ancestor {
-                                    saved.prepare_relationships(&[
-                                        R::SourceOf.as_relationship_name()
-                                    ])?;
+                            let candidates = schema.prepare_navigation(&mut |member| {
+                                diagnoses.prepare_navigation_source(member)
+                            })?;
+                            // Declared members have their own preparation role.
+                            for candidate in candidates {
+                                if !matches!(candidate.source_collection, R::SourceOf) {
+                                    continue;
                                 }
-                                for member in targets(ancestor, R::SourceOf)? {
-                                    if let HolonReference::Smart(saved) = &member {
-                                        if content_seen.insert(DefinitionIdentity::for_reference(
-                                            &member, context,
-                                        )?) {
-                                            content.push(saved.retain_content()?);
-                                        }
-                                        saved.prepare_relationships(&[
-                                            R::SourceType.as_relationship_name()
-                                        ])?;
+                                if let HolonReference::Smart(saved) = &candidate.member {
+                                    if content_seen.insert(DefinitionIdentity::for_reference(
+                                        &candidate.member,
+                                        context,
+                                    )?) {
+                                        content.push(saved.retain_content()?);
                                     }
-                                    pending.push_back((member, Evidence));
                                 }
-                            }
-                            // Declared navigation candidates also need endpoint applicability.
-                            for entry in schema.contributions(R::InstanceRelationships) {
-                                if let HolonReference::Smart(saved) = &entry.member {
-                                    saved.prepare_relationships(&[
-                                        R::SourceType.as_relationship_name()
-                                    ])?;
-                                }
+                                pending.push_back((candidate.member.clone(), Evidence));
                             }
                         }
                         drop(navigation);
@@ -548,9 +576,7 @@ impl DescriptorPackages {
                             let _ = schema.name_index(vocabulary);
                         }
                         if defines_instances {
-                            let _ = schema.name_index(
-                                holons_core::descriptors::EffectiveVocabulary::Relationships,
-                            );
+                            let _ = schema.relationship_vocabulary();
                         }
                         drop(indexes);
                         for entry in schema.contributions(R::InstanceProperties) {
@@ -652,8 +678,8 @@ impl DescriptorPackages {
                     .or_default();
                 demand.0 += 1;
                 demand.1 += members.len();
-                // Endpoint/applicability checks consume exact identities, not target content.
-                if matches!(edge, R::SourceType | R::TargetType | R::ApplicableToDescriptorTypes) {
+                // Applicability checks consume exact identities, not target content.
+                if matches!(edge, R::ApplicableToDescriptorTypes) {
                     continue;
                 }
                 let next = match (role, &edge) {
@@ -674,7 +700,6 @@ impl DescriptorPackages {
                     (Schema, R::DependsOn) => Schema,
                     (Constraint, R::DescribedBy) => ConstraintType,
                     (ConstraintType, R::Extends) => ConstraintType,
-                    (RelationshipMember, R::Extends) => RelationshipMember,
                     _ => Retained,
                 };
                 pending.extend(members.into_iter().map(|r| (r, next)));

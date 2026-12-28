@@ -61,7 +61,11 @@ impl SmartReference {
     }
 
     /// Prepares explicit saved membership demand using this reference's bound cache.
-    pub fn prepare_relationships(&self, names: &[RelationshipName]) -> Result<(), HolonError> {
+    /// Returns the memberships so that uncached ones need no second read.
+    pub fn prepare_relationships(
+        &self,
+        names: &[RelationshipName],
+    ) -> Result<crate::RelationshipMap, HolonError> {
         self.is_accessible(AccessType::Read)?;
         self.space_read_handle.prepare_relationships(&self.holon_id, names)
     }

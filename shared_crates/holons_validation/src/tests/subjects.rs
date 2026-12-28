@@ -23,7 +23,7 @@ fn select_title_value_type(fixture: &mut Fixture, key: &str) -> Result<(), Holon
 }
 
 /// Builds an abstract descriptor's meta-contract, including its authored structural edges.
-fn declare_abstract_property(fixture: &mut Fixture) -> Result<(), HolonError> {
+pub(super) fn declare_abstract_property(fixture: &mut Fixture) -> Result<(), HolonError> {
     fixture.link(
         "HolonType.TypeDescriptor",
         CoreRelationshipTypeName::DescribedBy,
@@ -35,15 +35,22 @@ fn declare_abstract_property(fixture: &mut Fixture) -> Result<(), HolonError> {
         CoreRelationshipTypeName::Extends,
         "MetaHolonType.MetaTypeDescriptor",
     )?;
+    // As in Core, these are required universal properties with a default.
     for name in ["IsAbstractType", "DefinesInstanceTypeKind"] {
         let key = format!("{name}.PropertyType");
         fixture
             .node(&key)?
             .with_property_value("TypeName", name)?
+            .with_property_value("IsValueRequired", true)?
+            .with_property_value("DefaultValue", false)?
             .with_property_value("DefinesInstanceTypeKind", false)?;
         fixture.link(&key, CoreRelationshipTypeName::Extends, "PropertyType.TypeDescriptor")?;
         fixture.link(&key, CoreRelationshipTypeName::ValueType, "BooleanValueType.ValueType")?;
-        fixture.link("AbstractMetaType", CoreRelationshipTypeName::InstanceProperties, &key)?;
+        fixture.link(
+            "MetaTypeDescriptor.HolonType",
+            CoreRelationshipTypeName::InstanceProperties,
+            &key,
+        )?;
     }
     for key in ["Title.PropertyType", "Key.PropertyType"] {
         fixture.link("AbstractMetaType", CoreRelationshipTypeName::InstanceProperties, key)?;
@@ -74,7 +81,9 @@ fn declare_abstract_property(fixture: &mut Fixture) -> Result<(), HolonError> {
     Ok(())
 }
 
-fn abstract_subject(fixture: &Fixture) -> Result<holons_core::StagedReference, HolonError> {
+pub(super) fn abstract_subject(
+    fixture: &Fixture,
+) -> Result<holons_core::StagedReference, HolonError> {
     let mut input = fixture.context.mutation().new_holon(Some("abstract-subject".into()))?;
     input.add_related_holons(
         CoreRelationshipTypeName::Extends,
@@ -3070,12 +3079,19 @@ fn universal_membership_uses_identity_even_when_category_members_have_the_same_n
         &fixture.context,
         &fixture.nodes["MetaTypeDescriptor.HolonType"],
     )?;
-    assert!(!contract.enforce_minimum(
-        &subject.clone().into(),
-        true,
-        &fixture.nodes["Title.PropertyType"]
-    )?);
-    assert!(contract.enforce_minimum(&subject.into(), true, &fixture.nodes["UniversalTitle"])?);
+    let subject = subject.into();
+    for (member, expected) in [
+        ("Title.PropertyType", holons_core::MemberMinimumApplicability::Exempt),
+        ("UniversalTitle", holons_core::MemberMinimumApplicability::Applies),
+    ] {
+        assert_eq!(
+            contract.member_minimum_applicability(
+                &holons_core::SubjectAbstractness::new(&subject, true),
+                &fixture.nodes[member],
+            )?,
+            expected
+        );
+    }
     Ok(())
 }
 
@@ -3203,10 +3219,15 @@ fn mixed_meta_type_definitions_keep_separate_universal_contracts() -> Result<(),
     // occur in the second governing lineage; the nearest role member must win.
     let successor = fixture.stage_update_of_with("MetaTypeDescriptor.HolonType", |model| {
         let mut relationships = model.relationships.as_ref().unwrap().clone_for_staged()?;
-        relationships = super::support::without_relationship(
-            &relationships,
-            &CoreRelationshipTypeName::Extends.as_relationship_name(),
-        )?;
+        // Its own universal properties would repeat those inherited from the predecessor.
+        for replaced in
+            [CoreRelationshipTypeName::Extends, CoreRelationshipTypeName::InstanceProperties]
+        {
+            relationships = super::support::without_relationship(
+                &relationships,
+                &replaced.as_relationship_name(),
+            )?;
+        }
         relationships.add_related_holons_with_keys(
             CoreRelationshipTypeName::Extends.as_relationship_name(),
             vec![(fixture.nodes["AbstractMetaType"].clone(), None)],
@@ -3346,8 +3367,26 @@ fn lossless_projection_leaves_all_four_name_vocabularies_for_commit_validation(
         fixture.node(key)?.with_property_value(type_names::CorePropertyTypeName::TypeName, key)?;
         fixture.link(key, CoreRelationshipTypeName::Extends, parent)?;
     }
-    fixture.link("ProjectionRelationship", CoreRelationshipTypeName::SourceType, "Contract")?;
-    fixture.link("ProjectionRelationship", CoreRelationshipTypeName::TargetType, "Contract")?;
+    // Each vocabulary has two distinct claimants of one name, and one repeated declaration.
+    for (alias, member, parent) in [
+        ("AliasRelationship", "ProjectionRelationship", "RelationshipType.TypeDescriptor"),
+        ("AliasDance", "ProjectionDance", "DanceType.HolonType"),
+        ("AliasCommand", "ProjectionCommand", "CommandType.HolonType"),
+    ] {
+        fixture.node(alias)?.with_property_value("TypeName", member)?;
+        fixture.link(alias, CoreRelationshipTypeName::Extends, parent)?;
+    }
+    for key in ["ProjectionRelationship", "AliasRelationship"] {
+        fixture.link(key, CoreRelationshipTypeName::SourceType, "Contract")?;
+        fixture.link(key, CoreRelationshipTypeName::TargetType, "Contract")?;
+    }
+    for (collection, alias) in [
+        (CoreRelationshipTypeName::InstanceRelationships, "AliasRelationship"),
+        (CoreRelationshipTypeName::AffordsDance, "AliasDance"),
+        (CoreRelationshipTypeName::AffordsCommand, "AliasCommand"),
+    ] {
+        fixture.link("Contract", collection, alias)?;
+    }
     for (collection, member) in [
         (CoreRelationshipTypeName::InstanceRelationships, "ProjectionRelationship"),
         (CoreRelationshipTypeName::AffordsDance, "ProjectionDance"),
@@ -3366,17 +3405,24 @@ fn lossless_projection_leaves_all_four_name_vocabularies_for_commit_validation(
     let mut products = DescriptorRuleProducts::new(fixture.diagnoses());
     products.prepare_effective_schema(&projection, &roots)?;
     assert_eq!(fixture.saved_key_lookup_reads(), keyed_reads);
-    let findings = emit_descriptor_product_rule(
-        &mut fixture,
-        CoreValidationRuleName::UniqueSemanticMemberNames,
-        &products,
-        &subject,
-    )?;
-    for namespace in ["property", "relationship", "dance", "command"] {
-        assert!(
-            findings.iter().any(|finding| finding.message.contains(namespace)),
-            "missing {namespace} conflict: {findings:?}"
-        );
+    for (rule, labels) in [
+        (
+            CoreValidationRuleName::UniqueSemanticMemberNames,
+            ["property", "relationship", "dance", "command"],
+        ),
+        (
+            CoreValidationRuleName::NoInheritedMemberRedeclaration,
+            ["property", "relationship", "AffordsDance", "AffordsCommand"],
+        ),
+    ] {
+        let findings = emit_descriptor_product_rule(&mut fixture, rule, &products, &subject)?;
+        assert_eq!(findings.len(), labels.len(), "{findings:#?}");
+        for label in labels {
+            assert!(
+                findings.iter().any(|finding| finding.message.contains(label)),
+                "missing {label} for {rule:?}: {findings:#?}"
+            );
+        }
     }
     Ok(())
 }
@@ -4564,6 +4610,49 @@ fn fixed_saved_membership_including_absence_rejects_reconstructed_updates() -> R
                 &report.violations[0].kind,
                 CommitValidationViolationKind::RuleViolation { code } if code == "FixedMembershipChanged"
             ));
+        }
+    }
+    Ok(())
+}
+
+/// A repeated declaration of one definition is a contract finding. It neither makes the
+/// member ambiguous nor assesses it twice.
+#[test]
+fn repeated_declaration_is_a_finding_and_members_are_assessed_once() -> Result<(), HolonError> {
+    for saved in [false, true] {
+        for repeated_on in ["Contract", "HolonType.TypeDescriptor"] {
+            let mut fixture = readiness_fixture()?;
+            fixture.link(
+                repeated_on,
+                CoreRelationshipTypeName::InstanceProperties,
+                "Title.PropertyType",
+            )?;
+            let fixture = if saved { fixture.saved_snapshot()? } else { fixture };
+            let subject = fixture.staged_subject("governed")?;
+            let mut candidates = vec![subject.clone()];
+            if !saved {
+                let HolonReference::Staged(contract) = fixture.nodes["Contract"].clone() else {
+                    unreachable!()
+                };
+                candidates.push(contract);
+            }
+            let report = assess_commit_candidates(&fixture.context, &candidates)?.report;
+            let path = subject.full_reference_id_string();
+            let presence = report.violations.iter().filter(|finding| {
+                matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "DS-PROP-001")
+                    && matches!(&finding.subject, ValidationSubjectPath::Property { holon_identity, .. } if holon_identity == &path)
+            });
+            assert_eq!(presence.count(), 1, "{saved} {repeated_on}: {report:#?}");
+            let expected = match (saved, repeated_on) {
+                (true, _) => "Saved governing contract has invalid effective member definitions",
+                (false, "Contract") => "is declared more than once on",
+                (false, _) => "was declared on both",
+            };
+            assert_eq!(
+                report.violations.iter().filter(|f| f.message.contains(expected)).count(),
+                1,
+                "{saved} {repeated_on}: {report:#?}"
+            );
         }
     }
     Ok(())

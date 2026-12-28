@@ -194,7 +194,7 @@ impl HolonCacheAccess for CacheRequestRouter {
         &self,
         source: &HolonId,
         names: &[RelationshipName],
-    ) -> Result<(), HolonError> {
+    ) -> Result<RelationshipMap, HolonError> {
         match Self::get_request_route(source, &self.cache_routing_policy)? {
             ServiceRoute::Local => self
                 .local_cache_manager

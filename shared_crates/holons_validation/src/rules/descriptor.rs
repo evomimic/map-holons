@@ -10,8 +10,8 @@ use base_types::BaseValue;
 use core_types::{CommitValidationViolationKind, HolonError};
 use holons_core::{
     descriptors::{
-        same_definition, ContractContributions, DescriptorKindSemantics, ExtendsLineageDefect,
-        KindResolutionError, StructuralPrerequisites,
+        same_definition, ContractContributions, DescriptorKindSemantics, EndpointDefect,
+        ExtendsLineageDefect, KindResolutionError, RelationshipEndpoint, StructuralPrerequisites,
     },
     HolonReference, ReadableHolon,
 };
@@ -308,12 +308,13 @@ impl DescriptorRuleProducts {
     ///
     /// DS-CONTRACT-003 covers these structural fields: required singular `TypeName` on
     /// each member; required singular `ValueType` on property members; and
-    /// required singular `SourceType` and `TargetType` on relationship members.
+    /// required singular `SourceType` and `TargetType` on relationship members, each
+    /// selecting a structurally valid descriptor, whether abstract or concrete.
     /// Optional scalar fields are singular by the property map representation.
     /// Constraint declaration configuration is checked by the Schema-scoped
     /// constraint declaration assessment, not here.
-    /// Default/key/value policies continue in C3; inverse, endpoint, collection,
-    /// and governed occurrence policies continue in C4.
+    /// This establishes only that members can be interpreted. Default, key, value, inverse,
+    /// endpoint compatibility, collection and occurrence policies are assessed elsewhere.
     pub fn prepare_contract(
         &mut self,
         contributions: &ContractContributions,
@@ -330,14 +331,7 @@ impl DescriptorRuleProducts {
         let mut interpretation = ContractInterpretation::default();
         self.prepare_namespace(
             &contributions.properties,
-            &MemberNamespace {
-                name: "property",
-                expected_kind: CoreDefinitionRole::PropertyType,
-                required_edges: &[(
-                    CoreRelationshipTypeName::ValueType,
-                    Some(CoreDefinitionRole::ValueType),
-                )],
-            },
+            &MemberNamespace { name: "property", expected_kind: CoreDefinitionRole::PropertyType },
             kind_roots,
             &mut interpretation,
         )?;
@@ -346,10 +340,6 @@ impl DescriptorRuleProducts {
             &MemberNamespace {
                 name: "relationship",
                 expected_kind: CoreDefinitionRole::DeclaredRelationshipType,
-                required_edges: &[
-                    (CoreRelationshipTypeName::SourceType, None),
-                    (CoreRelationshipTypeName::TargetType, None),
-                ],
             },
             kind_roots,
             &mut interpretation,
@@ -405,35 +395,64 @@ impl DescriptorRuleProducts {
             {
                 continue;
             }
-            let index = projection.name_index(vocabulary)?;
+            let index = if matches!(vocabulary, EffectiveVocabulary::Relationships) {
+                let navigation = projection.relationship_vocabulary()?;
+                self.report_undetermined_navigation(navigation.undetermined);
+                navigation.index
+            } else {
+                projection.name_index(vocabulary)?
+            };
             let mut named_entries = index.entries.iter().collect::<Vec<_>>();
             named_entries.sort_by(|left, right| left.0.cmp(right.0));
             for (name, occurrences) in &named_entries {
-                if occurrences.len() > 1 {
-                    let origins = occurrences
-                        .iter()
-                        .map(|entry| {
-                            format!(
-                                "{} at local position {}",
-                                entry.declared_on.reference_id_string(),
-                                entry.local_position
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    self.violation(
-                        UniqueSemanticMemberNames,
-                        format!(
-                            "Effective {} name {} has {} declaration occurrences: {}.",
-                            vocabulary.label(),
-                            name,
-                            occurrences.len(),
-                            origins
-                        ),
-                    );
+                // Repeating one definition is a redeclaration, not a name collision.
+                let mut definitions = std::collections::HashSet::new();
+                let mut claimants = Vec::new();
+                for entry in occurrences.iter() {
+                    if definitions.insert(self.diagnoses.identity(&entry.member)?) {
+                        claimants.push(entry);
+                    }
                 }
+                // `prepare_namespace` has already compared declared relationships with each
+                // other. Navigation adds only the collisions of members it discovered.
+                let already_reported = matches!(vocabulary, EffectiveVocabulary::Relationships)
+                    && claimants.iter().all(|entry| {
+                        !matches!(entry.source_collection, CoreRelationshipTypeName::SourceOf)
+                    });
+                if claimants.len() < 2 || already_reported {
+                    continue;
+                }
+                let origins = claimants
+                    .iter()
+                    .map(|entry| {
+                        format!(
+                            "{} declared on {} at local position {}",
+                            entry.member.reference_id_string(),
+                            entry.declared_on.reference_id_string(),
+                            entry.local_position
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                self.violation(
+                    UniqueSemanticMemberNames,
+                    format!(
+                        "Effective {} name {} is claimed by {} distinct definitions: {}.",
+                        vocabulary.label(),
+                        name,
+                        claimants.len(),
+                        origins
+                    ),
+                );
             }
             for entry in &index.unnamed {
+                // `prepare_namespace` has already reported unnamed declared relationships.
+                if matches!(
+                    entry.source_collection,
+                    CoreRelationshipTypeName::InstanceRelationships
+                ) {
+                    continue;
+                }
                 self.violation(WellFormedEffectiveMemberDefinitions, format!("Effective {} member {} at {} position {} requires a non-empty string TypeName.", vocabulary.label(), entry.member.reference_id_string(), entry.declared_on.reference_id_string(), entry.local_position));
             }
             if matches!(vocabulary, EffectiveVocabulary::Relationships) {
@@ -487,10 +506,35 @@ impl DescriptorRuleProducts {
         Ok(interpretation)
     }
 
+    /// An unusable source declaration on a member outside the declared contract leaves name
+    /// uniqueness unestablished. It is not a defect of this contract's own members, whose
+    /// endpoints `prepare_namespace` has already checked.
+    fn report_undetermined_navigation(
+        &mut self,
+        undetermined: &[holons_core::descriptors::UndeterminedNavigation],
+    ) {
+        for entry in undetermined {
+            let candidate = &entry.contribution;
+            if !matches!(candidate.source_collection, CoreRelationshipTypeName::SourceOf) {
+                continue;
+            }
+            self.unresolved(
+                CoreValidationRuleName::UniqueSemanticMemberNames,
+                format!(
+                    "Cannot establish whether relationship {}, indexed on {} at local position {}, belongs to the effective navigation vocabulary: it requires exactly one SourceType target; found {}.",
+                    candidate.member.reference_id_string(),
+                    candidate.declared_on.reference_id_string(),
+                    candidate.local_position,
+                    entry.source.occurrences()
+                ),
+            );
+        }
+    }
+
     fn prepare_namespace(
         &mut self,
         contributions: &[holons_core::EffectiveRelationshipMember],
-        definition: &MemberNamespace<'_>,
+        definition: &MemberNamespace,
         kind_roots: &DescriptorKindSemantics,
         interpretation: &mut ContractInterpretation,
     ) -> Result<(), HolonError> {
@@ -509,16 +553,27 @@ impl DescriptorRuleProducts {
                 }
             }
             if let Some(first_owner) = first_owner {
-                if !same_definition(first_owner, &declared_on)? {
-                    self.violation(NoInheritedMemberRedeclaration, format!(
-                        "Inherited {namespace} member {} was declared on both {} and {}; remove the later contribution.",
-                        member.reference_id_string(),
+                let repetition = if same_definition(first_owner, &declared_on)? {
+                    format!(
+                        "is declared more than once on {}; remove the repeated declaration",
+                        declared_on.reference_id_string()
+                    )
+                } else {
+                    format!(
+                        "was declared on both {} and {}; remove the later contribution",
                         first_owner.reference_id_string(),
                         declared_on.reference_id_string()
-                    ));
-                }
+                    )
+                };
+                self.violation(
+                    NoInheritedMemberRedeclaration,
+                    format!(
+                        "Effective {namespace} member {} {repetition}.",
+                        member.reference_id_string()
+                    ),
+                );
                 // Name collisions require distinct member definitions; this identity's
-                // inherited redeclaration was assessed above.
+                // repetition was reported above.
                 continue;
             }
             prior_members.push((member.clone(), declared_on.clone()));
@@ -574,33 +629,96 @@ impl DescriptorRuleProducts {
                 if matches!(definition.expected_kind, CoreDefinitionRole::PropertyType) {
                     interpretation.unusable_properties.insert(self.diagnoses.identity(&member)?);
                 }
-                if self.diagnose(&member)?.defects.iter().any(|defect| {
-                    matches!(
-                        defect,
-                        ExtendsLineageDefect::Cycle { .. }
-                            | ExtendsLineageDefect::MultipleParents { .. }
-                    )
-                }) {
+                if self.diagnose(&member)?.is_untraversable() {
                     continue;
                 }
             }
-            for (edge, target_kind) in definition.required_edges {
-                let targets = self.require_one_target(&member, edge.clone(), namespace)?;
-                let mut usable = targets.len() == 1;
-                if let (Some(expected), [target]) = (target_kind, targets.as_slice()) {
-                    usable &= self.check_member_kind(
+            if matches!(definition.expected_kind, CoreDefinitionRole::PropertyType) {
+                let edge = CoreRelationshipTypeName::ValueType;
+                let targets = crate::assessment::support::targets(&member, edge.clone())?;
+                self.require_one_target(&member, edge.clone(), namespace, targets.len());
+                let usable = match targets.as_slice() {
+                    [target] => self.check_member_kind(
                         target,
-                        *expected,
+                        CoreDefinitionRole::ValueType,
                         &format!("{namespace} {} target", edge.as_relationship_name()),
                         kind_roots,
-                    )?;
-                }
-                if matches!(definition.expected_kind, CoreDefinitionRole::PropertyType) && !usable {
+                    )?,
+                    _ => false,
+                };
+                if !usable {
                     interpretation.unusable_values.insert(self.diagnoses.identity(&member)?);
+                }
+            } else {
+                // Navigation evidence never stands in for a member's authored endpoints.
+                let endpoints = self.diagnoses.relationship_endpoints(&member)?;
+                for endpoint in RelationshipEndpoint::ALL {
+                    // Checks that consume a defective endpoint must stop at this guard;
+                    // the member's other checks are independent of it.
+                    if let Err(defect) = endpoints.endpoint(endpoint).usable() {
+                        self.report_endpoint_defect(&member, &declared_on, endpoint, defect);
+                    }
                 }
             }
         }
         Ok(())
+    }
+
+    /// DS-CONTRACT-003 requires each authored endpoint to select one valid descriptor.
+    fn report_endpoint_defect(
+        &mut self,
+        member: &HolonReference,
+        declared_on: &HolonReference,
+        endpoint: RelationshipEndpoint,
+        defect: &EndpointDefect,
+    ) {
+        let (declaration, reason) = match defect {
+            EndpointDefect::Missing => {
+                return self.require_one_target(member, endpoint.relationship(), "relationship", 0)
+            }
+            EndpointDefect::Ambiguous(declarations) => {
+                return self.require_one_target(
+                    member,
+                    endpoint.relationship(),
+                    "relationship",
+                    declarations.len(),
+                )
+            }
+            EndpointDefect::NotDescriptor(declaration) => {
+                (declaration, "it is not a descriptor".to_string())
+            }
+            EndpointDefect::UnusableLineage(declaration, diagnosis) => {
+                let reasons: Vec<_> = diagnosis
+                    .defects
+                    .iter()
+                    .map(|defect| match defect {
+                        ExtendsLineageDefect::MultipleParents { subject, count } => {
+                            format!("{} has {count} parents", subject.reference_id_string())
+                        }
+                        ExtendsLineageDefect::Cycle { repeated_descriptor, .. } => {
+                            format!("it repeats {repeated_descriptor}")
+                        }
+                        ExtendsLineageDefect::WrongTermination { terminal } => {
+                            format!("it terminates at {}", terminal.reference_id_string())
+                        }
+                        ExtendsLineageDefect::RootHasParent => {
+                            "its TypeDescriptor root has a parent".into()
+                        }
+                    })
+                    .collect();
+                (declaration, format!("its Extends lineage is unusable ({})", reasons.join("; ")))
+            }
+        };
+        self.violation(
+            CoreValidationRuleName::WellFormedEffectiveMemberDefinitions,
+            format!(
+                "Effective relationship member {} declared on {} requires a descriptor as its {} target; {} cannot be used because {reason}.",
+                member.reference_id_string(),
+                declared_on.reference_id_string(),
+                endpoint.relationship().as_relationship_name(),
+                declaration.reference.reference_id_string(),
+            ),
+        );
     }
 
     fn require_one_target(
@@ -608,28 +726,18 @@ impl DescriptorRuleProducts {
         member: &HolonReference,
         relationship: CoreRelationshipTypeName,
         namespace: &str,
-    ) -> Result<Vec<HolonReference>, HolonError> {
-        let targets = if matches!(relationship, CoreRelationshipTypeName::ValueType) {
-            crate::assessment::support::targets(member, relationship.clone())?
-        } else {
-            self.diagnose(member)?
-                .encountered_relationship_targets(relationship.clone())?
-                .into_iter()
-                .map(|contribution| contribution.member)
-                .collect()
-        };
-        if targets.len() != 1 {
+        found: usize,
+    ) {
+        if found != 1 {
             self.violation(
                 CoreValidationRuleName::WellFormedEffectiveMemberDefinitions,
                 format!(
-                    "Effective {namespace} member {} requires exactly one {} target; found {}.",
+                    "Effective {namespace} member {} requires exactly one {} target; found {found}.",
                     member.reference_id_string(),
                     relationship.as_relationship_name(),
-                    targets.len()
                 ),
             );
         }
-        Ok(targets)
     }
 
     fn check_member_kind(
@@ -722,10 +830,8 @@ impl DescriptorRuleProducts {
     }
 }
 
-/// Required structural edges and any kind policy for their selected targets.
-/// Endpoint compatibility is deliberately absent: it belongs to C4.
-struct MemberNamespace<'a> {
+/// One effective member collection and the descriptor category its members must have.
+struct MemberNamespace {
     name: &'static str,
     expected_kind: CoreDefinitionRole,
-    required_edges: &'a [(CoreRelationshipTypeName, Option<CoreDefinitionRole>)],
 }

@@ -275,7 +275,7 @@ impl HolonCacheAccess for HolonCacheManager {
         &self,
         source: &HolonId,
         names: &[RelationshipName],
-    ) -> Result<(), HolonError> {
+    ) -> Result<RelationshipMap, HolonError> {
         let cache = self
             .relationship_cache
             .read()

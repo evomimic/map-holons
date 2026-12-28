@@ -18,8 +18,9 @@ use core_types::{
 use holons_core::{
     core_shared_objects::transactions::TransactionContext, descriptors::resolve_describing_type,
     ContractContributions, DefinitionIdentity, DescribingTypeResolution, Descriptor,
-    EffectiveRelationshipMember, HolonReference, PropertyDescriptor, ReadableHolon,
-    UniversalDescriptorContract, ValueDescriptor, ValueDescriptorKind,
+    EffectiveRelationshipMember, HolonReference, MemberMinimumApplicability, PropertyDescriptor,
+    ReadableHolon, SubjectAbstractness, UniversalDescriptorContract, ValueDescriptor,
+    ValueDescriptorKind,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -323,14 +324,20 @@ pub(crate) fn assess_holon(
     key_claim: Option<&crate::assessment::key_evidence::KeyClaim>,
     values: &ValueValidationContext,
     roles: &BindingRoleMemo,
-    universal: Option<&UniversalDescriptorContract>,
+    mut minimums: SubjectMinimums<'_>,
     collector: &mut ValidationCollector,
     packages: &crate::assessment::descriptor_package::DescriptorPackages,
     interpretation: &crate::rules::descriptor::ContractInterpretation,
 ) -> Result<(), HolonError> {
     let mut names = HashSet::new();
     let mut properties = Vec::new();
+    let mut assessed = HashSet::new();
     for member in &contributions.properties {
+        // Contract checks report a repeated declaration; it is still one member.
+        let identity = DefinitionIdentity::for_reference(&member.member, &values.context)?;
+        if !assessed.insert(identity.clone()) {
+            continue;
+        }
         let property = PropertyDescriptor::from_holon(member.member.clone());
         let name = property.property_name()?;
         if !names.insert(name.clone()) {
@@ -338,7 +345,7 @@ pub(crate) fn assess_holon(
                 "Ambiguous property {name} passed the contract guard"
             )));
         }
-        properties.push((name, property));
+        properties.push((name, property, identity));
     }
     let subject_path = path(subject);
     let diagnosis = packages.diagnoses.get(subject)?;
@@ -412,8 +419,7 @@ pub(crate) fn assess_holon(
             );
         }
     }
-    for (name, property) in properties {
-        let identity = DefinitionIdentity::for_reference(property.holon(), &values.context)?;
+    for (name, property, identity) in properties {
         if interpretation.unusable_properties.contains(&identity) {
             blocked(
                 collector,
@@ -428,7 +434,7 @@ pub(crate) fn assess_holon(
             &property,
             values,
             roles,
-            universal,
+            &mut minimums,
             collector,
             packages,
             !interpretation.unusable_values.contains(&identity),
@@ -436,7 +442,73 @@ pub(crate) fn assess_holon(
         // Each property consumes its exact prepared definition.
         result?;
     }
+    minimums.report(bindings, &subject_path, collector);
     Ok(())
+}
+
+/// Minimum applicability shared by one subject's absent members. Only the minimum consumes
+/// it, so every other check on those members proceeds independently.
+pub(crate) struct SubjectMinimums<'a> {
+    /// Absent for ordinary holons and descriptors without a meta-type role, which get no
+    /// abstract exemption.
+    universal: Option<&'a UniversalDescriptorContract>,
+    abstractness: SubjectAbstractness<'a>,
+    /// Absent members whose minimum cannot be assessed.
+    unestablished: Vec<String>,
+}
+
+impl<'a> SubjectMinimums<'a> {
+    /// Consumes the subject's prepared classification and universal contract.
+    pub fn new(
+        subject: &'a HolonReference,
+        is_descriptor: bool,
+        universal: Option<&'a UniversalDescriptorContract>,
+    ) -> Self {
+        Self {
+            universal,
+            abstractness: SubjectAbstractness::new(subject, is_descriptor),
+            unestablished: Vec::new(),
+        }
+    }
+
+    fn applicability(
+        &self,
+        member: &HolonReference,
+    ) -> Result<MemberMinimumApplicability, HolonError> {
+        match self.universal {
+            Some(contract) => contract.member_minimum_applicability(&self.abstractness, member),
+            None => Ok(MemberMinimumApplicability::Applies),
+        }
+    }
+
+    /// Reports the one classification defect behind every unassessed minimum.
+    fn report(
+        &self,
+        bindings: &[PreparedBinding],
+        path: &ValidationSubjectPath,
+        collector: &mut ValidationCollector,
+    ) {
+        if self.abstractness.is_evaluated() {
+            collector.observations.abstractness_evaluations += 1;
+        }
+        let Some(defect) = self.abstractness.defect().filter(|_| !self.unestablished.is_empty())
+        else {
+            return;
+        };
+        let rule = CoreValidationRuleName::AbstractMemberMinimumEnforcement;
+        collector.observations.dispatched_rule_keys.insert(rule.as_str().into());
+        rule_finding(
+            collector,
+            rule,
+            attribution(bindings, rule),
+            path,
+            CommitValidationViolationKind::UnresolvedLocalDependency,
+            format!(
+                "Cannot establish whether absent members [{}] are required, because the descriptor's IsAbstractType is unusable: {defect}.",
+                self.unestablished.join(", ")
+            ),
+        );
+    }
 }
 
 fn assess_property(
@@ -445,7 +517,7 @@ fn assess_property(
     property: &PropertyDescriptor,
     values: &ValueValidationContext,
     roles: &BindingRoleMemo,
-    universal: Option<&UniversalDescriptorContract>,
+    minimums: &mut SubjectMinimums<'_>,
     collector: &mut ValidationCollector,
     packages: &crate::assessment::descriptor_package::DescriptorPackages,
     value_usable: bool,
@@ -464,27 +536,36 @@ fn assess_property(
         collector,
         packages,
     )?;
-    let missing_required = value.is_none()
-        && match universal {
-            // Contracts are prepared only for diagnosed descriptor subjects.
-            Some(contract) => contract.enforce_minimum(subject, true, property.holon())?,
-            // Ordinary holons and descriptors without a meta-type role get no abstract exemption.
-            None => true,
-        }
-        && match packages.requiredness(property.holon())? {
-            Ok(required) => required,
-            Err(reason) => {
-                finding(
-                    collector,
-                    CommitValidationViolationKind::UnresolvedLocalDependency,
-                    None,
-                    &path,
-                    Some(property.holon().reference_id_string()),
-                    format!("Requiredness is unusable: {reason}"),
-                );
-                false
+    // Requiredness matters only while an absent member's minimum may apply.
+    let applicability = match value {
+        Some(_) => None,
+        None => Some(minimums.applicability(property.holon())?),
+    };
+    let missing_required = match applicability {
+        None | Some(MemberMinimumApplicability::Exempt) => false,
+        Some(applicability) => {
+            let required = match packages.requiredness(property.holon())? {
+                Ok(required) => Some(required),
+                Err(reason) => {
+                    finding(
+                        collector,
+                        CommitValidationViolationKind::UnresolvedLocalDependency,
+                        None,
+                        &path,
+                        Some(property.holon().reference_id_string()),
+                        format!("Requiredness is unusable: {reason}"),
+                    );
+                    None
+                }
+            };
+            let unestablished = applicability == MemberMinimumApplicability::Unestablished;
+            // A member known to be optional has no minimum, whatever the subject is.
+            if unestablished && required != Some(false) {
+                minimums.unestablished.push(name.to_string());
             }
-        };
+            !unestablished && required == Some(true)
+        }
+    };
     let facts = PreparedRuleSubject::Property {
         missing_required,
         name: name.to_string(),

@@ -401,6 +401,7 @@ fn default_fixture() -> Result<Fixture, HolonError> {
         R::SourceType,
         "MetaTypeDescriptor.HolonType",
     )?;
+    fixture.ensure_extends("ConstraintType.HolonType", "HolonType.TypeDescriptor")?;
     fixture.link(
         "Constraints.CoreMetadataRelationship",
         R::TargetType,

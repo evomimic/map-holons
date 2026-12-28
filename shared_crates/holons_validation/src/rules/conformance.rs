@@ -300,8 +300,9 @@ pub(crate) fn assess_default_value_conformance(
     Ok(RuleOutcome::Continue)
 }
 
-/// Fixed traversal consults the abstract exemption only for per-member property minimums.
-/// Structural validity never consults it: NoDescriptor covers DescribedBy, schema ownership
+/// Records execution only. Subject traversal determines, for each absent property, whether
+/// its minimum applies, is exempt or cannot be established, and reports the last case under
+/// this rule whether or not it is bound. Structural validity never consults applicability: NoDescriptor covers DescribedBy, schema ownership
 /// covers ComponentOf, and lineage diagnoses cover Extends. Relationship minimums remain deferred.
 pub(crate) fn abstract_member_minimum_enforcement(
     invocation: ValidationInvocation<'_>,
