@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use core_types::{
     CommitValidationViolation, CommitValidationViolationKind, HolonError, ValidationSeverity,
@@ -6,7 +6,9 @@ use core_types::{
 };
 
 use crate::commitments::{declaring_identity, required_key};
+use crate::policy::ActivationDefect;
 use crate::ResolvedValidationBinding;
+use holons_core::{DefinitionIdentity, HolonReference};
 
 /// Coverage and publication evidence for report-only assessment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -38,6 +40,10 @@ pub struct ValidationObservations {
 pub struct ValidationCollector {
     violations: Vec<CommitValidationViolation>,
     pub(crate) observations: ValidationObservations,
+    /// Obligations whose own activation defect is already reported in this assessment.
+    reported_activation_defects: HashSet<DefinitionIdentity>,
+    /// Candidate and obligation pairs that already have an activation blocker.
+    reported_activation_blockers: HashSet<(String, DefinitionIdentity)>,
 }
 
 impl ValidationCollector {
@@ -123,6 +129,60 @@ impl CommitValidationReport {
     pub fn violation_count(&self) -> usize {
         self.violations.len()
     }
+}
+
+/// Reports a defective activation on the obligation itself, once per exact definition,
+/// however many Schema scopes or attachments reach it.
+pub(crate) fn invalid_activation(
+    collector: &mut ValidationCollector,
+    obligation: &HolonReference,
+    identity: DefinitionIdentity,
+    defect: &ActivationDefect,
+) {
+    if collector.reported_activation_defects.insert(identity) {
+        finding(
+            collector,
+            CommitValidationViolationKind::RuleViolation {
+                code: "InvalidObligationActivation".into(),
+            },
+            None,
+            &crate::assessment::support::path(obligation),
+            None,
+            format!("Obligation {}: {defect}.", obligation.reference_id_string()),
+        );
+    }
+}
+
+/// Blocks a subject that reaches a defective obligation, once per exact definition rather
+/// than once per property, value or array element.
+pub(crate) fn activation_blocker(
+    collector: &mut ValidationCollector,
+    subject: &ValidationSubjectPath,
+    obligation: &HolonReference,
+    identity: DefinitionIdentity,
+    rule_key: Option<String>,
+    declaring_descriptor: String,
+    defect: &ActivationDefect,
+) -> Result<(), HolonError> {
+    let holon_identity = crate::assessment::outcomes::subject_identity(subject)
+        .ok_or_else(|| {
+            HolonError::InvalidState("An obligation subject requires a holon identity".into())
+        })?
+        .to_string();
+    if collector.reported_activation_blockers.insert((holon_identity.clone(), identity)) {
+        finding(
+            collector,
+            CommitValidationViolationKind::UnresolvedLocalDependency,
+            rule_key,
+            &ValidationSubjectPath::Holon { holon_identity },
+            Some(declaring_descriptor.clone()),
+            format!(
+                "Obligation {} contributed by {declaring_descriptor} has unusable activation: {defect}.",
+                obligation.reference_id_string()
+            ),
+        );
+    }
+    Ok(())
 }
 
 pub(crate) fn finding(

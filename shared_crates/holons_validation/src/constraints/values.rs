@@ -3,7 +3,8 @@ use crate::assessment::descriptor_package::{
     AttachmentApplicability, DescriptorPackages, PreparedConstraint, PreparedConstraintParameters,
 };
 use crate::commitments::required_key;
-use crate::diagnostics::finding;
+use crate::diagnostics::{activation_blocker, finding};
+use crate::policy::{activation_defect, EnforcementPolicy};
 use crate::{
     ConstraintTypeKey, StaticConstraintEvaluator, StaticConstraintRegistry, SubjectLevel,
     ValidationCollector,
@@ -72,6 +73,20 @@ pub(crate) fn assess_subject_constraints<'p>(
                 continue;
             }
         };
+        if let Some(defect) = activation_defect(
+            EnforcementPolicy::Switchable,
+            packages.activation(&contribution.member)?,
+        ) {
+            activation_blocker(
+                collector,
+                path,
+                &contribution.member,
+                packages.diagnoses.identity(&contribution.member)?,
+                None,
+                contribution.declared_on.reference_id_string(),
+                &defect,
+            )?;
+        }
         let key = ConstraintTypeKey(required_key(constraint_type)?);
         if let Some(evaluator) = StaticConstraintRegistry::lookup(&key, level) {
             let PreparedConstraintParameters::Valid(parameters) = parameters else {

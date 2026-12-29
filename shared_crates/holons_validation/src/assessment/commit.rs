@@ -4,8 +4,9 @@ use crate::{
     assessment::schema_view::{OwnedCandidate, SchemaWorkset},
     assessment::subjects::{self, BindingRoleMemo, PreparedBinding},
     assessment::support::{blocked, path, targets},
-    diagnostics::finding,
+    diagnostics::{finding, invalid_activation},
     dispatch::SubjectLevel,
+    policy::{activation_defect, obligation_policy},
     rules::schema::{self, SchemaRuleProducts},
     CommitAssessment, CommitValidationReport, ConstraintDeclarationAssessment,
     DescriptorRuleProducts, ValidationCollector, ValidationObservations, ValueValidationContext,
@@ -15,7 +16,7 @@ use holons_core::{
     core_shared_objects::transactions::TransactionContext,
     descriptors::{resolve_describing_type, SchemaOwnershipKind},
     DefinitionIdentity, DescribingTypeResolution, DescriptorKindSemantics, HolonReference,
-    StagedReference, StructuralPrerequisites, UniversalDescriptorContract,
+    ReadableHolon, StagedReference, StructuralPrerequisites, UniversalDescriptorContract,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -327,7 +328,7 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
         })
         .collect();
     let package_subjects: Vec<_> = prepared.iter().map(|subject| subject.subject.clone()).collect();
-    let packages =
+    let mut packages =
         crate::assessment::descriptor_package::DescriptorPackages::construct_with_observer(
             context,
             &package_roots,
@@ -336,6 +337,10 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
             diagnoses,
             observer,
         )?;
+    // Unattached rules and key rules still declare their own activation.
+    for subject in prepared.iter().filter(|subject| subject.is_rule) {
+        packages.prepare_obligation(&subject.subject)?;
+    }
     crate::assessment::phases::observe_operation(observer, "SavedLifecycle", "Assessment", || {
         super::lifecycle::assess_updates(context, &updates, &packages, &mut collector)
     })?
@@ -596,6 +601,17 @@ impl<'candidates> ConstructedAssessment<'_, 'candidates> {
                 } else if subject.is_constraint {
                     orphan_declarations.assess_constraint(&subject.subject, &mut collector)?;
                 }
+            }
+        }
+        // Constraint declarations check their own activation. Other rules need no attachment.
+        for subject in prepared.iter().filter(|subject| subject.is_rule && !subject.is_constraint) {
+            let key = subject.subject.key()?.map(|key| key.to_string());
+            if let Some(defect) = activation_defect(
+                obligation_policy(key.as_deref()),
+                packages.activation(&subject.subject)?,
+            ) {
+                let identity = DefinitionIdentity::for_reference(&subject.subject, context)?;
+                invalid_activation(&mut collector, &subject.subject, identity, &defect);
             }
         }
         route_definition_findings(

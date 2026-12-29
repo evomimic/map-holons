@@ -13,4 +13,5 @@ mod support;
 
 mod enum_default_conformance;
 
+mod obligation_activation;
 mod value_arrays;

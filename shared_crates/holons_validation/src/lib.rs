@@ -38,6 +38,7 @@ pub use dispatch::{
     StaticRuleHandler, StaticValueConstraintEvaluator, SubjectLevel, ValidationInvocation,
     ValidationRuleKey,
 };
+pub use policy::ObligationActivation;
 pub use rules::descriptor::DescriptorRuleProducts;
 pub use rules::schema::SchemaRuleProducts;
 

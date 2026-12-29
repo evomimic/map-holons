@@ -19,7 +19,10 @@ use type_names::{
 };
 
 use crate::{
-    assessment::support::path, diagnostics::finding, DescriptorRuleProducts, ValidationCollector,
+    assessment::support::path,
+    diagnostics::{finding, invalid_activation},
+    policy::{activation_defect, EnforcementPolicy},
+    DescriptorRuleProducts, ValidationCollector,
 };
 
 #[derive(Clone)]
@@ -154,6 +157,15 @@ impl<'p> ConstraintDeclarationAssessment<'p> {
         }
         collector.observations.constraint_declaration_count += 1;
         let prepared = self.packages.prepared_constraint(&constraint)?;
+        // Activation is independent of whether the constraint's type and parameters are usable.
+        let activation_defect = activation_defect(
+            EnforcementPolicy::Switchable,
+            self.packages.activation(&constraint)?,
+        );
+        if let Some(defect) = &activation_defect {
+            let identity = self.packages.diagnoses.identity(&constraint)?;
+            invalid_activation(collector, &constraint, identity, defect);
+        }
         let constraint_type = match prepared {
             PreparedConstraint::Interpreted { constraint_type: reference, .. } => {
                 Some(reference.clone())
@@ -215,7 +227,7 @@ impl<'p> ConstraintDeclarationAssessment<'p> {
                     false
                 }
             };
-            checked.valid = membership_valid && family_valid;
+            checked.valid = membership_valid && family_valid && activation_defect.is_none();
         }
         self.checked.push(checked.clone());
         Ok(checked)

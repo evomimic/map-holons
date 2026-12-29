@@ -3,12 +3,12 @@ use crate::constraints::values::{assess_subject_constraints, evaluate_value_cons
 use crate::{
     assessment::support::{blocked, path},
     commitments::required_key,
-    diagnostics::{finding, rule_finding, rule_violation},
+    diagnostics::{activation_blocker, finding, rule_finding, rule_violation},
     dispatch::{
         binding_support, BindingSupport, RuleImplementation, RuleRegistration,
         SubjectApplicability, SubjectLevel,
     },
-    policy::{enforcement_policy, EnforcementPolicy},
+    policy::{activation_defect, enforcement_policy, obligation_policy, EnforcementPolicy},
     DescriptorRuleProducts, PreparedRuleSubject, ResolvedValidationBinding, RuleOutcome,
     ValidationCollector, ValidationInvocation, ValueValidationContext,
 };
@@ -127,6 +127,19 @@ pub(crate) fn prepare_bindings(
         let binding = ResolvedValidationBinding::from(contribution);
         let key = required_key(&binding.rule)?;
         collector.observations.discovered_rule_keys.insert(key.clone());
+        if let Some(defect) =
+            activation_defect(obligation_policy(Some(&key)), packages.activation(&binding.rule)?)
+        {
+            activation_blocker(
+                collector,
+                path,
+                &binding.rule,
+                packages.diagnoses.identity(&binding.rule)?,
+                Some(key.clone()),
+                binding.declaring_descriptor.holon().reference_id_string(),
+                &defect,
+            )?;
+        }
         let (name, registration) = match binding_support(&key) {
             BindingSupport::Executable(name, registration) => (name, registration),
             BindingSupport::Guaranteed => continue,

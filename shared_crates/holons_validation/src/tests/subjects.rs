@@ -594,7 +594,9 @@ fn unsupported_rules_and_constraints_fail_closed_with_contribution_provenance(
             target,
         )?;
     }
-    fixture.node("Constraint.Instance")?;
+    fixture
+        .node("Constraint.Instance")?
+        .with_property_value("ValidationActivation", super::support::activation("Enabled"))?;
     fixture.link(
         "Unknown.ValidationRule",
         CoreRelationshipTypeName::DescribedBy,
@@ -831,7 +833,9 @@ fn unsupported_constraints_on_holon_and_absent_property_are_not_skipped() -> Res
             target,
         )?;
     }
-    fixture.node("Constraint.Instance")?;
+    fixture
+        .node("Constraint.Instance")?
+        .with_property_value("ValidationActivation", super::support::activation("Enabled"))?;
     fixture.link(
         "Constraint.Instance",
         CoreRelationshipTypeName::DescribedBy,
@@ -4161,7 +4165,10 @@ fn unknown_constraint_types_are_supported_only_after_structure_applicability_and
                 "StringValueType.ValueType",
             )?;
         }
-        fixture.node("UnknownBound")?.with_property_value("Maximum", "arbitrary extension data")?;
+        fixture
+            .node("UnknownBound")?
+            .with_property_value("Maximum", "arbitrary extension data")?
+            .with_property_value("ValidationActivation", super::support::activation("Enabled"))?;
         if defect != "structure" {
             fixture.link(
                 "UnknownBound",
