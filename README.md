@@ -102,8 +102,8 @@ restart**, which switches the backend in place and runs the normal compatibility
 after confirmation. Cleanup uses macOS Trash and never removes the active environment.
 It does not migrate data between environments.
 
-The keyless PersonAgent release uses `MAP Core Schema-v0.0.14`. Retained development
-environments from earlier name-key or required-LastName releases are incompatible. Preserve them; use
+The current release uses `MAP Core Schema-v0.0.15`. Retained development environments
+from earlier Core Schema releases are incompatible. Preserve them; use
 a separate disposable environment for this release and its tests. No Agent rekey,
 store reset or data migration is performed.
 
