@@ -35,8 +35,10 @@
 //!    are keyless, carry no reference to their source, and are described by
 //!    attaching `DescribedBy` directly, so no default is populated into them.
 //!
-//! The binding-source form (`SourceBindingName` on a field) belongs to the
-//! correlated-composition extension and is not implemented here.
+//! Each field names its source property through its exactly-one `Selector`,
+//! read with [`super::selector::read`]. The binding-source form (a selector
+//! carrying `SourceBindingName`) belongs to the correlated-composition
+//! extension and is refused here with `NotImplemented`.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -48,10 +50,9 @@ use type_names::{
     QueryPropertyTypeName, QueryRelationshipTypeName,
 };
 
+use super::selector;
 use crate::core_shared_objects::transactions::TransactionContext;
-use crate::descriptors::accessor_helpers::{
-    related_members, require_single_related, require_string,
-};
+use crate::descriptors::accessor_helpers::{related_members, require_single_related};
 use crate::descriptors::{
     compose_key, require_holon_type, resolve_core_descriptor, resolve_schema_ownership, Descriptor,
     EffectiveHolonDescriptor, HolonDescriptor, KeyComposition, PropertyDescriptor,
@@ -190,15 +191,15 @@ fn resolve_field(
     source_surface: &EffectiveHolonDescriptor,
 ) -> Result<ResolvedField, HolonError> {
     require_holon_type(field, &QueryHolonTypeName::ProjectionField.as_holon_name())?;
-    if field.property_value(QueryPropertyTypeName::SourceBindingName)?.is_some() {
+    let names = selector::read(field)?;
+    if let Some(variable) = names.qualifier {
         return Err(HolonError::NotImplemented(format!(
-            "binding-source projection: ProjectionField {} carries {}",
+            "binding-source projection: the selector of ProjectionField {} carries {} {variable:?}",
             field.summarize()?,
             QueryPropertyTypeName::SourceBindingName.as_property_name()
         )));
     }
-    let selector = PropertyName(require_string(field, QueryPropertyTypeName::PropertyName)?);
-    let source = source_surface.get_property_by_name(selector)?;
+    let source = source_surface.get_property_by_name(names.property_name)?;
     let source_name = source.property_name()?;
     let source_required = source.is_required()?;
     let value_type = source.value_type()?.holon().clone();
@@ -562,6 +563,7 @@ mod tests {
 
     use super::*;
     use crate::descriptors::accessor_helpers::optional_single_related;
+    use crate::descriptors::accessor_helpers::require_string;
     use crate::descriptors::test_support::build_context_from_generated_imports;
     use crate::descriptors::ValueDescriptor;
     use crate::query_layer::authoring::{
@@ -716,9 +718,33 @@ mod tests {
             new_projection_field(&self.context, name, output, required).unwrap().into()
         }
 
-        /// A field carrying exactly `values`, for malformed definitions.
-        fn raw_field(&self, values: &[(&str, BaseValue)]) -> HolonReference {
-            self.instance(&self.saved("ProjectionField.HolonType"), values)
+        /// A field relating exactly `selectors` and carrying exactly `values`,
+        /// for malformed definitions.
+        fn raw_field(
+            &self,
+            selectors: Vec<HolonReference>,
+            values: &[(&str, BaseValue)],
+        ) -> HolonReference {
+            let field = self.instance(&self.saved("ProjectionField.HolonType"), values);
+            if !selectors.is_empty() {
+                let HolonReference::Transient(mut transient) = field.clone() else {
+                    unreachable!("instances are transient")
+                };
+                transient
+                    .add_related_holons(QueryRelationshipTypeName::Selector, selectors)
+                    .unwrap();
+            }
+            field
+        }
+
+        /// A selector carrying exactly `values`, for malformed definitions.
+        fn raw_selector(&self, values: &[(&str, BaseValue)]) -> HolonReference {
+            self.instance(&self.saved("PropertySelector.HolonType"), values)
+        }
+
+        /// An unqualified selector naming `property`.
+        fn selector(&self, property: &str) -> HolonReference {
+            self.raw_selector(&[("PropertyName", text(property))])
         }
 
         fn project_over(&self, fields: Vec<HolonReference>) -> TransientReference {
@@ -1069,28 +1095,43 @@ mod tests {
                 },
                 |e| matches!(e, HolonError::WrongDescriptorKind { .. }),
             ),
-            ("no PropertyName", world.project_over(vec![world.raw_field(&[])]), |e| {
-                matches!(e, HolonError::EmptyField(_))
-            }),
+            (
+                "no Selector",
+                world.project_over(vec![world.raw_field(vec![], &[])]),
+                |e| matches!(e, HolonError::MissingRequiredRelationship { relationship, .. } if relationship == "Selector"),
+            ),
+            (
+                "two Selectors",
+                world.project_over(vec![
+                    world.raw_field(vec![world.selector("Title"), world.selector("Subtitle")], &[])
+                ]),
+                |e| matches!(e, HolonError::MultipleRelatedHolons { relationship, .. } if relationship == "Selector"),
+            ),
+            (
+                "no PropertyName",
+                world.project_over(vec![world.raw_field(vec![world.raw_selector(&[])], &[])]),
+                |e| matches!(e, HolonError::EmptyField(name) if name.starts_with("PropertyName (")),
+            ),
             (
                 "a non-string PropertyName",
-                world.project_over(vec![world.raw_field(&[("PropertyName", integer.clone())])]),
+                world.project_over(vec![world.raw_field(
+                    vec![world.raw_selector(&[("PropertyName", integer.clone())])],
+                    &[],
+                )]),
                 |e| matches!(e, HolonError::UnexpectedValueType(..)),
             ),
             (
                 "a non-string OutputName",
-                world.project_over(vec![world.raw_field(&[
-                    ("PropertyName", text("Title")),
-                    ("OutputName", integer.clone()),
-                ])]),
+                world.project_over(vec![world
+                    .raw_field(vec![world.selector("Title")], &[("OutputName", integer.clone())])]),
                 |e| matches!(e, HolonError::UnexpectedValueType(..)),
             ),
             (
                 "a non-Boolean OutputIsRequired",
-                world.project_over(vec![world.raw_field(&[
-                    ("PropertyName", text("Title")),
-                    ("OutputIsRequired", text("yes")),
-                ])]),
+                world.project_over(vec![world.raw_field(
+                    vec![world.selector("Title")],
+                    &[("OutputIsRequired", text("yes"))],
+                )]),
                 |e| matches!(e, HolonError::UnexpectedValueType(..)),
             ),
             ("an undeclared property", world.project(&[("Publisher", None, None)]), |e| {
@@ -1098,10 +1139,13 @@ mod tests {
             }),
             (
                 "a binding-source field",
-                world.project_over(vec![world.raw_field(&[
-                    ("PropertyName", text("Title")),
-                    ("SourceBindingName", text("book")),
-                ])]),
+                world.project_over(vec![world.raw_field(
+                    vec![world.raw_selector(&[
+                        ("PropertyName", text("Title")),
+                        ("SourceBindingName", text("book")),
+                    ])],
+                    &[],
+                )]),
                 |e| matches!(e, HolonError::NotImplemented(m) if m.contains("SourceBindingName")),
             ),
             (
@@ -1484,7 +1528,6 @@ mod tests {
         let mut spec = world.expression(
             "OrderBySpec.HolonType",
             &[
-                ("PropertyName", text("BookTitle")),
                 (
                     "SortDirection",
                     BaseValue::EnumValue(MapEnumValue(MapString("Descending".into()))),
@@ -1495,11 +1538,15 @@ mod tests {
                 ),
             ],
         );
+        spec.add_related_holons(
+            QueryRelationshipTypeName::Selector,
+            vec![world.selector("BookTitle")],
+        )
+        .unwrap();
         let mut order_by = world.expression("OrderBy.HolonType", &[]);
         order_by
             .add_related_holons(QueryRelationshipTypeName::OrderBySpecs, vec![spec.clone().into()])
             .unwrap();
-        let _ = &mut spec;
         let run = world.run(&[&the_field_example(&world), &order_by], input());
         assert_eq!(titles(&run), vec![title("Birds"), title("Atlas"), title("Atlas")]);
 

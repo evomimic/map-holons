@@ -15,8 +15,8 @@ const BOOK_B_KEY: &str = "Qry4c.Book.B";
 const CITY_PARIS_KEY: &str = "Qry4c.City.Paris";
 const PARIS_POPULATION: i64 = 2_000_000;
 
-/// One projection field: source `PropertyName`, optional `OutputName`, optional
-/// `OutputIsRequired`.
+/// One projection field: its selector's source `PropertyName`, optional
+/// `OutputName`, optional `OutputIsRequired`.
 type Field<'a> = (&'a str, Option<&'a str>, Option<bool>);
 
 /// QRY4c (issue #902): single-source `Project` on the direct and QueryDance
@@ -242,7 +242,7 @@ pub fn query_qry4c_projection_fixture() -> Result<DancesTestCase, HolonError> {
     definition_errors.push((
         author.query("Qualified", qualified)?,
         HolonErrorKind::NotImplemented,
-        "a binding-source field carrying SourceBindingName",
+        "a binding-source field whose selector carries SourceBindingName",
     ));
 
     let extend = author.authoring.described(
@@ -405,7 +405,7 @@ struct ProjectionTypes {
 
 impl ProjectionTypes {
     /// A transient `Project` over one specification of `fields`, in order. Every
-    /// field carries `source_binding_name` when given.
+    /// field's selector carries `source_binding_name` when given.
     fn project(
         &self,
         author: &mut PredicateAuthoring,
@@ -417,7 +417,10 @@ impl ProjectionTypes {
         for (position, (property_name, output_name, output_is_required)) in
             fields.iter().enumerate()
         {
-            let mut properties = instance_properties("PropertyName", property_name);
+            let key = format!("ProjectionField.Qry4c{label}{position}");
+            let selector =
+                author.authoring.selector(&key, source_binding_name, Some(text(property_name)))?;
+            let mut properties = PropertyMap::new();
             if let Some(output_name) = output_name {
                 properties.extend(instance_properties("OutputName", output_name));
             }
@@ -427,13 +430,12 @@ impl ProjectionTypes {
                     MapBoolean(*output_is_required).to_base_value(),
                 );
             }
-            if let Some(source_binding_name) = source_binding_name {
-                properties.extend(instance_properties("SourceBindingName", source_binding_name));
-            }
-            field_tokens.push(author.authoring.described(
-                &format!("ProjectionField.Qry4c{label}{position}"),
-                properties,
-                self.field.clone(),
+            let field = author.authoring.described(&key, properties, self.field.clone())?;
+            field_tokens.push(author.authoring.relate(
+                field,
+                "Selector",
+                selector,
+                format!("{key} --Selector--> its selector"),
             )?);
         }
         let specification = author.authoring.described(

@@ -48,8 +48,8 @@ const SAVED_MISSING_SOURCE_QUERY_KEY: &str = "Query.QryC2SavedMissingSource";
 /// - `OrderBy [(author, Name) Descending, (city, Name), Key]` mixes qualified and
 ///   unqualified keys;
 /// - the committed order and filter queries give the same answers as the
-///   transient ones, so a saved definition carrying, or omitting, the optional
-///   `SourceBindingName` is valid.
+///   transient ones, so a saved definition whose committed `PropertySelector`
+///   carries, or omits, the optional `SourceBindingName` is valid.
 ///
 /// Failures: a root qualified `Filter` or `OrderBy` (ordinary or caller-supplied
 /// `BindingRecord` input), a qualified `ExtendBindings` target predicate, a
@@ -168,12 +168,13 @@ pub fn query_c2_qualified_selectors_fixture() -> Result<DancesTestCase, HolonErr
         QueryHolonTypeName::ExtendBindings,
         QueryHolonTypeName::OrderBy,
         QueryHolonTypeName::OrderBySpec,
+        QueryHolonTypeName::PropertySelector,
         QueryHolonTypeName::Filter,
         QueryHolonTypeName::ComparisonPredicate,
         QueryHolonTypeName::LiteralOperand,
     ]
     .map(|name| query_type(&mut test_case, &mut fixture_holons, name));
-    let [query_t, bind_t, extend_t, order_by_t, spec_t, filter_t, comparison_t, literal_t] =
+    let [query_t, bind_t, extend_t, order_by_t, spec_t, selector_t, filter_t, comparison_t, literal_t] =
         saved_types.map(|lookup| lookup.expect("canonical Query type"));
     let equals = lookup(
         &mut test_case,
@@ -228,6 +229,23 @@ pub fn query_c2_qualified_selectors_fixture() -> Result<DancesTestCase, HolonErr
                             descriptor: &TestReference| {
         stage(test_case, fixture_holons, key, properties, descriptor, key)
     };
+    // Stages the selector of the owner keyed `owner_key` and relates it; the
+    // selector is committed with its owner.
+    let with_selector = |test_case: &mut DancesTestCase,
+                         fixture_holons: &mut FixtureHolons,
+                         owner: TestReference,
+                         owner_key: &str,
+                         property: &str,
+                         variable: Option<&str>|
+     -> Result<TestReference, HolonError> {
+        let mut properties = instance_properties("PropertyName", property);
+        if let Some(variable) = variable {
+            properties.extend(instance_properties("SourceBindingName", variable));
+        }
+        let key = format!("PropertySelector.{owner_key}");
+        let selector = stage(test_case, fixture_holons, &key, properties, &selector_t, &key)?;
+        relate(test_case, fixture_holons, owner, "Selector", vec![selector])
+    };
 
     // book -> author -> city, ordered by (city, Name) then the record's own Key.
     let bind = saved_expression(
@@ -253,21 +271,35 @@ pub fn query_c2_qualified_selectors_fixture() -> Result<DancesTestCase, HolonErr
     )?;
     // Commit validation requires SortDirection and NullPlacement to be present;
     // their descriptor defaults apply only at evaluation.
-    let mut city_name = spec_arguments("Name");
-    city_name.extend(instance_properties("SourceBindingName", "city"));
     let city_name = saved_expression(
         &mut test_case,
         &mut fixture_holons,
         "OrderBySpec.QryC2SavedCityName",
-        city_name,
+        spec_arguments(),
         &spec_t,
+    )?;
+    let city_name = with_selector(
+        &mut test_case,
+        &mut fixture_holons,
+        city_name,
+        "OrderBySpec.QryC2SavedCityName",
+        "Name",
+        Some("city"),
     )?;
     let record_key = saved_expression(
         &mut test_case,
         &mut fixture_holons,
         "OrderBySpec.QryC2SavedRecordKey",
-        spec_arguments("Key"),
+        spec_arguments(),
         &spec_t,
+    )?;
+    let record_key = with_selector(
+        &mut test_case,
+        &mut fixture_holons,
+        record_key,
+        "OrderBySpec.QryC2SavedRecordKey",
+        "Key",
+        None,
     )?;
     let order_by = saved_expression(
         &mut test_case,
@@ -316,14 +348,20 @@ pub fn query_c2_qualified_selectors_fixture() -> Result<DancesTestCase, HolonErr
     )?;
     let operand =
         relate(&mut test_case, &mut fixture_holons, operand, "ValueType", vec![map_string])?;
-    let mut leaf = instance_properties("PropertyName", "Name");
-    leaf.extend(instance_properties("SourceBindingName", "author"));
     let leaf = saved_expression(
         &mut test_case,
         &mut fixture_holons,
         "ComparisonPredicate.QryC2SavedBob",
-        leaf,
+        PropertyMap::new(),
         &comparison_t,
+    )?;
+    let leaf = with_selector(
+        &mut test_case,
+        &mut fixture_holons,
+        leaf,
+        "ComparisonPredicate.QryC2SavedBob",
+        "Name",
+        Some("author"),
     )?;
     let leaf = relate(&mut test_case, &mut fixture_holons, leaf, "Operator", vec![equals])?;
     let leaf = relate(&mut test_case, &mut fixture_holons, leaf, "Operands", vec![operand])?;
@@ -732,10 +770,10 @@ pub fn query_c2_qualified_selectors_fixture() -> Result<DancesTestCase, HolonErr
     Ok(test_case)
 }
 
-/// An ascending, missing-last `OrderBySpec` selecting `property`, every
-/// argument authored.
-fn spec_arguments(property: &str) -> PropertyMap {
-    let mut properties = instance_properties("PropertyName", property);
+/// The arguments of an ascending, missing-last `OrderBySpec`, every one
+/// authored. Its selector is related separately.
+fn spec_arguments() -> PropertyMap {
+    let mut properties = PropertyMap::new();
     for (name, variant) in [("SortDirection", "Ascending"), ("NullPlacement", "Missing-Last")] {
         properties.insert(
             name.to_property_name(),

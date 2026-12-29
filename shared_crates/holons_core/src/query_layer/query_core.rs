@@ -1292,6 +1292,44 @@ mod tests {
             self.described(key, &kind.as_holon_name().0)
         }
 
+        /// A transient `PropertySelector` storing `property_name` when given, and
+        /// qualified by `variable` when given.
+        fn selector(
+            &self,
+            property_name: Option<BaseValue>,
+            variable: Option<&str>,
+        ) -> HolonReference {
+            let mut selector = self.described_as("selector", Q::PropertySelector);
+            if let Some(name) = property_name {
+                selector.with_property_value(QueryPropertyTypeName::PropertyName, name).unwrap();
+            }
+            if let Some(variable) = variable {
+                selector
+                    .with_property_value(QueryPropertyTypeName::SourceBindingName, variable)
+                    .unwrap();
+            }
+            selector.into()
+        }
+
+        /// A comparison leaf applying the saved operator `operator` to the
+        /// property its selector names, qualified by `variable` when given.
+        fn comparison_on(
+            &self,
+            property: &str,
+            variable: Option<&str>,
+            operator: HolonReference,
+        ) -> HolonReference {
+            let mut leaf = self.described_as("comparison", Q::ComparisonPredicate);
+            leaf.add_related_holons(
+                QueryRelationshipTypeName::Selector,
+                vec![self.selector(Some(text(property)), variable)],
+            )
+            .unwrap()
+            .add_related_holons(QueryRelationshipTypeName::Operator, vec![operator])
+            .unwrap();
+            leaf.into()
+        }
+
         fn query_with_root(&self, root: &TransientReference) -> QueryReference {
             let mut query = self.described_as("query", Q::Query);
             query
@@ -2488,6 +2526,17 @@ mod tests {
         assert_no_runtime_records(&fixture);
     }
 
+    /// `owner` with `variable` stored as its one selector's `SourceBindingName`.
+    /// The selector is changed in place and the owner returned.
+    fn qualify(owner: HolonReference, variable: &str) -> HolonReference {
+        let selector = require_single_related(&owner, QueryRelationshipTypeName::Selector).unwrap();
+        let HolonReference::Transient(mut selector) = selector else {
+            unreachable!("test selectors are transient")
+        };
+        selector.with_property_value(QueryPropertyTypeName::SourceBindingName, variable).unwrap();
+        owner
+    }
+
     /// An `OrderBy` definition relating `spec_count` spec holons.
     fn order_by_with_specs(fixture: &Fixture, spec_count: usize) -> TransientReference {
         let mut expression = fixture.described_as("order-by", Q::OrderBy);
@@ -2665,24 +2714,15 @@ mod tests {
             null_placement
                 .with_property_value(CorePropertyTypeName::DefaultValue, "Missing-Last")
                 .unwrap();
-            let property_name = new_property_descriptor_holon(
-                &context,
-                "PropertyName.PropertyType",
-                "PropertyName",
-                true,
-                string_type.clone().into(),
-            )
-            .unwrap();
             // The world's spec type extends the canonical OrderBySpec, so specs
             // are admitted through the shared inheritance-aware type check.
             let canonical_spec_type = fixture.type_descriptor("OrderBySpec");
             let mut spec_type =
                 new_holon_type_descriptor(&context, "SortWorldSpec.HolonType", "SortWorldSpec")
                     .unwrap();
-            let mut declarations: Vec<HolonReference> =
-                vec![property_name.into(), null_placement.into()];
+            let mut declarations: Vec<HolonReference> = vec![null_placement.into()];
             if declare_sort_direction {
-                declarations.insert(1, sort_direction.into());
+                declarations.insert(0, sort_direction.into());
             }
             spec_type
                 .add_related_holons(CoreRelationshipTypeName::InstanceProperties, declarations)
@@ -2755,7 +2795,8 @@ mod tests {
             holon.into()
         }
 
-        /// An `OrderBySpec`; each argument is stored only when given.
+        /// An `OrderBySpec` with one selector; the selector's `PropertyName` and
+        /// each enum argument are stored only when given.
         fn spec(
             &self,
             key: &str,
@@ -2771,9 +2812,11 @@ mod tests {
                 vec![self.spec_type.clone()],
             )
             .unwrap();
-            if let Some(name) = property_name {
-                spec.with_property_value(QueryPropertyTypeName::PropertyName, name).unwrap();
-            }
+            spec.add_related_holons(
+                QueryRelationshipTypeName::Selector,
+                vec![self.fixture.selector(property_name, None)],
+            )
+            .unwrap();
             for (property, variant) in [
                 (QueryPropertyTypeName::SortDirection, direction),
                 (QueryPropertyTypeName::NullPlacement, placement),
@@ -3036,7 +3079,7 @@ mod tests {
             let error = sorted.unwrap_err();
             match label {
                 "missing" => assert!(
-                    matches!(&error, HolonError::EmptyField(name) if name == "PropertyName"),
+                    matches!(&error, HolonError::EmptyField(name) if name.starts_with("PropertyName (")),
                     "{label}: unexpected error: {error:?}"
                 ),
                 _ => assert!(
@@ -3147,8 +3190,8 @@ mod tests {
 
     #[test]
     fn a_missing_spec_declaration_propagates_the_descriptor_error() {
-        // The spec type declares a valid PropertyName and NullPlacement but no
-        // SortDirection, so resolution passes PropertyName and fails on the
+        // The spec type declares NullPlacement but no SortDirection, so
+        // resolution reads the spec's valid selector and fails on the
         // undeclared SortDirection rather than defaulting to Ascending.
         let world = SortWorld::without_sort_direction();
         let root =
@@ -4544,21 +4587,9 @@ mod tests {
     #[test]
     fn extend_bindings_definition_errors_fail_before_any_member_is_read() {
         let fixture = binding_fixture();
-        let comparison_on = |property: &str| -> HolonReference {
-            let mut leaf = fixture.described_as("comparison", Q::ComparisonPredicate);
-            leaf.with_property_value(QueryPropertyTypeName::PropertyName, property).unwrap();
-            leaf.add_related_holons(QueryRelationshipTypeName::Operator, vec![fixture.saved(4)])
-                .unwrap();
-            leaf.into()
-        };
-        let qualified = {
-            let leaf = comparison_on("Title");
-            let HolonReference::Transient(mut transient) = leaf.clone() else { unreachable!() };
-            transient
-                .with_property_value(QueryPropertyTypeName::SourceBindingName, "book")
-                .unwrap();
-            leaf
-        };
+        let comparison_on =
+            |property: &str| fixture.comparison_on(property, None, fixture.saved(4));
+        let qualified = fixture.comparison_on("Title", Some("book"), fixture.saved(4));
         let with_predicate = |predicate: HolonReference| {
             let mut extend = fixture.extend_bindings("book", "AuthoredBy", "author");
             extend
@@ -4738,12 +4769,9 @@ mod tests {
     #[test]
     fn an_unqualified_filter_on_a_binding_collection_fails_even_for_empty_input() {
         let fixture = binding_fixture();
-        let mut leaf = fixture.described_as("comparison", Q::ComparisonPredicate);
-        leaf.with_property_value(QueryPropertyTypeName::PropertyName, "Title").unwrap();
-        leaf.add_related_holons(QueryRelationshipTypeName::Operator, vec![fixture.saved(4)])
-            .unwrap();
+        let leaf = fixture.comparison_on("Title", None, fixture.saved(4));
         let mut filter = fixture.described_as("filter", Q::Filter);
-        filter.add_related_holons(QueryRelationshipTypeName::Predicate, vec![leaf.into()]).unwrap();
+        filter.add_related_holons(QueryRelationshipTypeName::Predicate, vec![leaf]).unwrap();
         let mut bind = fixture.bind("book");
         chain(&mut bind, &filter);
         let (instance, result) = fixture.run_with(&bind, fixture.collection("empty"));
@@ -4764,12 +4792,8 @@ mod tests {
         let (_, records) = world.run(&world.fixture.bind("item"), &item, &[named.clone()]);
         let record_type = world.fixture.type_descriptor("BindingRecord");
         let qualified_order_by = || {
-            let spec = world.spec("name", Some(text("Name")), None, None);
-            let HolonReference::Transient(mut transient) = spec.clone() else { unreachable!() };
-            transient
-                .with_property_value(QueryPropertyTypeName::SourceBindingName, "item")
-                .unwrap();
-            world.order_by(vec![spec])
+            world
+                .order_by(vec![qualify(world.spec("name", Some(text("Name")), None, None), "item")])
         };
         // A root has no binding schema, whatever its operand's ElementType.
         for (element_type, members) in
@@ -4789,16 +4813,7 @@ mod tests {
     #[test]
     fn qualified_attached_predicates_are_refused_at_seed_and_expand() {
         let fixture = binding_fixture();
-        let qualified = || -> HolonReference {
-            let mut leaf = fixture.described_as("comparison", Q::ComparisonPredicate);
-            leaf.with_property_value(QueryPropertyTypeName::PropertyName, "Title")
-                .unwrap()
-                .with_property_value(QueryPropertyTypeName::SourceBindingName, "book")
-                .unwrap();
-            leaf.add_related_holons(QueryRelationshipTypeName::Operator, vec![fixture.saved(4)])
-                .unwrap();
-            leaf.into()
-        };
+        let qualified = || fixture.comparison_on("Title", Some("book"), fixture.saved(4));
         let mut seed = fixture.described_as("seed", Q::SeedHolons);
         seed.add_related_holons(QueryRelationshipTypeName::SeedPredicate, vec![qualified()])
             .unwrap();
@@ -4914,13 +4929,7 @@ mod tests {
         let b = world.member("b", &item, &[("Name", text("a")), ("Rank", number(2))]);
         let c = world.member("c", &item, &[("Name", text("c"))]);
         let d = world.member("d", &item, &[("Name", text("a")), ("Rank", number(2))]);
-        let qualify = |spec: HolonReference| {
-            let HolonReference::Transient(mut transient) = spec.clone() else { unreachable!() };
-            transient
-                .with_property_value(QueryPropertyTypeName::SourceBindingName, "item")
-                .unwrap();
-            spec
-        };
+        let qualify = |spec: HolonReference| qualify(spec, "item");
         let sorted_by = |specs: Vec<HolonReference>, members: &[HolonReference]| {
             let mut bind = world.fixture.bind("item");
             chain(&mut bind, &world.order_by(specs));

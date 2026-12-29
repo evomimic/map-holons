@@ -511,6 +511,7 @@ pub(super) fn query_authoring<'a>(
     let limit_type = lookup(QueryHolonTypeName::Limit)?;
     let order_by_type = lookup(QueryHolonTypeName::OrderBy)?;
     let spec_type = lookup(QueryHolonTypeName::OrderBySpec)?;
+    let selector_type = lookup(QueryHolonTypeName::PropertySelector)?;
     let distinct_type = lookup(QueryHolonTypeName::Distinct)?;
     Ok(TransientAuthoring {
         test_case,
@@ -522,6 +523,7 @@ pub(super) fn query_authoring<'a>(
         limit_type,
         order_by_type,
         spec_type,
+        selector_type,
         distinct_type,
     })
 }
@@ -679,21 +681,16 @@ impl PredicateAuthoring<'_, '_> {
         operator: &TestReference,
         operands: Vec<TestReference>,
     ) -> Result<TestReference, HolonError> {
-        let mut properties = instance_properties(
-            &QueryPropertyTypeName::PropertyName.as_property_name().to_string(),
-            property,
-        );
-        if let Some(variable) = variable {
-            properties.extend(instance_properties(
-                &QueryPropertyTypeName::SourceBindingName.as_property_name().to_string(),
-                variable,
-            ));
-        }
-        let predicate = self.authoring.described(
-            &format!("ComparisonPredicate.{}{label}", self.prefix),
-            properties,
-            self.types.comparison.clone(),
+        let key = format!("ComparisonPredicate.{}{label}", self.prefix);
+        let selector = self.authoring.selector(
+            &key,
+            variable,
+            Some(MapString(property.to_string()).to_base_value()),
         )?;
+        let predicate =
+            self.authoring.described(&key, PropertyMap::new(), self.types.comparison.clone())?;
+        let predicate =
+            self.relate(predicate, QueryRelationshipTypeName::Selector, vec![selector])?;
         let predicate =
             self.relate(predicate, QueryRelationshipTypeName::Operator, vec![operator.clone()])?;
         self.relate(predicate, QueryRelationshipTypeName::Operands, operands)

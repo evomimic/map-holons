@@ -1,8 +1,14 @@
-//! Property selectors shared by predicate leaves and sort keys.
+//! Property selectors shared by predicate leaves, sort keys and projected fields.
 //!
-//! A selector is the structured pair `(SourceBindingName?, PropertyName)` that a
-//! `ComparisonPredicate` or `OrderBySpec` carries. It is resolved once, before
-//! any member is read, to the declared property contract it selects:
+//! A `PropertySelector` holds a required `PropertyName` and an optional
+//! `SourceBindingName`. A `ComparisonPredicate`, `OrderBySpec` or
+//! `ProjectionField` reaches exactly one through its `Selector` relationship,
+//! and [`read`] is the one reader that follows it. A missing or repeated
+//! `Selector` is a malformed definition, rejected before any member is read.
+//! The selector holds only names, and one selector may serve several owners.
+//!
+//! A predicate or sort key resolves its selector once, before any member is
+//! read, to the declared property contract it selects:
 //!
 //! - **Unqualified** (no `SourceBindingName`): `PropertyName` resolves on the
 //!   input collection's declared `ElementType`. On a binding collection that is
@@ -14,7 +20,8 @@
 //!
 //! Only an execution that owns a binding schema supplies one, so qualification
 //! is an error everywhere else: at a root, after binding scope ends, and in
-//! every predicate that filters ordinary candidates. The qualifier is a
+//! every predicate that filters ordinary candidates. Projection refuses a
+//! qualified selector until binding-source projection exists. The qualifier is a
 //! variable name, never a reference to a holon, entry, or schema variable, so a
 //! stored definition resolves afresh in each execution.
 //!
@@ -25,11 +32,22 @@
 
 use base_types::BaseValue;
 use core_types::{HolonError, PropertyName};
-use type_names::QueryPropertyTypeName;
+use type_names::{QueryHolonTypeName, QueryPropertyTypeName, QueryRelationshipTypeName};
 
 use super::bindings::{self, BindingSchema};
-use crate::descriptors::{Descriptor, EffectiveHolonDescriptor, HolonDescriptor, ValueDescriptor};
+use crate::descriptors::accessor_helpers::require_single_related;
+use crate::descriptors::{
+    require_holon_type, Descriptor, EffectiveHolonDescriptor, HolonDescriptor, ValueDescriptor,
+};
 use crate::reference_layer::{HolonReference, ReadableHolon};
+
+/// The names an owner's `PropertySelector` carries, read before resolution.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SelectorNames {
+    /// The selector's `SourceBindingName`; `None` means unqualified.
+    pub(crate) qualifier: Option<String>,
+    pub(crate) property_name: PropertyName,
+}
 
 /// One selector resolved against its declared type: where to read the value,
 /// and the selected property's contract.
@@ -49,11 +67,54 @@ enum SelectorSource {
     Variable { name: String, position: usize },
 }
 
-/// Reads the optional `SourceBindingName` of `owner`. Absent means unqualified;
-/// a present value must be a string that satisfies the variable-name rules.
-/// It is never normalized and never treated as absent.
-pub(crate) fn read_qualifier(owner: &HolonReference) -> Result<Option<String>, HolonError> {
-    match owner.property_value(QueryPropertyTypeName::SourceBindingName)? {
+/// Follows the exactly-one `Selector` of `owner` and reads its names.
+///
+/// No `Selector`, more than one, or a target that is not a `PropertySelector`
+/// is an error. The required `PropertyName` must be a string, with no
+/// fallback. The optional `SourceBindingName` follows the variable-name rules.
+/// Faults on the selector name the owner they belong to. Nothing here depends
+/// on input members, so a malformed owner fails on empty input too.
+pub(crate) fn read(owner: &HolonReference) -> Result<SelectorNames, HolonError> {
+    let selector = require_single_related(owner, QueryRelationshipTypeName::Selector)?;
+    require_holon_type(&selector, &QueryHolonTypeName::PropertySelector.as_holon_name())?;
+    let qualifier = read_qualifier(&selector).map_err(|error| match error {
+        HolonError::InvalidParameter(message) => match selector_label(owner, &selector) {
+            Ok(label) => HolonError::InvalidParameter(format!("{label}: {message}")),
+            Err(error) => error,
+        },
+        other => other,
+    })?;
+    let property_name = match selector.property_value(QueryPropertyTypeName::PropertyName)? {
+        Some(BaseValue::StringValue(name)) => PropertyName(name),
+        Some(other) => {
+            return Err(HolonError::UnexpectedValueType(format!("{other:?}"), "String".to_string()))
+        }
+        None => {
+            return Err(HolonError::EmptyField(format!(
+                "{} ({})",
+                QueryPropertyTypeName::PropertyName.as_property_name(),
+                selector_label(owner, &selector)?
+            )))
+        }
+    };
+    Ok(SelectorNames { qualifier, property_name })
+}
+
+/// Names `selector` as the `Selector` of `owner`, for error messages.
+fn selector_label(owner: &HolonReference, selector: &HolonReference) -> Result<String, HolonError> {
+    Ok(format!(
+        "{} {} of {}",
+        selector.summarize()?,
+        QueryRelationshipTypeName::Selector.as_relationship_name(),
+        owner.summarize()?
+    ))
+}
+
+/// Reads the optional `SourceBindingName` of `selector`. Absent means
+/// unqualified; a present value must be a string that satisfies the
+/// variable-name rules. It is never normalized and never treated as absent.
+fn read_qualifier(selector: &HolonReference) -> Result<Option<String>, HolonError> {
+    match selector.property_value(QueryPropertyTypeName::SourceBindingName)? {
         None => Ok(None),
         Some(BaseValue::StringValue(name)) => {
             bindings::validate_variable_name(&name.0)?;
@@ -65,7 +126,7 @@ pub(crate) fn read_qualifier(owner: &HolonReference) -> Result<Option<String>, H
     }
 }
 
-/// Resolves the selector `(qualifier, property_name)` that `owner` carries.
+/// Resolves the selector names that `owner` carries, as [`read`] returns them.
 ///
 /// Unqualified, the property is looked up on `element_type`. Qualified, the
 /// variable is looked up by exact name in `scope`, and the property on its
@@ -183,7 +244,9 @@ mod tests {
     use crate::query_layer::bindings::test_support::{
         raw_record, record, schema, stage_binding_types,
     };
-    use crate::query_layer::predicate_test_support::{canonical_type, flag, text, PredicateWorld};
+    use crate::query_layer::predicate_test_support::{
+        canonical_type, flag, number, text, PredicateWorld,
+    };
     use crate::reference_layer::WritableHolon;
     use type_names::QueryHolonTypeName as Q;
 
@@ -208,11 +271,21 @@ mod tests {
         World { predicates, scope, record_type }
     }
 
-    /// A leaf owner carrying `qualifier` as its `SourceBindingName`, if any.
+    /// A leaf owner whose one selector names `Title`, qualified by `qualifier`
+    /// as its `SourceBindingName` when one is given.
     fn owner(world: &World, qualifier: Option<BaseValue>) -> HolonReference {
-        let mut owner = world.predicates.described("owner", Q::ComparisonPredicate);
+        let mut values = vec![(QueryPropertyTypeName::PropertyName, text("Title"))];
         if let Some(qualifier) = qualifier {
-            owner.with_property_value(QueryPropertyTypeName::SourceBindingName, qualifier).unwrap();
+            values.push((QueryPropertyTypeName::SourceBindingName, qualifier));
+        }
+        owner_with(world, vec![world.predicates.selector_with(&values)])
+    }
+
+    /// A leaf owner relating exactly `selectors` through `Selector`.
+    fn owner_with(world: &World, selectors: Vec<HolonReference>) -> HolonReference {
+        let mut owner = world.predicates.described("owner", Q::ComparisonPredicate);
+        if !selectors.is_empty() {
+            owner.add_related_holons(QueryRelationshipTypeName::Selector, selectors).unwrap();
         }
         owner.into()
     }
@@ -220,23 +293,99 @@ mod tests {
     #[test]
     fn a_qualifier_is_absent_or_a_valid_variable_name() {
         let world = world();
-        assert_eq!(read_qualifier(&owner(&world, None)).unwrap(), None);
         assert_eq!(
-            read_qualifier(&owner(&world, Some(text("book")))).unwrap(),
+            read(&owner(&world, None)).unwrap(),
+            SelectorNames { qualifier: None, property_name: PropertyName("Title".into()) }
+        );
+        assert_eq!(
+            read(&owner(&world, Some(text("book")))).unwrap().qualifier,
             Some("book".into())
         );
         for invalid in ["", "a.b", "a b"] {
-            let error = read_qualifier(&owner(&world, Some(text(invalid)))).unwrap_err();
+            let error = read(&owner(&world, Some(text(invalid)))).unwrap_err();
             assert!(
-                matches!(&error, HolonError::InvalidParameter(m) if m.contains("variable name")),
+                matches!(&error, HolonError::InvalidParameter(m)
+                    if m.contains("variable name") && m.contains("Selector of")),
                 "{invalid:?}: unexpected error: {error:?}"
             );
         }
-        let error = read_qualifier(&owner(&world, Some(flag(true)))).unwrap_err();
+        let error = read(&owner(&world, Some(flag(true)))).unwrap_err();
         assert!(
             matches!(error, HolonError::UnexpectedValueType(..)),
             "unexpected error: {error:?}"
         );
+    }
+
+    #[test]
+    fn an_owner_has_exactly_one_property_selector() {
+        let world = world();
+        let p = &world.predicates;
+        let title = || p.selector_with(&[(QueryPropertyTypeName::PropertyName, text("Title"))]);
+
+        let error = read(&owner_with(&world, vec![])).unwrap_err();
+        assert!(
+            matches!(&error, HolonError::MissingRequiredRelationship { relationship, .. }
+                if relationship == "Selector"),
+            "unexpected error: {error:?}"
+        );
+        let error = read(&owner_with(&world, vec![title(), title()])).unwrap_err();
+        assert!(
+            matches!(&error, HolonError::MultipleRelatedHolons { relationship, count: 2, .. }
+                if relationship == "Selector"),
+            "unexpected error: {error:?}"
+        );
+        let not_a_selector: HolonReference = p.described("literal", Q::LiteralOperand).into();
+        let error = read(&owner_with(&world, vec![not_a_selector])).unwrap_err();
+        assert!(
+            matches!(&error, HolonError::WrongDescriptorKind { expected, .. }
+                if expected == "PropertySelector"),
+            "unexpected error: {error:?}"
+        );
+    }
+
+    #[test]
+    fn a_selector_property_name_is_a_required_string() {
+        let world = world();
+        let p = &world.predicates;
+        let error = read(&owner_with(&world, vec![p.selector_with(&[])])).unwrap_err();
+        assert!(
+            matches!(&error, HolonError::EmptyField(field)
+                if field.starts_with("PropertyName (") && field.contains("Selector of")),
+            "unexpected error: {error:?}"
+        );
+        let numeric = p.selector_with(&[(QueryPropertyTypeName::PropertyName, number(7))]);
+        let error = read(&owner_with(&world, vec![numeric])).unwrap_err();
+        assert!(
+            matches!(error, HolonError::UnexpectedValueType(..)),
+            "unexpected error: {error:?}"
+        );
+    }
+
+    #[test]
+    fn one_selector_may_serve_several_owners() {
+        let world = world();
+        let shared = world.predicates.selector_with(&[
+            (QueryPropertyTypeName::PropertyName, text("Title")),
+            (QueryPropertyTypeName::SourceBindingName, text("book")),
+        ]);
+        let first = owner_with(&world, vec![shared.clone()]);
+        let second = owner_with(&world, vec![shared]);
+        let expected = SelectorNames {
+            qualifier: Some("book".into()),
+            property_name: PropertyName("Title".into()),
+        };
+        assert_eq!(read(&first).unwrap(), expected);
+        assert_eq!(read(&second).unwrap(), expected);
+        for leaf in [&first, &second] {
+            resolve(
+                leaf,
+                expected.qualifier.clone(),
+                expected.property_name.clone(),
+                &world.record_type,
+                Some(&world.scope),
+            )
+            .expect("each owner resolves the shared selector");
+        }
     }
 
     #[test]

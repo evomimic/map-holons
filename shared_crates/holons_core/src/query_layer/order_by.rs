@@ -3,7 +3,8 @@
 //! An `OrderBy` expression relates, through the ordered `OrderBySpecs`
 //! relationship, one through five `OrderBySpec` holons; relationship target
 //! order is sort precedence. Each spec selects the property to sort by **by
-//! name** (`PropertyName`) and carries a `SortDirection` and a `NullPlacement`.
+//! name**, through its exactly-one `Selector` (a `PropertySelector`), and
+//! carries a `SortDirection` and a `NullPlacement`.
 //!
 //! Argument resolution is read-only. `SortDirection` and `NullPlacement` are
 //! resolved with [`crate::descriptors::PropertyDescriptor::effective_value`]: an authored value is
@@ -15,11 +16,12 @@
 //!
 //! Validation precedes any output, and everything but the members' values is
 //! validated even for empty input:
-//! - the spec shape (count, kind, a string `PropertyName`, enum values);
+//! - the spec shape (count, kind, exactly one selector with a string
+//!   `PropertyName`, enum values);
 //! - each selector resolves through the shared [`super::selector`] contract.
 //!   Without `SourceBindingName`, `PropertyName` resolves on the input
 //!   collection's declared `ElementType` surface, including inherited
-//!   declarations. With it, the spec names a variable of the input binding
+//!   declarations. With it, the selector names a variable of the input binding
 //!   schema, which only a predecessor `Bind` or `ExtendBindings` supplies, and
 //!   `PropertyName` resolves on that variable's declared type; without such a
 //!   schema a qualified spec is refused, never answered as if unqualified. The
@@ -161,10 +163,9 @@ fn read_sort_specs(expression: &HolonReference) -> Result<Vec<SortSpec>, HolonEr
 
 fn read_sort_spec(spec: &HolonReference) -> Result<SortSpec, HolonError> {
     require_holon_type(spec, &QueryHolonTypeName::OrderBySpec.as_holon_name())?;
-    let qualifier = selector::read_qualifier(spec)?;
+    let names = selector::read(spec)?;
     let spec_descriptor = spec.holon_descriptor()?;
 
-    let property_name = read_property_name(spec, &spec_descriptor)?;
     let direction = read_variant(spec, &spec_descriptor, QueryPropertyTypeName::SortDirection)?;
     let direction = SortDirection::from_variant(&direction)
         .ok_or_else(|| unrecognized_variant(QueryPropertyTypeName::SortDirection, &direction))?;
@@ -174,30 +175,10 @@ fn read_sort_spec(spec: &HolonReference) -> Result<SortSpec, HolonError> {
 
     Ok(SortSpec {
         spec: spec.clone(),
-        qualifier,
-        property_name,
+        qualifier: names.qualifier,
+        property_name: names.property_name,
         rule: KeyRule { direction, placement },
     })
-}
-
-/// Resolves the required, default-less `PropertyName` argument of `spec`. It
-/// must be a string; there is no fallback.
-fn read_property_name(
-    spec: &HolonReference,
-    spec_descriptor: &HolonDescriptor,
-) -> Result<PropertyName, HolonError> {
-    let name = QueryPropertyTypeName::PropertyName;
-    let property =
-        crate::descriptors::EffectiveHolonDescriptor::acquire(spec_descriptor.holon().clone())?
-            .get_property_by_name(name.clone())?;
-    match property.effective_value(spec)? {
-        Some(EffectiveValue::Authored(BaseValue::StringValue(value)))
-        | Some(EffectiveValue::Default(BaseValue::StringValue(value))) => Ok(PropertyName(value)),
-        Some(EffectiveValue::Authored(other)) | Some(EffectiveValue::Default(other)) => {
-            Err(HolonError::UnexpectedValueType(format!("{other:?}"), "String".to_string()))
-        }
-        None => Err(HolonError::EmptyField(name.as_property_name().to_string())),
-    }
 }
 
 /// Resolves a required enum argument of `spec` through the read-only

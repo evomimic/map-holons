@@ -101,14 +101,14 @@ holon ComparisonPredicate.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends QueryPredicate.HolonType
   header {
-    description: "Applies one operator to the value of one named property. PropertyName supplies the subject, qualified by an optional SourceBindingName that selects it on a bound variable; the ordered Operands supply exactly Arity minus one authored literals, each typed by the operator's operand specification at its position."
+    description: "Applies one operator to the value of one selected property. Its exactly-one Selector identifies the subject, on the input's declared ElementType or, when qualified, on a bound variable; the ordered Operands supply exactly Arity minus one authored literals, each typed by the operator's operand specification at its position."
     display_name: "Comparison Predicate"
     display_plural: "Comparison Predicates"
     plural: "ComparisonPredicates"
   }
   relationships {
-    InstanceProperties -> [PropertyName.PropertyType, SourceBindingName.PropertyType]
     InstanceRelationships -> [
+      (ComparisonPredicate.HolonType)-[Selector]->(PropertySelector.HolonType),
       (ComparisonPredicate.HolonType)-[Operator]->(OperatorType.HolonType),
       (ComparisonPredicate.HolonType)-[Operands]->(LiteralOperand.HolonType)
     ]
@@ -1108,6 +1108,125 @@ inverse relationship (LiteralOperand.HolonType)-[OperandsForPredicates]->(Compar
   }
 }
 
+holon PropertySelector.HolonType {
+  type MetaHolonType.MetaTypeDescriptor
+  extends HolonType.TypeDescriptor
+  header {
+    description: "Identifies one property for a ComparisonPredicate subject, an OrderBySpec sort key or a ProjectionField source. Without SourceBindingName it is unqualified and PropertyName resolves on the input collection's declared ElementType; with it, PropertyName resolves on that binding variable's declared type. It holds only names: the execution context decides whether qualification is valid, and resolved descriptors are never written back. One selector may serve several owners."
+    display_name: "Property Selector"
+    display_plural: "Property Selectors"
+    plural: "PropertySelectors"
+  }
+  relationships {
+    InstanceProperties -> [PropertyName.PropertyType, SourceBindingName.PropertyType]
+  }
+}
+
+def relationship (ComparisonPredicate.HolonType)-[Selector]->(PropertySelector.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+    HasInverse -> SelectorForComparisonPredicates
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source ComparisonPredicate.HolonType
+  target PropertySelector.HolonType
+  deletion_semantic enum("Block")
+  header {
+    description: "The property selector identifying the subject a ComparisonPredicate compares. Execution rejects a comparison predicate without exactly one selector before reading any member."
+    display_name: "Selector"
+    display_plural: "Selectors"
+    plural: "Selectors"
+  }
+}
+
+inverse relationship (PropertySelector.HolonType)-[SelectorForComparisonPredicates]->(ComparisonPredicate.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source PropertySelector.HolonType
+  target ComparisonPredicate.HolonType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  deletion_semantic enum("Block")
+  header {
+    description: "Inverse of Selector, from a property selector to the comparison predicates using it."
+    display_name: "Selector For Comparison Predicates"
+    display_plural: "Selector For Comparison Predicates"
+    plural: "SelectorForComparisonPredicates"
+  }
+}
+
+def relationship (OrderBySpec.HolonType)-[Selector]->(PropertySelector.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+    HasInverse -> SelectorForOrderBySpecs
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source OrderBySpec.HolonType
+  target PropertySelector.HolonType
+  deletion_semantic enum("Block")
+  header {
+    description: "The property selector identifying the sort key of an OrderBySpec. Execution rejects a order-by spec without exactly one selector before reading any member."
+    display_name: "Selector"
+    display_plural: "Selectors"
+    plural: "Selectors"
+  }
+}
+
+inverse relationship (PropertySelector.HolonType)-[SelectorForOrderBySpecs]->(OrderBySpec.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source PropertySelector.HolonType
+  target OrderBySpec.HolonType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  deletion_semantic enum("Block")
+  header {
+    description: "Inverse of Selector, from a property selector to the order-by specs using it."
+    display_name: "Selector For Order By Specs"
+    display_plural: "Selector For Order By Specs"
+    plural: "SelectorForOrderBySpecs"
+  }
+}
+
+def relationship (ProjectionField.HolonType)-[Selector]->(PropertySelector.HolonType) {
+  type MetaDeclaredRelationshipType.MetaRelationshipType
+  relationships {
+    Constraints -> ExactlyOne.CardinalityConstraint
+    HasInverse -> SelectorForProjectionFields
+  }
+  extends DeclaredRelationshipType.RelationshipType
+  source ProjectionField.HolonType
+  target PropertySelector.HolonType
+  deletion_semantic enum("Block")
+  header {
+    description: "The property selector identifying the source property of a ProjectionField. Execution rejects a projection field without exactly one selector before reading any member."
+    display_name: "Selector"
+    display_plural: "Selectors"
+    plural: "Selectors"
+  }
+}
+
+inverse relationship (PropertySelector.HolonType)-[SelectorForProjectionFields]->(ProjectionField.HolonType) {
+  type MetaInverseRelationshipType.MetaRelationshipType
+  extends InverseRelationshipType.RelationshipType
+  source PropertySelector.HolonType
+  target ProjectionField.HolonType
+  relationships {
+    Constraints -> ZeroOrMore.CardinalityConstraint
+  }
+  deletion_semantic enum("Block")
+  header {
+    description: "Inverse of Selector, from a property selector to the projection fields using it."
+    display_name: "Selector For Projection Fields"
+    display_plural: "Selector For Projection Fields"
+    plural: "SelectorForProjectionFields"
+  }
+}
+
 def relationship (LiteralOperand.HolonType)-[ValueType]->(ValueType.TypeDescriptor) {
   type MetaDeclaredRelationshipType.MetaRelationshipType
   relationships {
@@ -1196,13 +1315,14 @@ holon OrderBySpec.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
   header {
-    description: "One sort key of an OrderBy: the name of the property to sort by, optionally qualified by the binding variable that supplies it, its direction, and where members missing that value are placed."
+    description: "One sort key of an OrderBy: the exactly-one Selector identifying the property to sort by, its direction, and where members missing that value are placed."
     display_name: "Order By Spec"
     display_plural: "Order By Specs"
     plural: "OrderBySpecs"
   }
   relationships {
-    InstanceProperties -> [PropertyName.PropertyType, SourceBindingName.PropertyType, SortDirection.PropertyType, NullPlacement.PropertyType]
+    InstanceProperties -> [SortDirection.PropertyType, NullPlacement.PropertyType]
+    InstanceRelationships -> (OrderBySpec.HolonType)-[Selector]->(PropertySelector.HolonType)
   }
 }
 
@@ -1251,7 +1371,7 @@ property PropertyName.PropertyType {
   value MapStringValueType.StringValueType
   IsValueRequired true
   header {
-    description: "Name of the property an OrderBySpec sorts by, a ComparisonPredicate selects as its subject, or a ProjectionField selects as its source, resolved at execution time against the input collection's declared ElementType, inherited declarations included. When an OrderBySpec or ComparisonPredicate also carries SourceBindingName, it resolves instead against that binding variable's declared type. No default."
+    description: "Name of the property a PropertySelector selects, resolved at execution time against the input collection's declared ElementType, inherited declarations included. When the selector also carries SourceBindingName, it resolves instead against that binding variable's declared type. A concrete declared property name, not a path or computed expression. No default."
     display_name: "Property Name"
     display_plural: "Property Names"
     plural: "PropertyNames"
@@ -1531,7 +1651,7 @@ property SourceBindingName.PropertyType {
   extends PropertyType.TypeDescriptor
   value MapStringValueType.StringValueType
   header {
-    description: "Name of an in-scope binding variable. Optional at the declaration, with no default: ExtendBindings requires it as the variable it navigates from, which must name a variable of the input binding schema; on a ComparisonPredicate or OrderBySpec it qualifies PropertyName, which then resolves on that variable's declared type and is read from the holon each record binds to it; on a ProjectionField it selects the binding-source projection extension."
+    description: "Name of an in-scope binding variable. Optional at the declaration, with no default: ExtendBindings requires it as the variable it navigates from, which must name a variable of the input binding schema; on a PropertySelector it qualifies PropertyName, which then resolves on that variable's declared type and is read from the holon each record binds to it. Only Filter and OrderBy with an input binding schema accept a qualified selector; a qualified ProjectionField selector belongs to the binding-source projection extension."
     display_name: "Source Binding Name"
     display_plural: "Source Binding Names"
     plural: "SourceBindingNames"
@@ -1808,13 +1928,14 @@ holon ProjectionField.HolonType {
   type MetaHolonType.MetaTypeDescriptor
   extends HolonType.TypeDescriptor
   header {
-    description: "One projected property: the source PropertyName, resolved against the input's declared ElementType, with an optional OutputName and an optional OutputIsRequired override. SourceBindingName belongs to the binding-source extension. Each field belongs to one specification."
+    description: "One projected property: the source property its exactly-one Selector identifies on the input's declared ElementType, with an optional OutputName and an optional OutputIsRequired override. A qualified selector belongs to the binding-source extension. Each field belongs to one specification."
     display_name: "Projection Field"
     display_plural: "Projection Fields"
     plural: "ProjectionFields"
   }
   relationships {
-    InstanceProperties -> [PropertyName.PropertyType, OutputName.PropertyType, OutputIsRequired.PropertyType, SourceBindingName.PropertyType]
+    InstanceProperties -> [OutputName.PropertyType, OutputIsRequired.PropertyType]
+    InstanceRelationships -> (ProjectionField.HolonType)-[Selector]->(PropertySelector.HolonType)
   }
 }
 

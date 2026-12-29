@@ -330,6 +330,7 @@ pub enum QueryRelationshipTypeName {
     ResultBindingSchema,
     RootExpression,
     SeedPredicate,
+    Selector,
     VariableType,
 }
 
