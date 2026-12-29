@@ -285,7 +285,10 @@ mod tests {
     use super::super::tests::MemoryStore;
     use super::*;
     use lair_keystore_api::in_proc_keystore::InProcKeystore;
-    use std::sync::Arc;
+    use std::sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    };
 
     struct Fixture {
         root: std::path::PathBuf,
@@ -298,9 +301,12 @@ mod tests {
     }
     impl Fixture {
         async fn new() -> Self {
+            // Parallel tests can read the same clock value, so time alone cannot isolate them.
+            static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
             let root = std::env::temp_dir().join(format!(
-                "map-cutover-{}-{}",
+                "map-cutover-{}-{}-{}",
                 std::process::id(),
+                NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap()
