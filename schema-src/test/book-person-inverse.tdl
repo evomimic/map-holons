@@ -318,6 +318,7 @@ enum PublicationStatus.MapEnumValueType {
 instance ShortText.StringLengthConstraint {
   type StringLengthConstraint.ConstraintType
   rule_of BookAuthorInverseSchema
+  ValidationActivation enum("Enabled")
   ConstraintName "ShortText"
   Minimum 1
   Maximum 5
@@ -328,6 +329,7 @@ instance ShortText.StringLengthConstraint {
 instance SignedScore.NumericRangeConstraint {
   type NumericRangeConstraint.ConstraintType
   rule_of BookAuthorInverseSchema
+  ValidationActivation enum("Enabled")
   ConstraintName "SignedScore"
   Minimum -5
   Maximum 5
@@ -338,6 +340,7 @@ instance SignedScore.NumericRangeConstraint {
 instance ShortBytes.BytesLengthConstraint {
   type BytesLengthConstraint.ConstraintType
   rule_of BookAuthorInverseSchema
+  ValidationActivation enum("Enabled")
   ConstraintName "ShortBytes"
   Maximum 3
   MaximumIsInclusive true

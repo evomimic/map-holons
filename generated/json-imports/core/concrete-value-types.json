@@ -19,7 +19,10 @@
       "properties": {
         "Maximum": 16384,
         "ConstraintName": "Length16k",
-        "MaximumIsInclusive": true
+        "MaximumIsInclusive": true,
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        }
       },
       "relationships": [
         {
@@ -73,7 +76,10 @@
       "key": "ValidSyntax.PositionalStringTemplateSyntaxConstraint",
       "type": "PositionalStringTemplateSyntaxConstraint.ConstraintType",
       "properties": {
-        "ConstraintName": "ValidSyntax"
+        "ConstraintName": "ValidSyntax",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        }
       },
       "relationships": [
         {

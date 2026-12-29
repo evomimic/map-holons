@@ -189,48 +189,56 @@ holon RelationshipPairRule.KeyRuleType {
 instance Canonical.NoneRule {
   type NoneRule.KeyRuleType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   TypeName "Canonical"
 }
 
 instance Canonical.TypeNameRule {
   type TypeNameRule.KeyRuleType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   TypeName "Canonical"
 }
 
 instance Canonical.SchemaNameRule {
   type SchemaNameRule.KeyRuleType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   TypeName "Canonical"
 }
 
 instance Canonical.EnumVariantRule {
   type EnumVariantRule.KeyRuleType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   TypeName "Canonical"
 }
 
 instance Canonical.RelationshipRule {
   type RelationshipRule.KeyRuleType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   TypeName "Canonical"
 }
 
 instance Canonical.ExtendedTypeRule {
   type ExtendedTypeRule.KeyRuleType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   TypeName "Canonical"
 }
 
 instance Canonical.DescribedTypeRule {
   type DescribedTypeRule.KeyRuleType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   TypeName "Canonical"
 }
 
 instance Canonical.ConstraintInstanceRule {
   type ConstraintInstanceRule.KeyRuleType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   TypeName "Canonical"
 }
 

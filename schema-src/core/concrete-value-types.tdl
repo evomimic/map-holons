@@ -11,6 +11,7 @@ schema "MAP Core Schema-v0.0.15" {
 instance Length16k.StringLengthConstraint {
   type StringLengthConstraint.ConstraintType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Enabled")
   ConstraintName "Length16k"
   Maximum 16384
   MaximumIsInclusive true
@@ -33,6 +34,7 @@ value MapStringValueType.StringValueType {
 instance ValidSyntax.PositionalStringTemplateSyntaxConstraint {
   type PositionalStringTemplateSyntaxConstraint.ConstraintType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Enabled")
   ConstraintName "ValidSyntax"
 }
 

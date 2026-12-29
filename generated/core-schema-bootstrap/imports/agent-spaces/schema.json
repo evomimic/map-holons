@@ -256,7 +256,10 @@
       "type": "FormatRule.KeyRuleType",
       "properties": {
         "TypeName": "PersonAgentName",
-        "TemplateString": "{0}.[1].[2]"
+        "TemplateString": "{0}.[1].[2]",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {

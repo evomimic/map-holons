@@ -23,6 +23,10 @@ pub fn commit_template_syntax_fixture() -> Result<DancesTestCase, HolonError> {
 
     let mut properties = instance_properties("TypeName", "TemplateSyntaxRetry");
     properties.insert("TemplateString".to_property_name(), "{0}[.{1}".to_base_value());
+    properties.insert(
+        "ValidationActivation".to_property_name(),
+        MapEnumValue(MapString::from("Disabled")).to_base_value(),
+    );
     let mut rule = stage_described(
         &mut test_case,
         &fixture_context,

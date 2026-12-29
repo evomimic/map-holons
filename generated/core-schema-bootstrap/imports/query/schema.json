@@ -4864,7 +4864,10 @@
       "properties": {
         "Minimum": 1,
         "Maximum": 5,
-        "ConstraintName": "OneToFive"
+        "ConstraintName": "OneToFive",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {

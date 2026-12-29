@@ -112,7 +112,10 @@
       "type": "RelationshipPairRule.KeyRuleType",
       "properties": {
         "TypeName": "ThemeTokenAssignmentPairRule",
-        "TemplateString": "{0}.{1}.ThemeTokenAssignment"
+        "TemplateString": "{0}.{1}.ThemeTokenAssignment",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -690,6 +693,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "THEME-001",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -714,6 +720,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "THEME-002",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -738,6 +747,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "THEME-003",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },

@@ -366,6 +366,7 @@ abstract holon Rule.HolonType {
     plural: "Rules"
   }
   relationships {
+    InstanceProperties -> ValidationActivation.PropertyType
     InstanceRelationships -> (Rule.HolonType)-[RuleOf]->(Schema.HolonType)
   }
 }
@@ -494,6 +495,7 @@ holon CardinalityConstraint.ConstraintType {
 instance ZeroOrMore.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   ConstraintName "ZeroOrMore"
   cardinality 0..*
 }
@@ -501,6 +503,7 @@ instance ZeroOrMore.CardinalityConstraint {
 instance ExactlyOne.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   ConstraintName "ExactlyOne"
   cardinality 1..1
 }
@@ -508,6 +511,7 @@ instance ExactlyOne.CardinalityConstraint {
 instance ZeroOrOne.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   ConstraintName "ZeroOrOne"
   cardinality 0..1
 }
@@ -515,6 +519,7 @@ instance ZeroOrOne.CardinalityConstraint {
 instance OneOrMore.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
   rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   ConstraintName "OneOrMore"
   cardinality 1..*
 }

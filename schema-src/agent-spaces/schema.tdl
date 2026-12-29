@@ -87,6 +87,7 @@ property LastName.PropertyType {
 instance PersonAgentName.FormatRule {
   type FormatRule.KeyRuleType
   rule_of "MAP Agent Spaces Schema-v0.1.4"
+  ValidationActivation enum("Disabled")
   TypeName "PersonAgentName"
   TemplateString "{0}.[1].[2]"
   relationships {

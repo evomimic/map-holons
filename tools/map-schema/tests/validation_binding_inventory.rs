@@ -877,3 +877,200 @@ fn relationship_pair_vocabulary_is_core_owned_and_theme_configuration_stays_boun
     }
     Ok(())
 }
+
+/// Reads every tracked schema import, including packages and test schemas outside the bootstrap.
+fn all_authored_documents() -> Result<Vec<Value>> {
+    let generated = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../generated");
+    let mut pending = Vec::new();
+    for root in ["json-imports", "house-troupe", "visualizer-commons"] {
+        // Loose files directly under a root are untracked build output, not packages.
+        for entry in fs::read_dir(generated.join(root))? {
+            let path = entry?.path();
+            if path.is_dir() {
+                pending.push(path);
+            }
+        }
+    }
+    let mut documents = Vec::new();
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(&directory)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "json") {
+                documents.push(
+                    serde_json::from_slice(&fs::read(&path)?)
+                        .with_context(|| format!("parsing {}", path.display()))?,
+                );
+            }
+        }
+    }
+    Ok(documents)
+}
+
+/// Finds Rules, configured Constraints and KeyRules by type lineage, so an obligation
+/// from a new family or package cannot be overlooked. A missing value stays visible.
+fn authored_activations(documents: &[Value]) -> Result<BTreeMap<String, Option<String>>> {
+    let definitions: BTreeMap<_, _> = holons(documents)
+        .map(|holon| Ok((holon["key"].as_str().context("canonical key")?, holon)))
+        .collect::<Result<_>>()?;
+    let mut activations = BTreeMap::new();
+    for holon in holons(documents) {
+        let key = holon["key"].as_str().context("canonical key")?;
+        let mut visited = BTreeSet::new();
+        let mut current = holon["type"].as_str();
+        while let Some(descriptor) = current {
+            ensure!(visited.insert(descriptor), "{key} has a cyclic type lineage");
+            if descriptor == "Rule.HolonType" {
+                let value = holon["properties"]["ValidationActivation"]["EnumValue"]
+                    .as_str()
+                    .map(Into::into);
+                ensure!(
+                    activations.insert(key.to_string(), value).is_none(),
+                    "{key} is defined twice"
+                );
+                break;
+            }
+            let definition = definitions
+                .get(descriptor)
+                .with_context(|| format!("missing type {descriptor}"))?;
+            current = relationship_targets(definition, "Extends").first().copied();
+        }
+    }
+    Ok(activations)
+}
+
+/// Hand-written expectations; never derive these from runtime policy or registrations.
+fn expected_activations() -> BTreeMap<String, Option<String>> {
+    let enabled = [
+        // Always enforced.
+        "AtMostOneDirectParent.ValidationRule",
+        "AbstractPropertyParent.ValidationRule",
+        "AcyclicExtendsLineage.ValidationRule",
+        "ExtendsLineageTerminatesAtTypeDescriptor.ValidationRule",
+        "UniqueTypeDescriptorRoot.ValidationRule",
+        "SchemaDependenciesAcyclic.ValidationRule",
+        "LocalInstanceKindAnchorDesignation.ValidationRule",
+        "InstanceKindAnchorsAreAbstract.ValidationRule",
+        "TypeDescriptorRootKindException.ValidationRule",
+        "DescribingCategoryCompatibility.ValidationRule",
+        "DescriptorMetaTypeCorrespondence.ValidationRule",
+        "NoInheritedMemberRedeclaration.ValidationRule",
+        "UniqueSemanticMemberNames.ValidationRule",
+        "WellFormedEffectiveMemberDefinitions.ValidationRule",
+        "ContractMemberKindCompatibility.ValidationRule",
+        "InheritedValueConstraintNonRelaxation.ValidationRule",
+        "AbstractMemberMinimumEnforcement.ValidationRule",
+        "UniquePropertyMemberBinding.ValidationRule",
+        "EnumTokenNonRetroactivity.ValidationRule",
+        // Switchable, with delivered enforcement.
+        "DefaultsRequireRequiredProperties.ValidationRule",
+        "DefaultValueConformance.ValidationRule",
+        "EnumMemberNamesUnique.ValidationRule",
+        "ConcreteDescribingType.ValidationRule",
+        "KeyUniqueness.ValidationRule",
+        "NoUndescribedProperties.ValidationRule",
+        "RequiredPropertyPresence.ValidationRule",
+        "PropertyValueConformance.ValidationRule",
+        "BaseValueKindMatchesString.ValidationRule",
+        "BaseValueKindMatchesInteger.ValidationRule",
+        "BaseValueKindMatchesBoolean.ValidationRule",
+        "BaseValueKindMatchesEnum.ValidationRule",
+        "BaseValueKindMatchesBytes.ValidationRule",
+        "EnumTokenMembership.ValidationRule",
+        "Length16k.StringLengthConstraint",
+        "ValidSyntax.PositionalStringTemplateSyntaxConstraint",
+        "ShortText.StringLengthConstraint",
+        "SignedScore.NumericRangeConstraint",
+        "ShortBytes.BytesLengthConstraint",
+    ];
+    let disabled = [
+        "CrossSchemaDependenciesDeclared.ValidationRule",
+        "InverseEndpointCorrespondence.ValidationRule",
+        "DirectionalDeletionDeclarations.ValidationRule",
+        "RelationshipDescriptorPairing.ValidationRule",
+        "EffectiveKeyRuleSelection.ValidationRule",
+        "KeyRuleTargetCompatibility.ValidationRule",
+        "ExplicitKeylessBaseline.ValidationRule",
+        "ExplicitKeylessness.ValidationRule",
+        "KeyPresenceAndValue.ValidationRule",
+        "RelationshipOccurrenceGrouping.ValidationRule",
+        "RelationshipOccurrenceBinding.ValidationRule",
+        "RelationshipEndpointCompatibility.ValidationRule",
+        "RelationshipCollectionPolicy.ValidationRule",
+        "AdditionalRelationshipPolicy.ValidationRule",
+        "ThemeTokenAssignmentPairUniqueness.ValidationRule",
+        "ThemeTokenAssignmentDesignTokenType.ValidationRule",
+        "ThemeCompleteDesignTokenCoverage.ValidationRule",
+        "ZeroOrMore.CardinalityConstraint",
+        "ExactlyOne.CardinalityConstraint",
+        "ZeroOrOne.CardinalityConstraint",
+        "OneOrMore.CardinalityConstraint",
+        "OneToFive.CardinalityConstraint",
+        "Canonical.NoneRule",
+        "Canonical.TypeNameRule",
+        "Canonical.SchemaNameRule",
+        "Canonical.EnumVariantRule",
+        "Canonical.RelationshipRule",
+        "Canonical.ExtendedTypeRule",
+        "Canonical.DescribedTypeRule",
+        "Canonical.ConstraintInstanceRule",
+        "ThemeTokenAssignmentPairRule.RelationshipPairRule",
+        "ImplementationName.FormatRule",
+        "PersonAgentName.FormatRule",
+    ];
+    enabled
+        .into_iter()
+        .map(|key| (key, "Enabled"))
+        .chain(disabled.into_iter().map(|key| (key, "Disabled")))
+        .map(|(key, value)| (key.into(), Some(value.into())))
+        .collect()
+}
+
+#[test]
+fn every_authored_obligation_carries_its_expected_activation() -> Result<()> {
+    assert_eq!(authored_activations(&all_authored_documents()?)?, expected_activations());
+    Ok(())
+}
+
+#[test]
+fn activation_inventory_exposes_an_obligation_without_a_value() -> Result<()> {
+    let key = "OneToFive.CardinalityConstraint";
+    let mut documents = all_authored_documents()?;
+    documents
+        .iter_mut()
+        .flat_map(|document| document["holons"].as_array_mut().unwrap())
+        .find(|holon| holon["key"] == key)
+        .context("extension constraint")?["properties"]
+        .as_object_mut()
+        .unwrap()
+        .remove("ValidationActivation")
+        .context("authored activation")?;
+    assert_eq!(authored_activations(&documents)?[key], None);
+    Ok(())
+}
+
+#[test]
+fn activation_is_a_required_rule_property_without_a_default() -> Result<()> {
+    let documents = canonical_documents()?;
+    let all: BTreeMap<_, _> = holons(&documents).map(|h| (h["key"].as_str().unwrap(), h)).collect();
+    assert_eq!(
+        relationship_targets(all["Rule.HolonType"], "InstanceProperties"),
+        ["ValidationActivation.PropertyType"]
+    );
+    let property = all["ValidationActivation.PropertyType"];
+    assert_eq!(property["properties"]["IsValueRequired"], true);
+    assert!(property["properties"].get("DefaultValue").is_none());
+    assert_eq!(
+        relationship_targets(property, "ValueType"),
+        ["ValidationActivation.MapEnumValueType"]
+    );
+    assert_eq!(
+        relationship_targets(all["ValidationActivation.MapEnumValueType"], "Variants"),
+        [
+            "ValidationActivation.MapEnumValueType.Enabled",
+            "ValidationActivation.MapEnumValueType.Disabled"
+        ]
+    );
+    Ok(())
+}

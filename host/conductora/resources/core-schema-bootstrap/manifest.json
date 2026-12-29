@@ -62,7 +62,7 @@
     },
     {
       "path": "imports/core/concrete-value-types.json",
-      "sha256": "77b2af1a5e75463fbee168db136a3827e4e41e9040562063739500c7679b9309"
+      "sha256": "236adaabfe3a879abb7d82fd088b5a6364d14ff25fc44c91f09a4e2fb7b617ba"
     },
     {
       "path": "imports/core/core-schema-bootstrap.json",
@@ -70,7 +70,7 @@
     },
     {
       "path": "imports/core/keyrules.json",
-      "sha256": "8c854e7ab28f31d883de9fc7d28496feb2dba8896ab7ed4b8a864796753fe6b1"
+      "sha256": "a846da2cf1dacec37b62420b037032dac332098a2e543af97bfaa6f99fc0bc3a"
     },
     {
       "path": "imports/core/loader-types.json",
@@ -90,11 +90,11 @@
     },
     {
       "path": "imports/core/root.json",
-      "sha256": "d1078780ef3e95943d36a91b77b4582e7c01069fbcadf44e6656389abbae7e8b"
+      "sha256": "e3a65705994dc59178932e11f14734b683b86965de49ccb9128e5ada31c9e1ca"
     },
     {
       "path": "imports/core/validation.json",
-      "sha256": "29fd8ddf7094939b18bae874c70a0b592f27efdabcafe9bfdafd7cfb1cf9d4fc"
+      "sha256": "045b1bb38b8ba7cb41525abe30df350a96b6f1e94c53bbff87d89bfc5caddbee"
     },
     {
       "path": "imports/core/value-constraint-types.json",
@@ -106,7 +106,7 @@
     },
     {
       "path": "imports/dance/schema.json",
-      "sha256": "e7920ac2f258c7a19639bf9f523461b14f762d107b656498068d0a159f9ccd09"
+      "sha256": "c9cd4e46ffea453cef55bac12d8ac230aec081077f3ddeb05ec6211fcfcd9886"
     },
     {
       "path": "imports/dancer/schema.json",
@@ -122,7 +122,7 @@
     },
     {
       "path": "imports/query/schema.json",
-      "sha256": "6097f4ae319824ec76e3a51b2f618475cca9e145a6ce86b552219e226a86db73"
+      "sha256": "1bc6776bb741cfa1b12d6bfc28f85c21c34cb280c299c272e4e027ccde51223c"
     },
     {
       "path": "imports/query-dance/schema.json",
@@ -146,7 +146,7 @@
     },
     {
       "path": "imports/theme/schema.json",
-      "sha256": "af4e3a07be96ec714e50e7d9e331b8644dff1945af84fcdb45bc04e9ead7b813"
+      "sha256": "abccd19265b4d5dc134b3fc59d8f4b242c41927422ef15c736d7d7037dc18c91"
     },
     {
       "path": "imports/theme/warm-parchment.json",
@@ -154,7 +154,7 @@
     },
     {
       "path": "imports/agent-spaces/schema.json",
-      "sha256": "c8126077d73534dcc2e87690ae48f3134a6491f6c695d3f3e6a5f9f5921344aa"
+      "sha256": "a2facbad471f5fd60607939f27fd6ed449302509575ac3e9a03080523508d7f8"
     },
     {
       "path": "imports/dahn/schema.json",
@@ -5433,6 +5433,22 @@
     {
       "key": "Validate.OperatorType",
       "type": "MetaOperatorType.MetaHolonType"
+    },
+    {
+      "key": "ValidationActivation.MapEnumValueType",
+      "type": "MetaEnumValueType.MetaValueType"
+    },
+    {
+      "key": "ValidationActivation.MapEnumValueType.Disabled",
+      "type": "MetaEnumVariantValueType.MetaValueType"
+    },
+    {
+      "key": "ValidationActivation.MapEnumValueType.Enabled",
+      "type": "MetaEnumVariantValueType.MetaValueType"
+    },
+    {
+      "key": "ValidationActivation.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
     },
     {
       "key": "ValidationDeterminismClass.MapEnumValueType",

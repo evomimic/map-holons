@@ -1506,6 +1506,7 @@ enum QueryNullPlacement.MapEnumValueType {
 instance OneToFive.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
   rule_of "MAP Query Schema-v0.0.6"
+  ValidationActivation enum("Disabled")
   ConstraintName "OneToFive"
   cardinality 1..5
 }

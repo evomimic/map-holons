@@ -509,7 +509,10 @@
       "key": "Canonical.NoneRule",
       "type": "NoneRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -526,7 +529,10 @@
       "key": "Canonical.TypeNameRule",
       "type": "TypeNameRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -543,7 +549,10 @@
       "key": "Canonical.SchemaNameRule",
       "type": "SchemaNameRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -560,7 +569,10 @@
       "key": "Canonical.EnumVariantRule",
       "type": "EnumVariantRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -577,7 +589,10 @@
       "key": "Canonical.RelationshipRule",
       "type": "RelationshipRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -594,7 +609,10 @@
       "key": "Canonical.ExtendedTypeRule",
       "type": "ExtendedTypeRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -611,7 +629,10 @@
       "key": "Canonical.DescribedTypeRule",
       "type": "DescribedTypeRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -628,7 +649,10 @@
       "key": "Canonical.ConstraintInstanceRule",
       "type": "ConstraintInstanceRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {

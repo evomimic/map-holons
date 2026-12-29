@@ -179,6 +179,7 @@ pub enum CorePropertyTypeName {
     Type,
     TypeName,
     TypeNamePlural,
+    ValidationActivation,
     ValidationViolationCount,
     ViolationKind,
     RuleIdentity,

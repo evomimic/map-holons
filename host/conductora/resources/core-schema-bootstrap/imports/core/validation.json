@@ -509,6 +509,100 @@
       ]
     },
     {
+      "key": "ValidationActivation.MapEnumValueType",
+      "type": "MetaEnumValueType.MetaValueType",
+      "properties": {
+        "TypeName": "ValidationActivation",
+        "TypeNamePlural": "ValidationActivations",
+        "DisplayName": "Validation Activation",
+        "DisplayNamePlural": "Validation Activations",
+        "Description": "Whether a Rule or configured Constraint must be enforced wherever it applies."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "MapEnumValueType.EnumValueType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.15"
+            }
+          ]
+        },
+        {
+          "name": "Variants",
+          "target": [
+            {
+              "$ref": "ValidationActivation.MapEnumValueType.Enabled"
+            },
+            {
+              "$ref": "ValidationActivation.MapEnumValueType.Disabled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ValidationActivation.MapEnumValueType.Enabled",
+      "type": "MetaEnumVariantValueType.MetaValueType",
+      "properties": {
+        "TypeName": "Enabled",
+        "DisplayName": "Enabled",
+        "Description": "Enforcement is required and needs a compatible implementation."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "MapEnumVariantValueType.EnumVariantValueType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.15"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ValidationActivation.MapEnumValueType.Disabled",
+      "type": "MetaEnumVariantValueType.MetaValueType",
+      "properties": {
+        "TypeName": "Disabled",
+        "DisplayName": "Disabled",
+        "Description": "The obligation is declared but not enforced. Invalid for obligations that are always enforced."
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "MapEnumVariantValueType.EnumVariantValueType"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.15"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "key": "ValidationLevel.PropertyType",
       "type": "MetaPropertyType.MetaTypeDescriptor",
       "properties": {
@@ -655,6 +749,44 @@
           "target": [
             {
               "$ref": "MapStringValueType.StringValueType"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ValidationActivation.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor",
+      "properties": {
+        "TypeName": "ValidationActivation",
+        "TypeNamePlural": "ValidationActivations",
+        "DisplayName": "validation_activation",
+        "DisplayNamePlural": "validation_activations",
+        "Description": "Explicit enforcement state of this exact Rule or configured Constraint version. It has no default, and attachments cannot override it.",
+        "IsValueRequired": true
+      },
+      "relationships": [
+        {
+          "name": "Extends",
+          "target": [
+            {
+              "$ref": "PropertyType.TypeDescriptor"
+            }
+          ]
+        },
+        {
+          "name": "ComponentOf",
+          "target": [
+            {
+              "$ref": "MAP Core Schema-v0.0.15"
+            }
+          ]
+        },
+        {
+          "name": "ValueType",
+          "target": [
+            {
+              "$ref": "ValidationActivation.MapEnumValueType"
             }
           ]
         }
@@ -1184,6 +1316,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-STRUCT-002",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1208,6 +1343,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-STRUCT-006",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1232,6 +1370,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-STRUCT-003",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1256,6 +1397,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-STRUCT-004",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1280,6 +1424,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-STRUCT-005",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1304,6 +1451,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-SCHEMA-001",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1328,6 +1478,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-SCHEMA-002",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1352,6 +1505,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KIND-001",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1376,6 +1532,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KIND-002",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1400,6 +1559,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KIND-003",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1424,6 +1586,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KIND-004",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1448,6 +1613,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KIND-005",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1472,6 +1640,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-CONTRACT-001",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1496,6 +1667,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-CONTRACT-002",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1520,6 +1694,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-CONTRACT-003",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1544,6 +1721,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-CONTRACT-004",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1568,6 +1748,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-CONSTRAINT-001",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1592,6 +1775,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-DEFAULT-001",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1616,6 +1802,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-DEFAULT-002",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1640,6 +1829,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-REL-002",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Relationship"
         },
@@ -1664,6 +1856,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-REL-003",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Relationship"
         },
@@ -1688,6 +1883,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KEY-001",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1712,6 +1910,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KEY-002",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1736,6 +1937,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KEY-003",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1760,6 +1964,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-ENUM-001",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1784,6 +1991,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-CONFORM-002",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1808,6 +2018,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-BIND-001",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1832,6 +2045,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-OCC-001",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Relationship"
         },
@@ -1856,6 +2072,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-OCC-004",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Relationship"
         },
@@ -1880,6 +2099,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KEY-004",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1904,6 +2126,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-KEY-005",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1928,6 +2153,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-CONFORM-001",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1952,6 +2180,9 @@
           "EnumValue": "Contextual"
         },
         "SemanticAuthority": "DS-KEY-006",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -1976,6 +2207,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-PROP-003",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Holon"
         },
@@ -2000,6 +2234,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-PROP-001",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Property"
         },
@@ -2024,6 +2261,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-PROP-002",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Property"
         },
@@ -2048,6 +2288,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "Built-in value-dispatch rule",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Value"
         },
@@ -2072,6 +2315,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "Built-in value-dispatch rule",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Value"
         },
@@ -2096,6 +2342,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "Built-in value-dispatch rule",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Value"
         },
@@ -2120,6 +2369,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "Built-in value-dispatch rule",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Value"
         },
@@ -2144,6 +2396,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-ENUM-002",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Value"
         },
@@ -2168,6 +2423,9 @@
           "EnumValue": "Contextual"
         },
         "SemanticAuthority": "DS-ENUM-003",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Value"
         },
@@ -2192,6 +2450,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "Built-in value-dispatch rule",
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Value"
         },
@@ -2216,6 +2477,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-BIND-002",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Relationship"
         },
@@ -2240,6 +2504,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-OCC-002",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Relationship"
         },
@@ -2264,6 +2531,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-OCC-003",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Relationship"
         },
@@ -2288,6 +2558,9 @@
           "EnumValue": "Deterministic"
         },
         "SemanticAuthority": "DS-REL-001",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        },
         "ValidationLevel": {
           "EnumValue": "Relationship"
         },

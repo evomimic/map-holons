@@ -15,6 +15,7 @@ schema "MAP Dance Schema-v0.1.4" {
 instance ImplementationName.FormatRule {
   type FormatRule.KeyRuleType
   rule_of "MAP Dance Schema-v0.1.4"
+  ValidationActivation enum("Disabled")
   TypeName "ImplementationName"
   TemplateString "{0}"
   relationships {

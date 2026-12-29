@@ -972,6 +972,14 @@
           ]
         },
         {
+          "name": "InstanceProperties",
+          "target": [
+            {
+              "$ref": "ValidationActivation.PropertyType"
+            }
+          ]
+        },
+        {
           "name": "InstanceRelationships",
           "target": [
             {
@@ -1333,7 +1341,10 @@
       "type": "CardinalityConstraint.ConstraintType",
       "properties": {
         "Minimum": 0,
-        "ConstraintName": "ZeroOrMore"
+        "ConstraintName": "ZeroOrMore",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -1352,7 +1363,10 @@
       "properties": {
         "Minimum": 1,
         "Maximum": 1,
-        "ConstraintName": "ExactlyOne"
+        "ConstraintName": "ExactlyOne",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -1371,7 +1385,10 @@
       "properties": {
         "Minimum": 0,
         "Maximum": 1,
-        "ConstraintName": "ZeroOrOne"
+        "ConstraintName": "ZeroOrOne",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
@@ -1389,7 +1406,10 @@
       "type": "CardinalityConstraint.ConstraintType",
       "properties": {
         "Minimum": 1,
-        "ConstraintName": "OneOrMore"
+        "ConstraintName": "OneOrMore",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
