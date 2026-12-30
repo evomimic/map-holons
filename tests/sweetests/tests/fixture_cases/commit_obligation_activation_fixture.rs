@@ -208,6 +208,10 @@ pub fn commit_constraint_activation_continuity_fixture() -> Result<DancesTestCas
         &enforcing_record,
         code("also overlong"),
     )?;
+    // Finding expectations use tokens as given, so name the saved versions rather than the
+    // staged ones that published them.
+    let enabled = init.fixture_holons.resolve_target_token_to_head(&enabled)?;
+    let enforcing_type = init.fixture_holons.resolve_target_token_to_head(&enforcing_type)?;
     reject_new_root(
         &mut init,
         &adopting,
