@@ -87,8 +87,9 @@ fn reference(name: &str, target: &str) -> Value {
 }
 
 /// Transitional: an Enabled key rule is accepted although nothing enforces key conformance.
-/// Selection, composition and key uniqueness do not depend on its activation. When key
-/// conformance is implemented, replace the Enabled expectations here with that enforcement.
+/// Selection, composition and key uniqueness do not depend on its activation. The explicit
+/// keys deliberately differ from the composed ones, so enforcing conformance fails here. When
+/// key conformance is implemented, replace the Enabled expectations with that enforcement.
 pub async fn key_rules_compose_and_commit_regardless_of_activation(runtime: &Runtime) {
     let schema = "MAP Core Schema-v0.0.15";
     let property = "KeyActivationCode.PropertyType";
@@ -129,7 +130,7 @@ pub async fn key_rules_compose_and_commit_regardless_of_activation(runtime: &Run
             ]
         }));
         instances.push(json!({
-            "key": format!("KeyActivation{state}.One"), "type": record,
+            "key": format!("KeyActivation{state}.Explicit"), "type": record,
             "properties": { "KeyActivationCode": "One" }, "relationships": []
         }));
     }
@@ -138,17 +139,17 @@ pub async fn key_rules_compose_and_commit_regardless_of_activation(runtime: &Run
 
     let context = begin(runtime).await;
     for state in STATES {
-        let key = MapString(format!("KeyActivation{state}.One"));
+        let key = MapString(format!("KeyActivation{state}.Explicit"));
         let record = context.lookup().get_saved_holon_by_key(&key).unwrap();
         assert_eq!(
             compose_key(&HolonReference::Smart(record)).unwrap(),
-            KeyComposition::Keyed(key),
+            KeyComposition::Keyed(MapString(format!("KeyActivation{state}.One"))),
             "{state}"
         );
     }
     runtime.session().archive_transaction(&context.tx_id()).unwrap();
 
-    // Key uniqueness still applies to both.
+    // Key uniqueness still applies to the explicit keys of both.
     let context = load(runtime, instances, "Rejected").await;
     let candidates = context.staged_references().unwrap();
     assert_eq!(candidates.len(), STATES.len());

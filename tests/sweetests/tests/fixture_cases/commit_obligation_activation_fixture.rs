@@ -115,6 +115,19 @@ fn commit_versions(
     )
 }
 
+/// Commits another version of an established holon in its own transaction, once the Enabled
+/// successors are saved. Governance by the latest saved activation would now be visible.
+fn commit_later_successor(
+    init: &mut TestCaseInit,
+    established: &TestReference,
+    value: &str,
+) -> Result<(), HolonError> {
+    init.test_case.add_begin_transaction_step(None, None)?;
+    let version = new_version(init, established)?;
+    let version = edit(init, version, "Code", value.to_base_value())?;
+    commit_versions(init, vec![version])
+}
+
 /// Rejects a workset of new roots, checking that none of them was persisted.
 fn reject_new_root(
     init: &mut TestCaseInit,
@@ -195,9 +208,10 @@ pub fn commit_constraint_activation_continuity_fixture() -> Result<DancesTestCas
             enforcing_type.clone(),
             enforcing_property,
             enforcing_record.clone(),
-            successor,
+            successor.clone(),
         ],
     )?;
+    commit_later_successor(&mut init, &successor, "overlong after publication")?;
 
     init.test_case.add_begin_transaction_step(None, None)?;
     let constraint_type =
@@ -262,7 +276,8 @@ pub fn commit_rule_activation_continuity_fixture() -> Result<DancesTestCase, Hol
     let enforcing = relinked_version(&mut init, &record, "ValidationBindings", &rule, &enabled)?;
     let successor = new_version(&mut init, &original)?;
     let successor = edit(&mut init, successor, "Code", "b".to_base_value())?;
-    commit_versions(&mut init, vec![enabled, enforcing.clone(), successor])?;
+    commit_versions(&mut init, vec![enabled, enforcing.clone(), successor.clone()])?;
+    commit_later_successor(&mut init, &successor, "c")?;
 
     init.test_case.add_begin_transaction_step(None, None)?;
     let adopting = instance(&mut init, "RuleActivationContinuity.Adopting", &enforcing, code("a"))?;
