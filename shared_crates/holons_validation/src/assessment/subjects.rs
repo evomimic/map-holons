@@ -5,7 +5,7 @@ use crate::{
         obligations::PreparedRuleBinding,
         support::{blocked, path},
     },
-    diagnostics::{activation_blocker, finding, rule_finding, rule_violation},
+    diagnostics::{activation_blocker, finding, rule_finding},
     dispatch::{
         BindingSupport, RuleImplementation, RuleRegistration, SubjectApplicability, SubjectLevel,
     },
@@ -151,7 +151,7 @@ pub(crate) fn prepare_bindings(
                     CommitValidationViolationKind::UnsupportedValidationRule,
                     Some(rule.key.clone()),
                     path,
-                    Some(binding.declaring_descriptor.holon().reference_id_string()),
+                    Some(binding.declaring_descriptor.holon().full_reference_id_string()),
                     "Mandatory validation binding has no registered handler.".into(),
                 );
                 continue;
@@ -175,8 +175,16 @@ pub(crate) fn prepare_bindings(
             _ => false,
         };
         if !compatible {
-            rule_violation(collector, binding, path, "IncompatibleValidationBinding",
-                "The selected rule needs one compatible describing family and a compatible declaring descriptor before dispatch.".into())?;
+            finding(
+                collector,
+                CommitValidationViolationKind::RuleViolation {
+                    code: "IncompatibleValidationBinding".into(),
+                },
+                Some(rule.key.clone()),
+                path,
+                Some(binding.declaring_descriptor.holon().full_reference_id_string()),
+                "The selected rule needs one compatible describing family and a compatible declaring descriptor before dispatch.".into(),
+            );
             continue;
         }
         // Keep the first compatible contribution for attribution. Later bindings still
@@ -681,6 +689,8 @@ pub(crate) fn assess_value(
         descriptor_identity: descriptor.holon().reference_id_string(),
     };
     let native_kind_finding = dispatch_subject(&bindings, &facts, path, collector)?;
+    let membership_required =
+        bindings.iter().any(|b| b.name == CoreValidationRuleName::EnumTokenMembership);
     let evaluators = assess_subject_constraints(
         descriptor.holon(),
         SubjectLevel::Value,
@@ -713,8 +723,10 @@ pub(crate) fn assess_value(
             format!("Expected Array, found {}.", value.kind()),
         );
     } else if matches!(expected, ValueDescriptorKind::Unsupported(_))
-        || (!native_kind_finding && !evaluators.is_empty())
+        || (!native_kind_finding && (!evaluators.is_empty() || membership_required))
     {
+        // A required check that cannot interpret this value must not pass silently when no
+        // native-kind rule reported the mismatch.
         finding(
             collector,
             CommitValidationViolationKind::UnresolvedLocalDependency,

@@ -1,10 +1,10 @@
-//! Mandatory attachment discovery and value execution over prepared facts.
+//! Attachment discovery, selection by activation and value execution over prepared facts.
 use crate::assessment::descriptor_package::{
     AttachmentApplicability, DescriptorPackages, PreparedConstraint, PreparedConstraintParameters,
 };
 use crate::commitments::required_key;
 use crate::diagnostics::{activation_blocker, finding};
-use crate::policy::{activation_defect, EnforcementPolicy};
+use crate::policy::{activation_defect, enforcement, Enforcement, EnforcementPolicy};
 use crate::{
     ConstraintTypeKey, StaticConstraintEvaluator, StaticConstraintRegistry, SubjectLevel,
     ValidationCollector,
@@ -24,7 +24,9 @@ pub(crate) struct PreparedValueConstraint<'p> {
     evaluator: StaticConstraintEvaluator,
 }
 
-/// Always discovers attachments, even when representation prevents execution.
+/// Always discovers attachments, even when representation prevents execution. An unusable
+/// declaration is reported whatever its activation. Otherwise a disabled constraint is
+/// skipped, and one with unusable activation blocks the subject without being evaluated.
 pub(crate) fn assess_subject_constraints<'p>(
     descriptor: &HolonReference,
     level: SubjectLevel,
@@ -35,7 +37,11 @@ pub(crate) fn assess_subject_constraints<'p>(
     let mut evaluators = Vec::new();
     let contributions = packages.effective_constraints(descriptor)?;
     for contribution in contributions {
-        collector.observations.effective_constraint_count += 1;
+        let activation = packages.activation(&contribution.member)?;
+        let enforcement = enforcement(EnforcementPolicy::Switchable, activation);
+        if enforcement != Enforcement::Skipped {
+            collector.observations.effective_constraint_count += 1;
+        }
         let prepared = packages.prepared_constraint(&contribution.member)?;
         let applicability = packages.attachment_applicability(descriptor, &contribution.member)?;
         let interpretation = match (prepared, applicability) {
@@ -73,10 +79,7 @@ pub(crate) fn assess_subject_constraints<'p>(
                 continue;
             }
         };
-        if let Some(defect) = activation_defect(
-            EnforcementPolicy::Switchable,
-            packages.activation(&contribution.member)?,
-        ) {
+        if let Some(defect) = activation_defect(EnforcementPolicy::Switchable, activation) {
             activation_blocker(
                 collector,
                 path,
@@ -86,6 +89,9 @@ pub(crate) fn assess_subject_constraints<'p>(
                 &contribution.declared_on,
                 &defect,
             )?;
+        }
+        if enforcement != Enforcement::Required {
+            continue;
         }
         let key = ConstraintTypeKey(required_key(constraint_type)?);
         if let Some(evaluator) = StaticConstraintRegistry::lookup(&key, level) {

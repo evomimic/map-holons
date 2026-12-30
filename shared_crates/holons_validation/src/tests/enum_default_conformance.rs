@@ -927,3 +927,138 @@ fn array_defaults_use_the_contextual_type_and_index_element_constraint_findings(
     }
     Ok(())
 }
+
+fn set_activation(fixture: &mut Fixture, key: &str, state: &str) -> Result<(), HolonError> {
+    fixture.node(key)?.with_property_value("ValidationActivation", activation(state))?;
+    Ok(())
+}
+
+fn assess_title(fixture: &Fixture) -> Result<crate::CommitAssessment, HolonError> {
+    let candidates = [candidate(fixture, "Title.PropertyType")];
+    let assessment = assess_commit_candidates(&fixture.context, &candidates)?;
+    assert_eq!(validate_commit_candidates(&fixture.context, &candidates)?, assessment.report);
+    Ok(assessment)
+}
+
+/// An optional property with a mismatched default violates both rules.
+#[test]
+fn each_default_rule_follows_its_own_activation() -> Result<(), HolonError> {
+    for (requiredness, conformance) in [("Enabled", "Disabled"), ("Disabled", "Enabled")] {
+        let mut fixture = default_fixture()?;
+        set_activation(
+            &mut fixture,
+            Rule::DefaultsRequireRequiredProperties.as_str(),
+            requiredness,
+        )?;
+        set_activation(&mut fixture, Rule::DefaultValueConformance.as_str(), conformance)?;
+        fixture
+            .node("Title.PropertyType")?
+            .with_property_value("IsValueRequired", false)?
+            .with_property_value("DefaultValue", 12_i64)?;
+        let assessment = assess_title(&fixture)?;
+        assert_eq!(assessment.report.violation_count(), 1, "{:?}", assessment.report);
+        let expected =
+            if requiredness == "Enabled" { "DS-DEFAULT-001" } else { "BaseValueKindMismatch" };
+        assert_eq!(findings(&assessment, expected), 1, "{:?}", assessment.report);
+    }
+    Ok(())
+}
+
+/// Assessing a default applies the value type's obligations under their own activation.
+#[test]
+fn default_conformance_respects_the_activation_of_each_value_obligation() -> Result<(), HolonError>
+{
+    // Token membership.
+    for (state, expected) in [("Enabled", 1), ("Disabled", 0)] {
+        let mut fixture = default_fixture()?;
+        set_activation(&mut fixture, Rule::EnumTokenMembership.as_str(), state)?;
+        fixture
+            .node("Title.PropertyType")?
+            .with_property_value("DefaultValue", token("undeclared"))?;
+        let assessment = assess_title(&fixture)?;
+        assert_eq!(assessment.report.violation_count(), expected, "{:?}", assessment.report);
+    }
+    // Native kind, with no other obligation that needs the value's representation.
+    for (state, expected) in [("Enabled", 1), ("Disabled", 0)] {
+        let mut fixture = default_fixture()?;
+        select_default_type(&mut fixture, "StringValueType.ValueType")?;
+        set_activation(&mut fixture, Rule::BaseValueKindMatchesString.as_str(), state)?;
+        fixture.node("Title.PropertyType")?.with_property_value("DefaultValue", 12_i64)?;
+        let assessment = assess_title(&fixture)?;
+        assert_eq!(assessment.report.violation_count(), expected, "{:?}", assessment.report);
+    }
+    // One of two constraints.
+    let mut fixture = default_fixture()?;
+    fixture.node("BoundedString")?.with_property_value("DefinesInstanceTypeKind", false)?;
+    fixture.link("BoundedString", R::Extends, "StringValueType.ValueType")?;
+    for name in ["First", "Second"] {
+        bounded_constraint(
+            &mut fixture,
+            name,
+            "StringLengthConstraint.ConstraintType",
+            "BoundedString",
+            None,
+            Some(2),
+        )?;
+    }
+    set_activation(&mut fixture, "First", "Disabled")?;
+    select_default_type(&mut fixture, "BoundedString")?;
+    fixture.node("Title.PropertyType")?.with_property_value("DefaultValue", "long")?;
+    let assessment = assess_title(&fixture)?;
+    assert_eq!(assessment.report.violation_count(), 1, "{:?}", assessment.report);
+    let second = fixture.nodes["Second"].reference_id_string();
+    assert!(matches!(&assessment.report.violations[0].kind,
+        CommitValidationViolationKind::ConstraintViolation { constraint_identity, .. }
+            if *constraint_identity == second));
+    Ok(())
+}
+
+/// Disabling default conformance removes the contextual check only. DefaultValue is still a
+/// populated property, so an empty array is rejected through the ordinary path.
+#[test]
+fn array_defaults_follow_element_activation_and_keep_the_ordinary_property_path(
+) -> Result<(), HolonError> {
+    use base_types::ValueArray;
+    for (conformance, element, value, violations, empty) in [
+        ("Enabled", "Enabled", vec!["bbb"], 1, 0),
+        ("Enabled", "Disabled", vec!["bbb"], 0, 0),
+        ("Disabled", "Enabled", vec!["bbb"], 0, 0),
+        ("Disabled", "Enabled", vec![], 0, 1),
+    ] {
+        let mut fixture = default_fixture()?;
+        fixture.link("ValueArrayValueType.ValueType", R::Extends, "ValueType.TypeDescriptor")?;
+        for (key, parent) in [
+            ("DefaultArray", "ValueArrayValueType.ValueType"),
+            ("DefaultElement", "StringValueType.ValueType"),
+        ] {
+            fixture.node(key)?.with_property_value("DefinesInstanceTypeKind", false)?;
+            fixture.link(key, R::Extends, parent)?;
+        }
+        fixture.link("DefaultArray", R::ElementValueType, "DefaultElement")?;
+        bounded_constraint(
+            &mut fixture,
+            "DefaultLength",
+            "StringLengthConstraint.ConstraintType",
+            "DefaultElement",
+            None,
+            Some(2),
+        )?;
+        set_activation(&mut fixture, "DefaultLength", element)?;
+        set_activation(&mut fixture, Rule::DefaultValueConformance.as_str(), conformance)?;
+        select_default_type(&mut fixture, "DefaultArray")?;
+        fixture.node("Title.PropertyType")?.with_property_value(
+            "DefaultValue",
+            ValueArray::String(value.into_iter().map(Into::into).collect()),
+        )?;
+        let assessment = assess_title(&fixture)?;
+        let constraints = assessment
+            .report
+            .violations
+            .iter()
+            .filter(|f| matches!(f.kind, CommitValidationViolationKind::ConstraintViolation { .. }))
+            .count();
+        assert_eq!((constraints, findings(&assessment, "EmptyArrayValue")), (violations, empty));
+        assert_eq!(assessment.report.violation_count(), violations + empty);
+    }
+    Ok(())
+}

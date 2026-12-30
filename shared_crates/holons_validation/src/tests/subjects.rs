@@ -563,7 +563,7 @@ fn incompatible_binding_is_rejected_before_its_handler_dispatch() -> Result<(), 
     );
     assert_eq!(
         report.violations[0].descriptor_identity,
-        Some(fixture.nodes["Title.PropertyType"].reference_id_string())
+        Some(fixture.nodes["Title.PropertyType"].full_reference_id_string())
     );
     Ok(())
 }
@@ -1695,7 +1695,7 @@ fn unknown_binding_with_missing_or_ambiguous_describer_is_unsupported() -> Resul
         assert!(finding.message.contains("no registered handler"));
         assert_eq!(
             finding.descriptor_identity,
-            Some(fixture.nodes["Contract"].reference_id_string())
+            Some(fixture.nodes["Contract"].full_reference_id_string())
         );
         assert_eq!(candidate.validation_state()?, ValidationState::Invalid);
         assert_eq!(candidate.validation_findings()?, report.violations);
@@ -2946,7 +2946,7 @@ fn holon_rule_with_only_the_wrong_family_is_rejected_before_dispatch() -> Result
     assert_eq!(finding.rule_key.as_deref(), Some(key));
     assert_eq!(
         finding.descriptor_identity,
-        Some(fixture.nodes["HolonType.TypeDescriptor"].reference_id_string())
+        Some(fixture.nodes["HolonType.TypeDescriptor"].full_reference_id_string())
     );
     assert!(
         matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "IncompatibleValidationBinding")
@@ -3925,10 +3925,16 @@ fn native_kind_mismatch_skips_scalar_execution_but_discovers_unsupported_attachm
 #[test]
 fn array_descriptors_reject_scalar_assignments_independent_of_bindings() -> Result<(), HolonError> {
     use super::support::bounded_constraint;
-    for bound in [false, true] {
+    for (bound, token) in [(false, "Enabled"), (true, "Enabled"), (true, "Disabled")] {
         for attached in [false, true] {
             for native_bound in [false, true] {
                 let mut fixture = readiness_fixture()?;
+                fixture
+                    .node(CoreValidationRuleName::PropertyValueConformance.as_str())?
+                    .with_property_value(
+                        "ValidationActivation",
+                        super::support::activation(token),
+                    )?;
                 if !bound {
                     remove_binding(
                         &mut fixture,
