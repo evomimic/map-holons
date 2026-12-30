@@ -411,6 +411,8 @@ fn a_disabled_rule_needs_no_implementation_placement_or_readable_family() -> Res
     let unreadable = HolonError::EmptyField("injected family failure".into());
     for (key, family, fails) in [
         ("Extension.ValidationRule", "HolonValidationRule.HolonType", false),
+        // Binding key conformance does not bypass its missing implementation.
+        ("KeyPresenceAndValue.ValidationRule", "HolonValidationRule.HolonType", false),
         (registered, "PropertyValidationRule.HolonType", false),
         (registered, "UnreadableFamily", true),
     ] {

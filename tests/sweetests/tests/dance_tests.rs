@@ -37,6 +37,7 @@ use fixture_cases::commit_disposition_fixture::*;
 use fixture_cases::commit_enum_conformance_fixture::*;
 use fixture_cases::commit_enum_evolution_fixture::*;
 use fixture_cases::commit_lineage_fixture::*;
+use fixture_cases::commit_obligation_activation_fixture::*;
 use fixture_cases::commit_scalar_constraints_fixture::*;
 use fixture_cases::commit_schema_fixture::*;
 use fixture_cases::commit_sibling_fixture::*;
@@ -170,6 +171,9 @@ fn runtime_behavior_matrix_suite() -> DanceTestSuite {
             commit_enum_conformance_fixture().unwrap(),
             commit_default_declaration_fixture().unwrap(),
             commit_enum_evolution_fixture().unwrap(),
+            commit_constraint_activation_continuity_fixture().unwrap(),
+            commit_rule_activation_continuity_fixture().unwrap(),
+            commit_activation_declaration_fixture().unwrap(),
             commit_conformance_fixture().unwrap(),
             commit_strict_contract_fixture().unwrap(),
             simple_abandon_staged_changes_fixture().unwrap(),
@@ -304,6 +308,27 @@ async fn commit_enum_evolution_fixture_acceptance() {
         name: "commit_enum_evolution_fixture",
         test_cases: vec![commit_enum_evolution_fixture().unwrap()],
     })
+    .await;
+}
+
+/// Focused rerun of persistent activation coverage; normal coverage shares the runtime matrix.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "focused activation regression; covered by runtime matrix"]
+async fn obligation_activation_acceptance() {
+    let (runtime, initial_tx_id) = boot_dance_test_suite().await;
+    let suite = DanceTestSuite {
+        name: "obligation_activation",
+        test_cases: vec![
+            commit_constraint_activation_continuity_fixture().unwrap(),
+            commit_rule_activation_continuity_fixture().unwrap(),
+            commit_activation_declaration_fixture().unwrap(),
+        ],
+    };
+    run_dance_test_suite_on(&runtime, initial_tx_id, suite).await;
+    runtime_checks::obligation_activation::bootstrap_persists_authored_activation(&runtime).await;
+    runtime_checks::obligation_activation::key_rules_compose_and_commit_regardless_of_activation(
+        &runtime,
+    )
     .await;
 }
 

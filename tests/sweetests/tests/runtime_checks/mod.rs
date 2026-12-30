@@ -1,6 +1,7 @@
 //! Integration checks that share the runtime matrix's bootstrap and persisted setup.
 pub(crate) mod attachment_defaults;
 mod key_uniqueness;
+pub(crate) mod obligation_activation;
 pub mod owner_directed_composition;
 mod relationship_cache_policy;
 pub(crate) mod space_dancer_import;
@@ -45,5 +46,7 @@ pub async fn run(runtime: &Runtime) {
         mixed_import_promotes_saved_descriptor_and_preserves_typed_enum_defaults
     );
     check!(key_uniqueness, reimporting_domain_creates_is_a_key_uniqueness_rejection);
+    check!(obligation_activation, bootstrap_persists_authored_activation);
+    check!(obligation_activation, key_rules_compose_and_commit_regardless_of_activation);
     check!(space_dancer_import, importing_space_navigator_affords_its_dancer_from_the_local_space);
 }
