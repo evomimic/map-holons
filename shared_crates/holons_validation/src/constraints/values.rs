@@ -72,7 +72,7 @@ pub(crate) fn assess_subject_constraints<'p>(
                     path,
                     Some(contribution.declared_on.reference_id_string()),
                     format!(
-                        "Mandatory constraint {} is unusable: {reason}",
+                        "Constraint {} has a declaration defect: {reason}",
                         contribution.member.reference_id_string()
                     ),
                 );

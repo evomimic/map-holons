@@ -1,4 +1,4 @@
-use core_types::{CommitValidationViolationKind, HolonError};
+use core_types::{CommitValidationViolationKind, HolonError, TemporaryId};
 use holons_core::{
     core_shared_objects::{
         holon::{StagedState, ValidationState},
@@ -6,16 +6,20 @@ use holons_core::{
     },
     HolonReference, LineageIdentity, ReadableHolon, StagedReference, WritableHolon,
 };
+use std::collections::HashMap;
 use type_names::{CoreRelationshipTypeName, CoreValidationRuleName};
 
 use super::support::{described_core_fixture, readiness_fixture, Fixture};
 use crate::{
-    assess_commit_candidates, assessment::key_evidence::prepare_key_evidence,
+    assess_commit_candidates,
+    assessment::key_evidence::{prepare_key_evidence, KeyClaim},
     validate_commit_candidates, validate_commit_candidates_with_profile, AssessmentEvent,
     CommitValidationReport,
 };
 
-fn keyed_fixture(versions: &[(&str, &str, Option<&str>)]) -> Result<Fixture, HolonError> {
+pub(super) fn keyed_fixture(
+    versions: &[(&str, &str, Option<&str>)],
+) -> Result<Fixture, HolonError> {
     let mut f = readiness_fixture()?;
     f.node("Predecessor.KeyTestRelationship")?
         .with_property_value("TypeName", "Predecessor")?
@@ -50,6 +54,15 @@ fn create(f: &Fixture, key: &str) -> Result<StagedReference, HolonError> {
     let mut subject = f.staged_subject(key)?;
     subject.with_property_value("Title", "ready")?;
     Ok(subject)
+}
+/// Prepares evidence as if every candidate's bindings required key uniqueness.
+fn prepare_all_key_evidence(
+    f: &Fixture,
+    candidates: &[StagedReference],
+    observer: &mut impl FnMut(AssessmentEvent),
+) -> Result<HashMap<TemporaryId, KeyClaim>, HolonError> {
+    let required = candidates.iter().map(StagedReference::temporary_id).collect();
+    prepare_key_evidence(&f.context, candidates, &required, observer)
 }
 fn key_findings(report: &CommitValidationReport) -> Vec<&core_types::CommitValidationViolation> {
     report.violations.iter().filter(|v| matches!(&v.kind, CommitValidationViolationKind::RuleViolation { code } if code == "DS-KEY-006")).collect()
@@ -180,8 +193,7 @@ fn evidence_is_reused_once_per_exact_key_and_skipped_for_non_claims() -> Result<
     let a = create(&f, "New")?;
     let b = create(&f, "New")?;
     let mut events = Vec::new();
-    let claims =
-        prepare_key_evidence(&f.context, &[a.clone(), b.clone()], &mut |e| events.push(e))?;
+    let claims = prepare_all_key_evidence(&f, &[a.clone(), b.clone()], &mut |e| events.push(e))?;
     assert_eq!(f.lineage_lookup_reads(), 1);
     assert!(std::sync::Arc::ptr_eq(
         &claims[&a.temporary_id()].evidence,
@@ -208,8 +220,8 @@ fn evidence_is_reused_once_per_exact_key_and_skipped_for_non_claims() -> Result<
     let mut keyless = create(&f, "KeylessInput")?;
     keyless.remove_property_value("Key")?;
     let before = f.lineage_lookup_reads();
-    assert!(prepare_key_evidence(
-        &f.context,
+    assert!(prepare_all_key_evidence(
+        &f,
         &[no_op.clone(), graph.clone(), keyless.clone()],
         &mut |_| {}
     )?
@@ -319,7 +331,7 @@ fn repeated_saved_associations_count_as_one_conflicting_lineage() -> Result<(), 
     assert_eq!(roots.len(), 3, "fixture must retain repeated association rows");
     assert!(roots.iter().all(|root| root == &roots[0]));
     let candidate = create(&f, "A")?;
-    let claims = prepare_key_evidence(&f.context, &[candidate.clone()], &mut |_| {})?;
+    let claims = prepare_all_key_evidence(&f, &[candidate.clone()], &mut |_| {})?;
     let claim = &claims[&candidate.temporary_id()];
     assert_eq!(claim.evidence.conflicting_lineages(&claim.lineage).len(), 1);
     let report = validate_commit_candidates(&f.context, &[candidate])?;

@@ -41,6 +41,15 @@ impl PreparedRuleBinding {
         self.rule.as_ref().map(Arc::as_ref).map_err(Clone::clone)
     }
 
+    /// Whether this binding requires evaluation of an implemented built-in rule. Inputs that
+    /// only the rule's evaluator consumes are prepared and read under this condition.
+    pub fn requires(&self, name: CoreValidationRuleName) -> bool {
+        matches!(
+            self.rule.as_ref().ok().and_then(|rule| rule.support),
+            Some(BindingSupport::Executable(required, _)) if required == name
+        )
+    }
+
     /// The registration of a required, executable rule. Only these need placement inputs.
     pub fn executable(&self) -> Option<RuleRegistration> {
         match self.rule.as_ref().ok()?.support {

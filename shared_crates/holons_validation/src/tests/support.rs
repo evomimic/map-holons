@@ -337,11 +337,16 @@ impl Fixture {
                 roots.push(reference.clone());
             }
         }
+        let subjects = crate::assessment::descriptor_package::DeclarationSubject::resolve_all(
+            &self.nodes.values().cloned().collect::<Vec<_>>(),
+        )?;
+        // Commit makes every governor a root, whether or not its lineage is usable.
+        roots.extend(subjects.iter().filter_map(|subject| subject.governor.clone()));
         let packages =
             crate::assessment::descriptor_package::DescriptorPackages::construct_with_observer(
                 &self.context,
                 &roots,
-                &self.nodes.values().cloned().collect::<Vec<_>>(),
+                &subjects,
                 &crate::assessment::schema_view::SchemaWorkset { schemas: Vec::new() },
                 diagnoses,
                 &mut |_| {},

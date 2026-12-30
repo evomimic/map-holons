@@ -272,8 +272,11 @@ fn a_constraint_blocks_once_and_an_unusable_configuration_already_accounts_for_i
             assert_eq!(report.violation_count(), 1);
             assert_eq!(blockers(&report)[0].subject, path(&subject.into()));
         } else {
-            assert!(report.violations.iter().all(|f| f.message.contains("is unusable")
-                && matches!(f.subject, ValidationSubjectPath::Value { .. })));
+            assert!(report
+                .violations
+                .iter()
+                .all(|f| f.message.contains("has a declaration defect")
+                    && matches!(f.subject, ValidationSubjectPath::Value { .. })));
         }
     }
     Ok(())
@@ -727,7 +730,7 @@ fn a_disabled_constraint_reports_only_its_declaration_defects() -> Result<(), Ho
                 if defect == "unregistered" {
                     assert!(matches!(finding.kind, Kind::UnsupportedConstraintType { .. }));
                 } else {
-                    assert!(finding.message.contains("is unusable"));
+                    assert!(finding.message.contains("declaration defect"));
                 }
             }
         }

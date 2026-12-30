@@ -1023,6 +1023,7 @@ fn array_defaults_follow_element_activation_and_keep_the_ordinary_property_path(
         ("Enabled", "Enabled", vec!["bbb"], 1, 0),
         ("Enabled", "Disabled", vec!["bbb"], 0, 0),
         ("Disabled", "Enabled", vec!["bbb"], 0, 0),
+        ("Enabled", "Enabled", vec![], 0, 1),
         ("Disabled", "Enabled", vec![], 0, 1),
     ] {
         let mut fixture = default_fixture()?;

@@ -2,6 +2,9 @@
 use crate::constraints::values::{assess_subject_constraints, evaluate_value_constraints};
 use crate::{
     assessment::{
+        descriptor_package::{
+            DEFAULT_DECLARATION_RULES, ENUM_DEFINITION_RULES, ENUM_MEMBERSHIP_RULE,
+        },
         obligations::PreparedRuleBinding,
         support::{blocked, path},
     },
@@ -33,6 +36,8 @@ use type_names::{CoreDefinitionRole, CorePropertyTypeName, CoreValidationRuleNam
 #[derive(Default)]
 pub(crate) struct BindingRoleMemo {
     roles: HashMap<(DefinitionIdentity, CoreDefinitionRole), Result<bool, HolonError>>,
+    /// Describing families of required executable rules, resolved once per exact version.
+    families: HashMap<DefinitionIdentity, Result<DescribingTypeResolution, HolonError>>,
 }
 
 impl BindingRoleMemo {
@@ -47,9 +52,13 @@ impl BindingRoleMemo {
             // Skipped, blocked, guaranteed and unsupported rules need no placement inputs.
             let Some(registration) = prepared.executable() else { continue };
             let binding = &prepared.binding;
-            if let Ok(DescribingTypeResolution::Unique(family)) =
-                resolve_describing_type(&binding.rule)
-            {
+            // A failed read is retained for the subject that needs it.
+            let family = memo
+                .families
+                .entry(prepared.rule()?.identity.clone())
+                .or_insert_with(|| resolve_describing_type(&binding.rule));
+            if let Ok(DescribingTypeResolution::Unique(family)) = family {
+                let family = family.clone();
                 memo.prepare_role(context, &family, registration.family, diagnoses)?;
                 memo.prepare_role(
                     context,
@@ -78,6 +87,14 @@ impl BindingRoleMemo {
             }
         });
         Ok(())
+    }
+
+    fn family(&self, rule: &DefinitionIdentity) -> Result<&DescribingTypeResolution, HolonError> {
+        self.families
+            .get(rule)
+            .ok_or_else(|| HolonError::InvalidState("Rule family was not prepared".into()))?
+            .as_ref()
+            .map_err(Clone::clone)
     }
 
     fn matches(
@@ -160,11 +177,10 @@ pub(crate) fn prepare_bindings(
         match registration.applicability {
             SubjectApplicability::AnySubject => {}
         }
-        let family = resolve_describing_type(&binding.rule)?;
-        let compatible = match family {
+        let compatible = match roles.family(&rule.identity)? {
             DescribingTypeResolution::Unique(family) => compatible_binding(
                 binding,
-                &family,
+                family,
                 registration,
                 descriptor,
                 level,
@@ -197,6 +213,11 @@ pub(crate) fn prepare_bindings(
         result.push(PreparedBinding { prepared: Arc::clone(prepared), name, registration });
     }
     Ok(result)
+}
+
+/// Whether a compatible binding requires this rule for the subject.
+pub(crate) fn requires(bindings: &[PreparedBinding], rule: CoreValidationRuleName) -> bool {
+    bindings.iter().any(|binding| binding.name == rule)
 }
 
 /// Checks binding placement with prepared role facts, preserving exact bound definitions.
@@ -376,10 +397,18 @@ pub(crate) fn assess_holon(
     let diagnosis = packages.diagnoses.get(subject)?;
     let lineage = diagnosis.valid_lineage();
     let prepared = PreparedRuleSubject::Holon {
-        undescribed_properties: subject.undescribed_property_names_in_contract(&names)?,
+        undescribed_properties: if requires(
+            bindings,
+            CoreValidationRuleName::NoUndescribedProperties,
+        ) {
+            subject.undescribed_property_names_in_contract(&names)?
+        } else {
+            Default::default()
+        },
         key_claim: key_claim.cloned(),
         default_declaration: if lineage
             .is_some_and(|lineage| lineage.contains_role(CoreDefinitionRole::PropertyType))
+            && packages.requires_any(descriptor, &DEFAULT_DECLARATION_RULES)?
         {
             packages.default_declaration(&packages.diagnoses.identity(subject)?)?.map(|value| {
                 crate::DefaultDeclarationAssessment::new(subject, value, values, roles, packages)
@@ -389,6 +418,7 @@ pub(crate) fn assess_holon(
         },
         enum_members: if lineage
             .is_some_and(|lineage| lineage.contains_role(CoreDefinitionRole::EnumValueType))
+            && packages.requires_any(descriptor, &ENUM_DEFINITION_RULES)?
         {
             Some(packages.enum_members(&packages.diagnoses.identity(subject)?)?)
         } else {
@@ -561,11 +591,16 @@ fn assess_property(
         collector,
         packages,
     )?;
-    // Requiredness matters only while an absent member's minimum may apply.
+    // Requiredness matters only while an absent member's minimum may apply and is enforced.
+    // Unestablished applicability is an Always On finding, so it needs requiredness regardless.
+    let enforced = requires(&bindings, CoreValidationRuleName::RequiredPropertyPresence);
     let applicability = match value {
         Some(_) => None,
         None => Some(minimums.applicability(property.holon())?),
-    };
+    }
+    .filter(|applicability| {
+        enforced || *applicability == MemberMinimumApplicability::Unestablished
+    });
     let missing_required = match applicability {
         None | Some(MemberMinimumApplicability::Exempt) => false,
         Some(applicability) => {
@@ -632,16 +667,20 @@ fn assess_property(
             holon_identity: subject.full_reference_id_string(),
             property: name.to_string(),
         };
-        assess_value(
-            &value,
-            &descriptor,
-            &path,
-            values,
-            roles,
-            collector,
-            packages,
-            CoreValidationRuleName::PropertyValueConformance,
-        )?;
+        let rule = CoreValidationRuleName::PropertyValueConformance;
+        assess_value(&value, &descriptor, &path, values, roles, collector, packages, rule)?;
+        // Population owns non-emptiness, so assessing a default through its declared contract
+        // does not repeat it. Array elements are scalars and cannot be empty arrays.
+        if matches!(&value, BaseValue::ArrayValue(array) if array.is_empty()) {
+            finding(
+                collector,
+                CommitValidationViolationKind::RuleViolation { code: "EmptyArrayValue".into() },
+                Some(rule.as_str().into()),
+                &path,
+                Some(descriptor.holon().reference_id_string()),
+                "Array assignments must be non-empty; omit an unpopulated property.".into(),
+            );
+        }
     }
     Ok(())
 }
@@ -670,14 +709,15 @@ pub(crate) fn assess_value(
         &values.context,
     )?;
     let expected = packages.value_kind(descriptor.holon())?;
+    // One decision covers the prepared evidence, its evaluation and the mismatch blocker.
+    let membership_required = expected
+        == ValueDescriptorKind::BaseValue(base_types::BaseValueKind::Enum)
+        && packages.requires_any(descriptor.holon(), &[ENUM_MEMBERSHIP_RULE])?;
     let facts = PreparedRuleSubject::Value {
         expected: expected.clone(),
         actual: value.kind(),
-        enum_membership: match (value, &expected) {
-            (
-                BaseValue::EnumValue(token),
-                ValueDescriptorKind::BaseValue(base_types::BaseValueKind::Enum),
-            ) => {
+        enum_membership: match value {
+            BaseValue::EnumValue(token) if membership_required => {
                 let token = token.to_string();
                 let verdict = packages
                     .enum_members(&packages.diagnoses.identity(descriptor.holon())?)?
@@ -689,8 +729,6 @@ pub(crate) fn assess_value(
         descriptor_identity: descriptor.holon().reference_id_string(),
     };
     let native_kind_finding = dispatch_subject(&bindings, &facts, path, collector)?;
-    let membership_required =
-        bindings.iter().any(|b| b.name == CoreValidationRuleName::EnumTokenMembership);
     let evaluators = assess_subject_constraints(
         descriptor.holon(),
         SubjectLevel::Value,
@@ -740,16 +778,6 @@ pub(crate) fn assess_value(
         );
     }
     if let BaseValue::ArrayValue(array) = value {
-        if array.is_empty() {
-            finding(
-                collector,
-                CommitValidationViolationKind::RuleViolation { code: "EmptyArrayValue".into() },
-                Some(attributing_rule.as_str().into()),
-                path,
-                Some(descriptor.holon().reference_id_string()),
-                "Array assignments must be non-empty; omit an unpopulated property.".into(),
-            );
-        }
         if expected == ValueDescriptorKind::ValueArray {
             let element = match packages.array_element(descriptor.holon()) {
                 Ok(element) => element,

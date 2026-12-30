@@ -7,7 +7,7 @@ use holons_core::{
     LineageIdentity, ReadableHolon, StagedReference,
 };
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
 
@@ -35,14 +35,20 @@ pub struct KeyClaim {
     pub(crate) lineage: LineageIdentity,
 }
 
-/// Prepares one bounded lookup per distinct applicable key. Abandoned candidates and
+/// Prepares one bounded lookup per distinct key with a claimant in `required`, which holds the
+/// candidates whose key must be unique. Every candidate still contributes its live claim, so
+/// an enforced subject conflicts with one that is not enforced. Abandoned candidates and
 /// intermediate keys reserve nothing.
 /// No-op, graph-only, and keyless subjects request no evidence or retrospective key composition.
 pub(crate) fn prepare_key_evidence(
     context: &Arc<TransactionContext>,
     candidates: &[StagedReference],
+    required: &HashSet<TemporaryId>,
     observer: &mut impl FnMut(AssessmentEvent),
 ) -> Result<HashMap<TemporaryId, KeyClaim>, HolonError> {
+    if required.is_empty() {
+        return Ok(HashMap::new());
+    }
     let mut by_key: BTreeMap<MapString, Vec<(TemporaryId, LineageIdentity)>> = BTreeMap::new();
     for candidate in candidates {
         if !matches!(
@@ -55,9 +61,7 @@ pub(crate) fn prepare_key_evidence(
         let lineage = LineageIdentity::for_reference(&candidate.into(), context)?;
         by_key.entry(key).or_default().push((candidate.temporary_id(), lineage));
     }
-    if by_key.is_empty() {
-        return Ok(HashMap::new());
-    }
+    by_key.retain(|_, claims| claims.iter().any(|(claimant, _)| required.contains(claimant)));
     let mut result = HashMap::new();
     for (key, claims) in by_key {
         observer(AssessmentEvent::PreparationOperation {

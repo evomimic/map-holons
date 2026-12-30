@@ -18,7 +18,9 @@ pub struct ValidationObservations {
     /// Rules whose handlers ran or whose prepared diagnostics were reported, with or
     /// without a binding. The property-name guard is recorded only when it reports a collision.
     pub dispatched_rule_keys: BTreeSet<String>,
-    /// Number of effective constraints reached during subject evaluation.
+    /// Effective constraints reached during subject evaluation that Commit does not skip.
+    /// This includes constraints blocked by unusable activation and those without a
+    /// registered evaluator. It excludes Disabled constraints.
     pub effective_constraint_count: usize,
     /// Scalar evaluator invocations, including incompatible-value-kind declines.
     pub evaluated_value_constraint_count: usize,

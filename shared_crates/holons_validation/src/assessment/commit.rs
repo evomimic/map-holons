@@ -195,8 +195,6 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
     observer: &mut impl FnMut(crate::AssessmentEvent),
 ) -> Result<ConstructedAssessment<'a, 'candidates>, HolonError> {
     observer(crate::AssessmentEvent::Phase(crate::AssessmentPhase::SubjectPreparation));
-    let mut key_claims =
-        crate::assessment::key_evidence::prepare_key_evidence(context, candidates, observer)?;
     let kinds = DescriptorKindSemantics::new(context);
     let diagnoses =
         Arc::new(crate::assessment::structural_diagnoses::StructuralDiagnoses::new(context));
@@ -300,7 +298,7 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
             }
         }
         prepared.push(SubjectPreparation {
-            key_claim: key_claims.remove(&candidate.temporary_id()),
+            key_claim: None,
             declaring_owners: crate::PreparedDeclaringOwners::default(),
             subject,
             prerequisites,
@@ -327,7 +325,16 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
             _ => None,
         })
         .collect();
-    let package_subjects: Vec<_> = prepared.iter().map(|subject| subject.subject.clone()).collect();
+    let package_subjects: Vec<_> = prepared
+        .iter()
+        .map(|subject| crate::assessment::descriptor_package::DeclarationSubject {
+            reference: subject.subject.clone(),
+            governor: match &subject.prerequisites.describing_type {
+                DescribingTypeResolution::Unique(governor) => Some(governor.clone()),
+                _ => None,
+            },
+        })
+        .collect();
     let mut packages =
         crate::assessment::descriptor_package::DescriptorPackages::construct_with_observer(
             context,
@@ -493,8 +500,30 @@ impl<'candidates> ConstructedAssessment<'_, 'candidates> {
                 );
                 subject.bindings = result?;
             }
+            if subjects::requires(&subject.bindings, CoreValidationRuleName::ConcreteDescribingType)
+            {
+                subject.products.prepare_concrete_describing_type(&subject.prerequisites)?;
+            }
         }
         drop(operation);
+        // Prepared bindings decide which candidates' keys need saved evidence.
+        let unique_keys: HashSet<TemporaryId> = candidates
+            .iter()
+            .zip(prepared.iter())
+            .filter(|(_, subject)| {
+                subjects::requires(&subject.bindings, CoreValidationRuleName::KeyUniqueness)
+            })
+            .map(|(candidate, _)| candidate.temporary_id())
+            .collect();
+        let mut key_claims = crate::assessment::key_evidence::prepare_key_evidence(
+            context,
+            candidates,
+            &unique_keys,
+            observer,
+        )?;
+        for (candidate, subject) in candidates.iter().zip(prepared.iter_mut()) {
+            subject.key_claim = key_claims.remove(&candidate.temporary_id());
+        }
         let operation = crate::assessment::phases::observe_operation_scope(
             observer,
             "SchemaChecks",

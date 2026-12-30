@@ -25,6 +25,7 @@ use std::{
     sync::Arc,
 };
 use type_names::CoreRelationshipTypeName as R;
+use type_names::CoreValidationRuleName;
 
 /// Owned interpretation shared by all subjects reaching one exact constraint.
 #[derive(Clone, Debug)]
@@ -62,6 +63,13 @@ pub(crate) struct DescriptorPackage {
     pub root: HolonReference,
     pub contract: Result<Arc<ContractContributions>, HolonError>,
     consumed: Cell<bool>,
+}
+
+/// A staged declaration and the governor its construction already resolved. A missing or
+/// ambiguous governor binds no evaluators, so it creates no evaluator demand.
+pub(crate) struct DeclarationSubject {
+    pub reference: HolonReference,
+    pub governor: Option<HolonReference>,
 }
 
 /// Package roots share exact prepared definitions.
@@ -147,6 +155,23 @@ struct PropertyFacts {
     value_type: Option<HolonReference>,
 }
 
+#[cfg(test)]
+impl DeclarationSubject {
+    /// Resolves governors as Commit does for candidates without a saved source.
+    pub fn resolve_all(references: &[HolonReference]) -> Result<Vec<Self>, HolonError> {
+        references
+            .iter()
+            .map(|reference| {
+                let governor = match holons_core::resolve_describing_type(reference)? {
+                    holons_core::DescribingTypeResolution::Unique(governor) => Some(governor),
+                    _ => None,
+                };
+                Ok(Self { reference: reference.clone(), governor })
+            })
+            .collect()
+    }
+}
+
 impl DescriptorPackages {
     #[cfg(test)]
     pub fn construct(
@@ -158,17 +183,19 @@ impl DescriptorPackages {
         Self::construct_with_observer(
             context,
             roots,
-            subjects,
+            &DeclarationSubject::resolve_all(subjects)?,
             workset,
             Arc::new(crate::assessment::structural_diagnoses::StructuralDiagnoses::new(context)),
             &mut |_| {},
         )
     }
 
+    /// Governing roots are completed before any declaration is visited, because a
+    /// declaration's evaluator demand depends on the bindings of its governor.
     pub fn construct_with_observer(
         context: &Arc<TransactionContext>,
         roots: &[HolonReference],
-        subjects: &[HolonReference],
+        subjects: &[DeclarationSubject],
         workset: &SchemaWorkset,
         diagnoses: Arc<crate::assessment::structural_diagnoses::StructuralDiagnoses>,
         observer: &mut impl FnMut(crate::AssessmentEvent),
@@ -191,8 +218,19 @@ impl DescriptorPackages {
         use PreparationRole::*;
         let mut pending: VecDeque<_> = roots.iter().cloned().map(|r| (r, Governing)).collect();
         // Subjects are declaration seeds, not automatically effective-contract roots.
-        pending.extend(subjects.iter().cloned().map(|r| (r, Declaration)));
-        pending.extend(workset.schemas.iter().map(|s| (s.schema.clone(), Schema)));
+        let mut declarations: Option<VecDeque<_>> = Some(
+            subjects
+                .iter()
+                .map(|subject| (subject.reference.clone(), Declaration))
+                .chain(workset.schemas.iter().map(|s| (s.schema.clone(), Schema)))
+                .collect(),
+        );
+        let mut governors = HashMap::new();
+        for subject in subjects {
+            governors
+                .entry(DefinitionIdentity::for_reference(&subject.reference, context)?)
+                .or_insert(subject.governor.as_ref());
+        }
         let mut seen = HashSet::new();
         let mut content_seen = HashSet::new();
         let mut prefetched = HashSet::new();
@@ -205,7 +243,14 @@ impl DescriptorPackages {
         let mut obligations = ObligationMemo::default();
         let mut enum_requests = HashMap::new();
         let mut default_declarations = HashMap::new();
-        while let Some((reference, role)) = pending.pop_front() {
+        loop {
+            let Some((reference, role)) = pending.pop_front() else {
+                match declarations.take() {
+                    Some(seeds) => pending = seeds,
+                    None => break,
+                }
+                continue;
+            };
             let identity = DefinitionIdentity::for_reference(&reference, context)?;
             let reference = identity.definition_reference(context, &reference);
             if !seen.insert((identity.clone(), role)) {
@@ -230,15 +275,29 @@ impl DescriptorPackages {
             let mut edges = Vec::new();
             match role {
                 Declaration => {
+                    let governor = governors.get(&identity).copied().flatten();
                     let diagnosis = diagnoses.get(&reference)?;
                     if let Some(lineage) = diagnosis.valid_lineage() {
                         if lineage.contains_role(type_names::CoreDefinitionRole::TypeDescriptor) {
                             pending.push_back((reference.clone(), Defined));
                             if lineage.contains_role(type_names::CoreDefinitionRole::EnumValueType)
+                                && governor_requires(
+                                    context,
+                                    &definitions,
+                                    governor,
+                                    &ENUM_DEFINITION_RULES,
+                                )?
                             {
                                 pending.push_back((reference.clone(), EnumDefinition));
                             }
-                            if lineage.contains_role(type_names::CoreDefinitionRole::PropertyType) {
+                            if lineage.contains_role(type_names::CoreDefinitionRole::PropertyType)
+                                && governor_requires(
+                                    context,
+                                    &definitions,
+                                    governor,
+                                    &DEFAULT_DECLARATION_RULES,
+                                )?
+                            {
                                 pending.push_back((reference.clone(), Property));
                                 default_declarations.insert(
                                     identity.clone(),
@@ -253,11 +312,9 @@ impl DescriptorPackages {
                         }
                     }
                     // Unused staged constraints still have declaration consumers.
-                    if let holons_core::DescribingTypeResolution::Unique(governor) =
-                        holons_core::resolve_describing_type(&reference)?
-                    {
+                    if let Some(governor) = governor {
                         if diagnoses
-                            .get(&governor)?
+                            .get(governor)?
                             .encountered_role(type_names::CoreDefinitionRole::ConstraintType)
                         {
                             pending.push_back((reference.clone(), Constraint));
@@ -653,6 +710,7 @@ impl DescriptorPackages {
                                     BaseValueKind::Enum
                                 )))
                             )
+                            && definitions[&identity].requires(ENUM_MEMBERSHIP_RULE)
                         {
                             pending.push_back((reference.clone(), EnumDefinition));
                         }
@@ -904,6 +962,17 @@ impl DescriptorPackages {
                 reference.reference_id_string()
             ))
         })
+    }
+
+    /// Whether a definition's prepared bindings require one of these rules. Preparation and
+    /// evaluation share this decision, so unprepared evidence is never requested.
+    pub(crate) fn requires_any(
+        &self,
+        reference: &HolonReference,
+        rules: &[CoreValidationRuleName],
+    ) -> Result<bool, HolonError> {
+        let definition = self.prepared_definition(reference)?;
+        Ok(rules.iter().any(|rule| definition.requires(*rule)))
     }
 
     /// Supplies exact enum evidence without reading or deriving schema state.
@@ -1163,6 +1232,46 @@ impl DescriptorPackages {
                 .count(),
             ..self.preparation.clone()
         }
+    }
+}
+
+/// Rules whose evaluators consume a staged enum definition's members.
+pub(crate) const ENUM_DEFINITION_RULES: [CoreValidationRuleName; 1] =
+    [CoreValidationRuleName::EnumMemberNamesUnique];
+/// The rule whose evaluator consumes an enum value type's members.
+pub(crate) const ENUM_MEMBERSHIP_RULE: CoreValidationRuleName =
+    CoreValidationRuleName::EnumTokenMembership;
+/// Rules whose evaluators consume a staged property's default and its value contract.
+pub(crate) const DEFAULT_DECLARATION_RULES: [CoreValidationRuleName; 2] = [
+    CoreValidationRuleName::DefaultsRequireRequiredProperties,
+    CoreValidationRuleName::DefaultValueConformance,
+];
+
+impl PreparedDefinition {
+    fn requires(&self, rule: CoreValidationRuleName) -> bool {
+        self.bindings.get().into_iter().flatten().any(|binding| binding.requires(rule))
+    }
+}
+
+/// Consults the completed bindings of a declaration's governor. A malformed governor
+/// supplies no bindings, but a usable one that was not prepared is a construction error.
+fn governor_requires(
+    context: &Arc<TransactionContext>,
+    definitions: &HashMap<DefinitionIdentity, PreparedDefinition>,
+    governor: Option<&HolonReference>,
+    rules: &[CoreValidationRuleName],
+) -> Result<bool, HolonError> {
+    let Some(governor) = governor else { return Ok(false) };
+    let definition = definitions.get(&DefinitionIdentity::for_reference(governor, context)?);
+    match definition {
+        Some(definition) if definition.schema.is_err() => Ok(false),
+        Some(definition) if definition.bindings.get().is_some() => {
+            Ok(rules.iter().any(|rule| definition.requires(*rule)))
+        }
+        _ => Err(HolonError::InvalidState(format!(
+            "Governor {} has no prepared binding result",
+            governor.reference_id_string()
+        ))),
     }
 }
 

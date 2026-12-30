@@ -504,7 +504,7 @@ fn unusable_requiredness_preserves_independent_value_checks() -> Result<(), Holo
 }
 
 /// Enum values and unused default declarations share exact prepared contracts.
-fn enum_default_fixture() -> Result<Fixture, HolonError> {
+pub(super) fn enum_default_fixture() -> Result<Fixture, HolonError> {
     let mut fixture = readiness_fixture()?;
     fixture.node("PreparedEnum")?.with_property_value("DefinesInstanceTypeKind", false)?;
     fixture.link("PreparedEnum", R::Extends, "EnumValueType.ValueType")?;
@@ -523,7 +523,26 @@ fn enum_default_fixture() -> Result<Fixture, HolonError> {
         )?;
     fixture.link("UnusedDefault", R::Extends, "PropertyType.TypeDescriptor")?;
     fixture.link("UnusedDefault", R::ValueType, "PreparedEnum")?;
+    // Their governors bind the rules that consume enum members and default declarations.
+    for (key, governor) in [("PreparedEnum", ENUM_GOVERNOR), ("UnusedDefault", PROPERTY_GOVERNOR)] {
+        fixture.link(key, R::DescribedBy, governor)?;
+    }
     Ok(fixture)
+}
+
+const ENUM_GOVERNOR: &str = "MetaEnumValueType.MetaValueType";
+const PROPERTY_GOVERNOR: &str = "MetaPropertyType.MetaTypeDescriptor";
+
+fn declaration_governors(fixture: &Fixture) -> [HolonReference; 2] {
+    [fixture.nodes[ENUM_GOVERNOR].clone(), fixture.nodes[PROPERTY_GOVERNOR].clone()]
+}
+
+fn declaration_subjects(
+    fixture: &Fixture,
+    keys: &[&str],
+) -> Result<Vec<crate::assessment::descriptor_package::DeclarationSubject>, HolonError> {
+    let references: Vec<_> = keys.iter().map(|key| fixture.nodes[*key].clone()).collect();
+    crate::assessment::descriptor_package::DeclarationSubject::resolve_all(&references)
 }
 
 #[test]
@@ -539,8 +558,8 @@ fn enum_and_default_demand_is_subject_local_and_sealed() -> Result<(), HolonErro
         let mut events = Vec::new();
         let packages = DescriptorPackages::construct_with_observer(
             &fixture.context,
-            &[fixture.nodes["Contract"].clone()],
-            &[fixture.nodes["UnusedDefault"].clone(), fixture.nodes["PreparedEnum"].clone()],
+            &[&[fixture.nodes["Contract"].clone()][..], &declaration_governors(&fixture)].concat(),
+            &declaration_subjects(&fixture, &["UnusedDefault", "PreparedEnum"])?,
             &SchemaWorkset { schemas: Vec::new() },
             fixture.diagnoses(),
             &mut |event| events.push(event),
@@ -596,7 +615,7 @@ fn enum_definition_alone_demands_variants_and_local_default_omissions_are_retain
     let mut fixture = enum_default_fixture()?;
     let enum_only = DescriptorPackages::construct(
         &fixture.context,
-        &[],
+        &declaration_governors(&fixture),
         &[fixture.nodes["PreparedEnum"].clone()],
         &SchemaWorkset { schemas: Vec::new() },
     )?;
@@ -611,7 +630,7 @@ fn enum_definition_alone_demands_variants_and_local_default_omissions_are_retain
         .with_property_value("DefaultValue", "inherited")?;
     let packages = DescriptorPackages::construct(
         &fixture.context,
-        &[],
+        &declaration_governors(&fixture),
         &[fixture.nodes["PreparedEnum"].clone(), fixture.nodes["UnusedDefault"].clone()],
         &SchemaWorkset { schemas: Vec::new() },
     )?;
@@ -630,8 +649,6 @@ fn enum_default_commit_consumes_preparation_without_reads_or_derivation() -> Res
     for saved in [false, true] {
         let mut fixture = enum_default_fixture()?;
         prepare_meta_contract(&mut fixture)?;
-        fixture.link("PreparedEnum", R::DescribedBy, "MetaHolonType.MetaTypeDescriptor")?;
-        fixture.link("UnusedDefault", R::DescribedBy, "MetaHolonType.MetaTypeDescriptor")?;
         let fixture = if saved { fixture.saved_snapshot()? } else { fixture };
         let mut subject = fixture.staged_subject("enum-consumer")?;
         subject.with_property_value(
@@ -759,7 +776,7 @@ fn staged_successors_do_not_redirect_saved_enum_or_default_contracts() -> Result
     let property: HolonReference = property.into();
     let packages = DescriptorPackages::construct(
         &fixture.context,
-        &[fixture.nodes["Contract"].clone()],
+        &[&[fixture.nodes["Contract"].clone()][..], &declaration_governors(&fixture)].concat(),
         &[successor.clone(), property.clone()],
         &SchemaWorkset { schemas: Vec::new() },
     )?;
@@ -795,7 +812,7 @@ fn malformed_variant_fields_are_sealed_defects() -> Result<(), HolonError> {
         fixture.node("PreparedVariant")?.remove_property_value(field)?;
         let packages = DescriptorPackages::construct(
             &fixture.context,
-            &[],
+            &declaration_governors(&fixture),
             &[fixture.nodes["PreparedEnum"].clone()],
             &SchemaWorkset { schemas: Vec::new() },
         )?;
@@ -820,7 +837,7 @@ fn enum_member_acquisition_failure_is_not_a_declaration_defect() -> Result<(), H
         .saved_snapshot_with_read_errors(&[("PreparedVariant", error.clone())])?;
     let result = DescriptorPackages::construct(
         &fixture.context,
-        &[],
+        &declaration_governors(&fixture),
         &[fixture.nodes["PreparedEnum"].clone()],
         &SchemaWorkset { schemas: Vec::new() },
     );
