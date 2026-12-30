@@ -91,8 +91,8 @@ pub struct CommitAssessment {
 
 /// Complete, in-memory assessment containing only identity-based diagnostics.
 ///
-/// This is deliberately not serializable. All currently authored commitments are
-/// mandatory, so every finding rejects the assessment regardless of severity.
+/// This is deliberately not serializable. Disabled obligations leave
+/// no trace here, so every finding rejects the assessment regardless of severity.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CommitValidationReport {
     /// All findings, including aggregates without a staged carrier, in traversal

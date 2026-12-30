@@ -126,7 +126,7 @@ pub(crate) fn assess_subject_constraints<'p>(
                 None,
                 path,
                 Some(contribution.declared_on.reference_id_string()),
-                format!("Mandatory constraint type {} has no registered evaluator.", key.0),
+                format!("Enabled constraint of type {} has no registered evaluator.", key.0),
             );
         }
     }
@@ -167,7 +167,7 @@ pub(crate) fn evaluate_value_constraints(
                 CommitValidationViolationKind::UnresolvedLocalDependency,
                 None,
                 format!(
-                    "Mandatory constraint {} cannot evaluate a value of kind {}.",
+                    "Enabled constraint {} cannot evaluate a value of kind {}.",
                     prepared.contribution.member.reference_id_string(),
                     value.kind()
                 ),

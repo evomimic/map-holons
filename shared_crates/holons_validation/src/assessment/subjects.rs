@@ -202,7 +202,7 @@ pub(crate) fn prepare_bindings(
                     Some(rule.key.clone()),
                     path,
                     Some(binding.declaring_descriptor.holon().full_reference_id_string()),
-                    "Mandatory validation binding has no registered handler.".into(),
+                    "Required validation rule has no registered handler.".into(),
                 );
                 continue;
             }
