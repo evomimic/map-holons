@@ -41,8 +41,8 @@ impl PreparedRuleBinding {
         self.rule.as_ref().map(Arc::as_ref).map_err(Clone::clone)
     }
 
-    /// Whether this binding requires evaluation of an implemented built-in rule. Inputs that
-    /// only the rule's evaluator consumes are prepared and read under this condition.
+    /// Whether this binding requires evaluation of an implemented built-in rule. This does not
+    /// establish compatibility, so it is not sufficient to prepare the evaluator's inputs.
     pub fn requires(&self, name: CoreValidationRuleName) -> bool {
         matches!(
             self.rule.as_ref().ok().and_then(|rule| rule.support),

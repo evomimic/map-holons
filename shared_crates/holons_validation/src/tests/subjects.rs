@@ -108,43 +108,19 @@ fn compatible_binding_in_view(
     level: crate::dispatch::SubjectLevel,
     context: &ValueValidationContext,
 ) -> Result<bool, HolonError> {
-    use holons_core::{DescribingTypeResolution, EffectiveRelationshipMember};
-    let key = crate::commitments::required_key(&binding.rule)?;
-    let Some(registration) = CoreValidationRuleName::from_key(&key)
-        .map(crate::dispatch::registration)
-        .filter(|registration| registration.implementation.is_some())
-    else {
-        return Ok(false);
-    };
-    let DescribingTypeResolution::Unique(family) =
-        holons_core::resolve_describing_type(&binding.rule)?
-    else {
-        return Ok(false);
-    };
-    let contribution = EffectiveRelationshipMember {
+    let contribution = holons_core::EffectiveRelationshipMember {
         member: binding.rule.clone(),
         declared_on: binding.declaring_descriptor.holon().clone(),
     };
+    let bindings = super::support::resolved_bindings(&context.context, [contribution])?;
     let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
         &context.context,
-        &super::support::resolved_bindings(&context.context, [contribution])?,
+        &bindings,
         &crate::assessment::structural_diagnoses::StructuralDiagnoses::new(&context.context),
     )?;
-    crate::assessment::subjects::compatible_binding(
-        binding,
-        &family,
-        registration,
-        governing,
-        level,
-        context,
-        &roles,
-        &crate::assessment::descriptor_package::DescriptorPackages::construct(
-            &context.context,
-            &[governing.clone()],
-            &[],
-            &crate::assessment::schema_view::SchemaWorkset { schemas: Vec::new() },
-        )?,
-    )
+    roles.compatible(&bindings[0], governing, level, &context.context, || {
+        ValueDescriptor::from_holon(governing.clone()).value_kind()
+    })
 }
 
 fn value_path() -> ValidationSubjectPath {
@@ -2680,26 +2656,13 @@ fn equal_dispatch_keys_keep_exact_family_versions_in_the_role_memo() -> Result<(
     for (prepared, expected) in bindings.iter().zip([true, true, false]) {
         let binding = &prepared.binding;
         assert_eq!(binding.rule.key()?.as_ref().map(|key| key.0.as_str()), Some(key));
-        let holons_core::DescribingTypeResolution::Unique(family) =
-            holons_core::resolve_describing_type(&binding.rule)?
-        else {
-            panic!("unique test family");
-        };
         assert_eq!(
-            crate::assessment::subjects::compatible_binding(
-                &binding,
-                &family,
-                crate::dispatch::registration(name),
+            roles.compatible(
+                prepared,
                 &fixture.nodes["Contract"],
                 crate::dispatch::SubjectLevel::Holon,
-                &ValueValidationContext::new(&fixture.context),
-                &roles,
-                &crate::assessment::descriptor_package::DescriptorPackages::construct(
-                    &fixture.context,
-                    &[],
-                    &[],
-                    &crate::assessment::schema_view::SchemaWorkset { schemas: Vec::new() }
-                )?
+                &fixture.context,
+                || unreachable!("the rule has no native kind"),
             )?,
             expected
         );
@@ -2745,22 +2708,13 @@ fn required_binding_role_read_errors_are_preserved_without_retrying_backend_read
     )?;
     let reads_after_preparation =
         (fixture.backend_node_reads(), fixture.backend_relationship_reads());
-    let binding = &bindings[0].binding;
     assert_eq!(
-        crate::assessment::subjects::compatible_binding(
-            &binding,
-            &fixture.nodes["FamilySubtype"],
-            crate::dispatch::registration(name),
+        roles.compatible(
+            &bindings[0],
             &fixture.nodes["Contract"],
             crate::dispatch::SubjectLevel::Holon,
-            &ValueValidationContext::new(&fixture.context),
-            &roles,
-            &crate::assessment::descriptor_package::DescriptorPackages::construct(
-                &fixture.context,
-                &[],
-                &[],
-                &crate::assessment::schema_view::SchemaWorkset { schemas: Vec::new() }
-            )?
+            &fixture.context,
+            || unreachable!("the rule has no native kind"),
         ),
         Err(error)
     );

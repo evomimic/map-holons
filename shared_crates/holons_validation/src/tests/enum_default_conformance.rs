@@ -68,7 +68,7 @@ fn candidate(fixture: &Fixture, key: &str) -> StagedReference {
     value
 }
 
-fn token(value: &str) -> BaseValue {
+pub(super) fn token(value: &str) -> BaseValue {
     BaseValue::EnumValue(MapEnumValue(value.into()))
 }
 
@@ -369,7 +369,7 @@ fn enum_handlers_consume_sealed_products_without_reads_or_derivation() -> Result
 }
 
 /// Models the ordinary AnyBaseValue property and the dependent declaration contract together.
-fn default_fixture() -> Result<Fixture, HolonError> {
+pub(super) fn default_fixture() -> Result<Fixture, HolonError> {
     let mut fixture = enum_fixture()?;
     for name in [
         "ValueType",

@@ -2,9 +2,6 @@
 use crate::constraints::values::{assess_subject_constraints, evaluate_value_constraints};
 use crate::{
     assessment::{
-        descriptor_package::{
-            DEFAULT_DECLARATION_RULES, ENUM_DEFINITION_RULES, ENUM_MEMBERSHIP_RULE,
-        },
         obligations::PreparedRuleBinding,
         support::{blocked, path},
     },
@@ -42,6 +39,7 @@ pub(crate) struct BindingRoleMemo {
 
 impl BindingRoleMemo {
     /// Prepares role inputs for implemented bindings, reusing diagnosed governing lineages.
+    #[cfg(test)]
     pub fn prepare<'a>(
         context: &Arc<TransactionContext>,
         bindings: impl IntoIterator<Item = &'a PreparedRuleBinding>,
@@ -49,26 +47,69 @@ impl BindingRoleMemo {
     ) -> Result<Self, HolonError> {
         let mut memo = Self::default();
         for prepared in bindings {
-            // Skipped, blocked, guaranteed and unsupported rules need no placement inputs.
-            let Some(registration) = prepared.executable() else { continue };
-            let binding = &prepared.binding;
-            // A failed read is retained for the subject that needs it.
-            let family = memo
-                .families
-                .entry(prepared.rule()?.identity.clone())
-                .or_insert_with(|| resolve_describing_type(&binding.rule));
-            if let Ok(DescribingTypeResolution::Unique(family)) = family {
-                let family = family.clone();
-                memo.prepare_role(context, &family, registration.family, diagnoses)?;
-                memo.prepare_role(
-                    context,
-                    binding.declaring_descriptor.holon(),
-                    registration.declaring,
-                    diagnoses,
-                )?;
-            }
+            memo.prepare_binding(context, prepared, diagnoses)?;
         }
         Ok(memo)
+    }
+
+    /// Prepares the compatibility inputs of one binding. Failed reads are retained for the
+    /// consumer that needs them. Skipped, blocked, guaranteed and unsupported rules need none.
+    pub fn prepare_binding(
+        &mut self,
+        context: &Arc<TransactionContext>,
+        prepared: &PreparedRuleBinding,
+        diagnoses: &crate::assessment::structural_diagnoses::StructuralDiagnoses,
+    ) -> Result<(), HolonError> {
+        let Some(registration) = prepared.executable() else { return Ok(()) };
+        let binding = &prepared.binding;
+        let family = self
+            .families
+            .entry(prepared.rule()?.identity.clone())
+            .or_insert_with(|| resolve_describing_type(&binding.rule));
+        if let Ok(DescribingTypeResolution::Unique(family)) = family {
+            let family = family.clone();
+            self.prepare_role(context, &family, registration.family, diagnoses)?;
+            self.prepare_role(
+                context,
+                binding.declaring_descriptor.holon(),
+                registration.declaring,
+                diagnoses,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Checks one required binding's placement on `governing` with prepared role facts.
+    /// Preparation of evaluator inputs and dispatch share this decision.
+    pub fn compatible(
+        &self,
+        prepared: &PreparedRuleBinding,
+        governing: &HolonReference,
+        level: SubjectLevel,
+        context: &Arc<TransactionContext>,
+        value_kind: impl FnOnce() -> Result<ValueDescriptorKind, HolonError>,
+    ) -> Result<bool, HolonError> {
+        let Some(registration) = prepared.executable() else { return Ok(false) };
+        let family = self
+            .families
+            .get(&prepared.rule()?.identity)
+            .ok_or_else(|| HolonError::InvalidState("Rule family was not prepared".into()))?;
+        let DescribingTypeResolution::Unique(family) = family.as_ref().map_err(Clone::clone)?
+        else {
+            return Ok(false);
+        };
+        let declaring = prepared.binding.declaring_descriptor.holon();
+        if registration.level != level
+            || !self.matches(family, registration.family, context)?
+            || !self.matches(declaring, registration.declaring, context)?
+        {
+            return Ok(false);
+        }
+        if let Some(expected) = registration.native_kind {
+            holons_core::assert_reference_transaction_compatible(governing, context)?;
+            return Ok(value_kind()? == ValueDescriptorKind::BaseValue(expected));
+        }
+        Ok(true)
     }
 
     fn prepare_role(
@@ -87,14 +128,6 @@ impl BindingRoleMemo {
             }
         });
         Ok(())
-    }
-
-    fn family(&self, rule: &DefinitionIdentity) -> Result<&DescribingTypeResolution, HolonError> {
-        self.families
-            .get(rule)
-            .ok_or_else(|| HolonError::InvalidState("Rule family was not prepared".into()))?
-            .as_ref()
-            .map_err(Clone::clone)
     }
 
     fn matches(
@@ -177,19 +210,9 @@ pub(crate) fn prepare_bindings(
         match registration.applicability {
             SubjectApplicability::AnySubject => {}
         }
-        let compatible = match roles.family(&rule.identity)? {
-            DescribingTypeResolution::Unique(family) => compatible_binding(
-                binding,
-                family,
-                registration,
-                descriptor,
-                level,
-                context,
-                roles,
-                packages,
-            )?,
-            _ => false,
-        };
+        let compatible = roles.compatible(prepared, descriptor, level, &context.context, || {
+            packages.value_kind(descriptor)
+        })?;
         if !compatible {
             finding(
                 collector,
@@ -215,37 +238,10 @@ pub(crate) fn prepare_bindings(
     Ok(result)
 }
 
-/// Whether a compatible binding requires this rule for the subject.
+/// Whether a compatible binding requires this rule. Evidence that only its evaluator
+/// consumes is prepared and read under this condition.
 pub(crate) fn requires(bindings: &[PreparedBinding], rule: CoreValidationRuleName) -> bool {
     bindings.iter().any(|binding| binding.name == rule)
-}
-
-/// Checks binding placement with prepared role facts, preserving exact bound definitions.
-pub(crate) fn compatible_binding(
-    binding: &ResolvedValidationBinding,
-    family: &HolonReference,
-    registration: RuleRegistration,
-    governing: &HolonReference,
-    level: SubjectLevel,
-    context: &ValueValidationContext,
-    roles: &BindingRoleMemo,
-    packages: &crate::assessment::descriptor_package::DescriptorPackages,
-) -> Result<bool, HolonError> {
-    if registration.level != level
-        || !roles.matches(family, registration.family, &context.context)?
-        || !roles.matches(
-            binding.declaring_descriptor.holon(),
-            registration.declaring,
-            &context.context,
-        )?
-    {
-        return Ok(false);
-    }
-    if let Some(expected) = registration.native_kind {
-        holons_core::assert_reference_transaction_compatible(governing, &context.context)?;
-        return Ok(packages.value_kind(governing)? == ValueDescriptorKind::BaseValue(expected));
-    }
-    Ok(true)
 }
 
 /// Selects the first compatible contribution in effective binding order for provenance.
@@ -408,7 +404,8 @@ pub(crate) fn assess_holon(
         key_claim: key_claim.cloned(),
         default_declaration: if lineage
             .is_some_and(|lineage| lineage.contains_role(CoreDefinitionRole::PropertyType))
-            && packages.requires_any(descriptor, &DEFAULT_DECLARATION_RULES)?
+            && (requires(bindings, CoreValidationRuleName::DefaultsRequireRequiredProperties)
+                || requires(bindings, CoreValidationRuleName::DefaultValueConformance))
         {
             packages.default_declaration(&packages.diagnoses.identity(subject)?)?.map(|value| {
                 crate::DefaultDeclarationAssessment::new(subject, value, values, roles, packages)
@@ -418,7 +415,7 @@ pub(crate) fn assess_holon(
         },
         enum_members: if lineage
             .is_some_and(|lineage| lineage.contains_role(CoreDefinitionRole::EnumValueType))
-            && packages.requires_any(descriptor, &ENUM_DEFINITION_RULES)?
+            && requires(bindings, CoreValidationRuleName::EnumMemberNamesUnique)
         {
             Some(packages.enum_members(&packages.diagnoses.identity(subject)?)?)
         } else {
@@ -709,10 +706,8 @@ pub(crate) fn assess_value(
         &values.context,
     )?;
     let expected = packages.value_kind(descriptor.holon())?;
-    // One decision covers the prepared evidence, its evaluation and the mismatch blocker.
-    let membership_required = expected
-        == ValueDescriptorKind::BaseValue(base_types::BaseValueKind::Enum)
-        && packages.requires_any(descriptor.holon(), &[ENUM_MEMBERSHIP_RULE])?;
+    // Preparation applied the same compatibility decision, which includes the enum kind.
+    let membership_required = requires(&bindings, CoreValidationRuleName::EnumTokenMembership);
     let facts = PreparedRuleSubject::Value {
         expected: expected.clone(),
         actual: value.kind(),

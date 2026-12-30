@@ -372,7 +372,13 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
         observer,
         "BindingRoles",
         "Assessment",
-        || BindingRoleMemo::prepare(context, packages.all_prepared_bindings(), &packages.diagnoses),
+        || {
+            let mut roles = std::mem::take(&mut packages.binding_roles);
+            for binding in packages.all_prepared_bindings() {
+                roles.prepare_binding(context, binding, &packages.diagnoses)?;
+            }
+            Ok::<_, HolonError>(roles)
+        },
     )?;
     crate::assessment::phases::observe_operation(
         observer,

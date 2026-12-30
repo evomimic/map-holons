@@ -1,5 +1,6 @@
 //! Inputs consumed only by an evaluator are read only when a binding requires that evaluator.
 use super::{
+    enum_default_conformance::token,
     key_uniqueness::keyed_fixture,
     preparation_characterization::{enum_default_fixture, publish_prepared_governor},
     support::{activation, readiness_fixture, replace_relationship, Fixture},
@@ -26,67 +27,190 @@ fn injected() -> HolonError {
     HolonError::EmptyField("injected evaluator input failure".into())
 }
 
-/// The same failure must abort when `rules` are Enabled and go unnoticed when Disabled.
-/// `prepare` saves the fixture, sets the trap and stages the candidates.
-fn assert_read_only_when_required(
-    source: impl Fn() -> Result<Fixture, HolonError>,
-    rules: &[Rule],
-    prepare: impl Fn(&Fixture) -> Result<(Fixture, Vec<StagedReference>), HolonError>,
-) -> Result<(), HolonError> {
-    for token in ["Enabled", "Disabled"] {
-        let mut fixture = source()?;
-        for rule in rules {
-            set_activation(&mut fixture, *rule, token)?;
+/// Gives a rule a describing family that its registration does not accept.
+fn make_incompatible(fixture: &mut Fixture, rule: Rule) -> Result<(), HolonError> {
+    let family = crate::dispatch::registration(rule).family.key();
+    let old = fixture.nodes[family].clone();
+    let mut definition = fixture.node(rule.as_str())?;
+    definition.remove_related_holons(R::DescribedBy, vec![old])?;
+    fixture.link(rule.as_str(), R::DescribedBy, "PropertyValidationRule.HolonType")
+}
+
+fn title_enum_subject(fixture: &Fixture) -> Result<StagedReference, HolonError> {
+    let mut subject = fixture.staged_subject("subject")?;
+    subject.with_property_value("Title", token("Red"))?;
+    Ok(subject)
+}
+
+/// Aborts on the injected failure and leaves the candidate's earlier outcome in place.
+fn assert_aborts(fixture: &Fixture, candidate: &StagedReference) -> Result<(), HolonError> {
+    let before = (candidate.validation_state()?, candidate.validation_findings()?);
+    let result = validate_commit_candidates(&fixture.context, std::slice::from_ref(candidate));
+    assert_eq!(result.err(), Some(injected()));
+    assert_eq!((candidate.validation_state()?, candidate.validation_findings()?), before);
+    Ok(())
+}
+
+/// The candidate's complete findings, which are empty only when it is accepted.
+fn assessed_kinds(fixture: &Fixture, candidate: &StagedReference) -> Result<Vec<Kind>, HolonError> {
+    let report = validate_commit_candidates(&fixture.context, std::slice::from_ref(candidate))?;
+    Ok(report.violations.into_iter().map(|finding| finding.kind).collect())
+}
+
+fn incompatible_binding() -> Vec<Kind> {
+    vec![Kind::RuleViolation { code: "IncompatibleValidationBinding".into() }]
+}
+
+#[test]
+fn saved_key_evidence_is_read_only_for_a_compatible_required_binding() -> Result<(), HolonError> {
+    let rule = Rule::KeyUniqueness;
+    for case in ["Enabled", "Disabled", "incompatible"] {
+        let mut fixture = readiness_fixture()?;
+        match case {
+            "incompatible" => make_incompatible(&mut fixture, rule)?,
+            token => set_activation(&mut fixture, rule, token)?,
         }
-        let (fixture, candidates) = prepare(&fixture)?;
-        let outcomes = || -> Result<Vec<_>, HolonError> {
-            candidates
-                .iter()
-                .map(|c| Ok((c.validation_state()?, c.validation_findings()?)))
-                .collect()
-        };
-        let before = outcomes()?;
-        let result = validate_commit_candidates(&fixture.context, &candidates);
-        if token == "Enabled" {
-            assert_eq!(result.err(), Some(injected()), "{rules:?}");
-            assert_eq!(outcomes()?, before, "a failed assessment preserves prior outcomes");
-        } else {
-            assert!(result.is_ok(), "{rules:?}: {result:?}");
+        let fixture = fixture.saved_snapshot()?;
+        fixture.fail_lineage_lookup(injected());
+        let mut subject = fixture.staged_subject("subject")?;
+        subject.with_property_value("Title", "ready")?;
+        if case == "Enabled" {
+            assert_aborts(&fixture, &subject)?;
+            assert_eq!(fixture.lineage_lookup_reads(), 1);
+            continue;
         }
+        let expected = if case == "Disabled" { vec![] } else { incompatible_binding() };
+        assert_eq!(assessed_kinds(&fixture, &subject)?, expected, "{case}");
+        assert_eq!(fixture.lineage_lookup_reads(), 0, "{case}");
     }
     Ok(())
 }
 
 #[test]
-fn saved_key_evidence_is_read_only_for_required_uniqueness() -> Result<(), HolonError> {
-    assert_read_only_when_required(readiness_fixture, &[Rule::KeyUniqueness], |fixture| {
+fn enum_members_are_read_only_for_a_compatible_required_binding() -> Result<(), HolonError> {
+    let rule = Rule::EnumTokenMembership;
+    for case in ["Enabled", "Disabled", "incompatible"] {
+        let mut fixture = super::enum_default_conformance::enum_fixture()?;
+        match case {
+            "incompatible" => make_incompatible(&mut fixture, rule)?,
+            token => set_activation(&mut fixture, rule, token)?,
+        }
         let fixture = fixture.saved_snapshot()?;
-        fixture.fail_lineage_lookup(injected());
-        let mut subject = fixture.staged_subject("subject")?;
-        subject.with_property_value("Title", "ready")?;
-        Ok((fixture, vec![subject]))
-    })
+        let subject = title_enum_subject(&fixture)?;
+        fixture.control_saved_relationship_reads("Color", R::Variants, Some(injected()))?;
+        if case == "Enabled" {
+            assert_aborts(&fixture, &subject)?;
+            assert!(fixture.backend_reads_for_source("Color", &R::Variants) > 0);
+            continue;
+        }
+        let expected = if case == "Disabled" { vec![] } else { incompatible_binding() };
+        assert_eq!(assessed_kinds(&fixture, &subject)?, expected, "{case}");
+        assert_eq!(fixture.backend_reads_for_source("Color", &R::Variants), 0, "{case}");
+    }
+    Ok(())
 }
 
+/// Stages a valid new property typed by the saved Color enum, optionally with a default.
+fn stage_enum_property(fixture: &Fixture, declared: bool) -> Result<StagedReference, HolonError> {
+    let mut property = fixture.context.mutation().new_holon(Some("NewProperty".into()))?;
+    property
+        .with_property_value("TypeName", "NewProperty")?
+        .with_property_value("DefinesInstanceTypeKind", false)?
+        .with_property_value("IsAbstractType", false)?
+        .with_property_value("IsValueRequired", true)?;
+    if declared {
+        property.with_property_value("DefaultValue", token("Red"))?;
+    }
+    for (edge, target) in [
+        (R::Extends, "PropertyType.TypeDescriptor"),
+        (R::ValueType, "Color"),
+        (R::ComponentOf, "CoreOwner"),
+        (R::DescribedBy, "MetaPropertyType.MetaTypeDescriptor"),
+    ] {
+        property.add_related_holons(edge, vec![fixture.nodes[target].clone()])?;
+    }
+    fixture.context.mutation().stage_new_holon(property)
+}
+
+/// Only contextual conformance of a declared default needs its value contract.
 #[test]
-fn enum_members_are_read_only_for_required_membership() -> Result<(), HolonError> {
-    assert_read_only_when_required(enum_default_fixture, &[Rule::EnumTokenMembership], |fixture| {
+fn default_value_contracts_are_read_only_to_assess_a_declared_default() -> Result<(), HolonError> {
+    let (requiredness, conformance) =
+        (Rule::DefaultsRequireRequiredProperties, Rule::DefaultValueConformance);
+    for (declared, requiredness_case, conformance_case, reads) in [
+        (true, "Enabled", "Enabled", true),
+        (true, "Disabled", "Enabled", true),
+        (true, "incompatible", "Enabled", true),
+        (true, "Enabled", "Disabled", false),
+        (true, "Disabled", "Disabled", false),
+        (true, "Enabled", "incompatible", false),
+        (false, "Enabled", "Enabled", false),
+        (false, "Disabled", "Enabled", false),
+    ] {
+        let label = format!("{declared} {requiredness_case} {conformance_case}");
+        let mut fixture = super::enum_default_conformance::default_fixture()?;
+        for (rule, case) in [(requiredness, requiredness_case), (conformance, conformance_case)] {
+            match case {
+                "incompatible" => make_incompatible(&mut fixture, rule)?,
+                token => set_activation(&mut fixture, rule, token)?,
+            }
+        }
         let fixture = fixture.saved_snapshot()?;
-        fixture.control_saved_relationship_reads("PreparedEnum", R::Variants, Some(injected()))?;
-        let mut subject = fixture.staged_subject("subject")?;
-        subject
-            .with_property_value("Title", BaseValue::EnumValue(MapEnumValue("Member".into())))?;
-        Ok((fixture, vec![subject]))
-    })
+        let property = stage_enum_property(&fixture, declared)?;
+        fixture.control_saved_relationship_reads("Color", R::Variants, Some(injected()))?;
+        if reads {
+            assert_aborts(&fixture, &property)?;
+            assert!(fixture.backend_reads_for_source("Color", &R::Variants) > 0, "{label}");
+            continue;
+        }
+        let expected =
+            if conformance_case == "incompatible" { incompatible_binding() } else { vec![] };
+        assert_eq!(assessed_kinds(&fixture, &property)?, expected, "{label}");
+        assert_eq!(fixture.backend_reads_for_source("Color", &R::Variants), 0, "{label}");
+    }
+    Ok(())
+}
+
+/// Each default rule prepares its own evidence, never the other's.
+#[test]
+fn default_requiredness_and_value_selection_are_prepared_independently() -> Result<(), HolonError> {
+    for (declared, requiredness, conformance) in [
+        (true, "Enabled", "Enabled"),
+        (true, "Enabled", "Disabled"),
+        (true, "Disabled", "Enabled"),
+        (false, "Enabled", "Enabled"),
+    ] {
+        let mut fixture = enum_default_fixture()?;
+        set_activation(&mut fixture, Rule::DefaultsRequireRequiredProperties, requiredness)?;
+        set_activation(&mut fixture, Rule::DefaultValueConformance, conformance)?;
+        let mut property = fixture.nodes["UnusedDefault"].clone();
+        if !declared {
+            property.remove_property_value("DefaultValue")?;
+        }
+        let packages = DescriptorPackages::construct(
+            &fixture.context,
+            &[fixture.nodes["MetaPropertyType.MetaTypeDescriptor"].clone()],
+            &[property.clone()],
+            &SchemaWorkset { schemas: Vec::new() },
+        )?;
+        let identity = holons_core::DefinitionIdentity::for_reference(&property, &fixture.context)?;
+        assert_eq!(packages.default_declaration(&identity)?.is_some(), declared);
+        assert_eq!(packages.requiredness(&property).is_ok(), declared && requiredness == "Enabled");
+        assert_eq!(packages.value_type(&property).is_ok(), declared && conformance == "Enabled");
+    }
+    Ok(())
 }
 
 /// Staging a definition already reads its variants, so this pins the demand rather than a trap.
 #[test]
 fn enum_definition_members_are_prepared_only_for_required_name_uniqueness() -> Result<(), HolonError>
 {
-    for (token, expected) in [("Enabled", 1), ("Disabled", 0)] {
+    for (token, expected) in [("Enabled", 1), ("Disabled", 0), ("incompatible", 0)] {
         let mut fixture = super::enum_default_conformance::enum_fixture()?;
-        set_activation(&mut fixture, Rule::EnumMemberNamesUnique, token)?;
+        match token {
+            "incompatible" => make_incompatible(&mut fixture, Rule::EnumMemberNamesUnique)?,
+            token => set_activation(&mut fixture, Rule::EnumMemberNamesUnique, token)?,
+        }
         // A duplicate token would be reported if the members were evaluated.
         fixture.node("SameToken")?.with_property_value("TypeName", "Red")?;
         fixture.link("Color", R::Variants, "SameToken")?;
@@ -104,30 +228,13 @@ fn enum_definition_members_are_prepared_only_for_required_name_uniqueness() -> R
             },
         )?;
         assert_eq!(prepared, Some(expected), "{token}");
-        let duplicates = Kind::RuleViolation { code: "DS-ENUM-001".into() };
-        assert_eq!(report.violations.iter().filter(|f| f.kind == duplicates).count(), expected);
-    }
-    Ok(())
-}
-
-#[test]
-fn default_value_contracts_are_read_only_for_required_default_rules() -> Result<(), HolonError> {
-    let prepare = |fixture: &Fixture| {
-        let fixture = fixture.saved_snapshot()?;
-        // The default's enum type is reached only through its value contract.
-        fixture.control_saved_relationship_reads("PreparedEnum", R::Variants, Some(injected()))?;
-        let successor = fixture.stage_update_of_with("UnusedDefault", |_| Ok(()))?;
-        Ok((fixture, vec![successor]))
-    };
-    let rules = [Rule::DefaultsRequireRequiredProperties, Rule::DefaultValueConformance];
-    assert_read_only_when_required(enum_default_fixture, &rules, prepare)?;
-    // Either rule alone still needs the declaration.
-    for disabled in rules {
-        let mut fixture = enum_default_fixture()?;
-        set_activation(&mut fixture, disabled, "Disabled")?;
-        let (fixture, candidates) = prepare(&fixture)?;
-        let result = assess_commit_candidates(&fixture.context, &candidates);
-        assert_eq!(result.err(), Some(injected()), "{disabled:?}");
+        let kinds: Vec<_> = report.violations.into_iter().map(|finding| finding.kind).collect();
+        let expected = match token {
+            "Enabled" => vec![Kind::RuleViolation { code: "DS-ENUM-001".into() }],
+            "Disabled" => vec![],
+            _ => incompatible_binding(),
+        };
+        assert_eq!(kinds, expected, "{token}");
     }
     Ok(())
 }

@@ -1,7 +1,9 @@
 //! Assessment-local effective contracts. Holon content remains in bound references/caches.
 use crate::assessment::obligations::{ObligationMemo, PreparedRuleBinding};
 use crate::assessment::schema_view::SchemaWorkset;
+use crate::assessment::subjects::BindingRoleMemo;
 use crate::assessment::support::targets;
+use crate::dispatch::SubjectLevel;
 use crate::policy::PreparedActivation;
 use base_types::{BaseValue, BaseValueKind};
 use core_types::HolonError;
@@ -81,11 +83,15 @@ pub(crate) struct DescriptorPackages {
     definitions: HashMap<DefinitionIdentity, PreparedDefinition>,
     _content: Vec<holons_core::core_shared_objects::holon_cache::SavedHolonRetention>,
     preparation: crate::PreparationMetrics,
-    properties: HashMap<DefinitionIdentity, PropertyFacts>,
+    requiredness: HashMap<DefinitionIdentity, Requiredness>,
+    /// None records a selection that is missing or ambiguous.
+    value_types: HashMap<DefinitionIdentity, Option<HolonReference>>,
     pub(crate) constraints: HashMap<DefinitionIdentity, PreparedConstraint>,
     pub(crate) attachment_applicability:
         HashMap<(DefinitionIdentity, DefinitionIdentity), AttachmentApplicability>,
     obligations: ObligationMemo,
+    /// Compatibility inputs read while deciding evaluator demand, completed before dispatch.
+    pub(crate) binding_roles: BindingRoleMemo,
     array_elements: HashMap<DefinitionIdentity, Result<HolonReference, HolonError>>,
     enum_members: HashMap<DefinitionIdentity, Result<EnumMembers, HolonError>>,
     default_declarations: HashMap<DefinitionIdentity, Option<BaseValue>>,
@@ -113,6 +119,10 @@ enum PreparationRole {
     Declaration,
     Property,
     PropertyMember,
+    /// Requiredness of a staged property that declares a default.
+    DefaultRequiredness,
+    /// Value contract of a staged property that declares a default.
+    DefaultContract,
     Binding,
     Value,
     EnumDefinition,
@@ -133,6 +143,8 @@ impl PreparationRole {
             Self::Declaration => "Declaration",
             Self::Property => "Property",
             Self::PropertyMember => "PropertyMember",
+            Self::DefaultRequiredness => "DefaultRequiredness",
+            Self::DefaultContract => "DefaultContract",
             Self::Binding => "Binding",
             Self::Value => "Value",
             Self::EnumDefinition => "EnumDefinition",
@@ -149,11 +161,6 @@ impl PreparationRole {
 }
 /// A usable declaration or an authored defect explaining the scoped guard.
 pub(crate) type Requiredness = Result<bool, String>;
-
-struct PropertyFacts {
-    required: Requiredness,
-    value_type: Option<HolonReference>,
-}
 
 #[cfg(test)]
 impl DeclarationSubject {
@@ -236,7 +243,9 @@ impl DescriptorPackages {
         let mut prefetched = HashSet::new();
         let mut content = Vec::new();
         let mut definitions = HashMap::new();
-        let mut properties = HashMap::new();
+        let mut requiredness = HashMap::new();
+        let mut value_types = HashMap::new();
+        let mut binding_roles = BindingRoleMemo::default();
         let mut value_kinds = HashMap::new();
         let mut array_elements = HashMap::new();
         let mut constraint_references = HashMap::new();
@@ -280,31 +289,40 @@ impl DescriptorPackages {
                     if let Some(lineage) = diagnosis.valid_lineage() {
                         if lineage.contains_role(type_names::CoreDefinitionRole::TypeDescriptor) {
                             pending.push_back((reference.clone(), Defined));
-                            if lineage.contains_role(type_names::CoreDefinitionRole::EnumValueType)
-                                && governor_requires(
+                            let mut demands = |rule| {
+                                governor_demands(
                                     context,
                                     &definitions,
                                     governor,
-                                    &ENUM_DEFINITION_RULES,
-                                )?
+                                    rule,
+                                    &mut binding_roles,
+                                    &diagnoses,
+                                )
+                            };
+                            if lineage.contains_role(type_names::CoreDefinitionRole::EnumValueType)
+                                && demands(CoreValidationRuleName::EnumMemberNamesUnique)?
                             {
                                 pending.push_back((reference.clone(), EnumDefinition));
                             }
-                            if lineage.contains_role(type_names::CoreDefinitionRole::PropertyType)
-                                && governor_requires(
-                                    context,
-                                    &definitions,
-                                    governor,
-                                    &DEFAULT_DECLARATION_RULES,
-                                )?
-                            {
-                                pending.push_back((reference.clone(), Property));
-                                default_declarations.insert(
-                                    identity.clone(),
-                                    reference.property_value(
+                            if lineage.contains_role(type_names::CoreDefinitionRole::PropertyType) {
+                                let requires_required = demands(
+                                    CoreValidationRuleName::DefaultsRequireRequiredProperties,
+                                )?;
+                                let conforms =
+                                    demands(CoreValidationRuleName::DefaultValueConformance)?;
+                                if requires_required || conforms {
+                                    let default = reference.property_value(
                                         type_names::CorePropertyTypeName::DefaultValue,
-                                    )?,
-                                );
+                                    )?;
+                                    // Each rule adds its own evidence, and only for a default.
+                                    if default.is_some() && requires_required {
+                                        pending.push_back((reference.clone(), DefaultRequiredness));
+                                    }
+                                    if default.is_some() && conforms {
+                                        pending.push_back((reference.clone(), DefaultContract));
+                                    }
+                                    default_declarations.insert(identity.clone(), default);
+                                }
                             }
                             if let Some(parent) = lineage.members().get(1) {
                                 pending.push_back((parent.clone(), Obligations));
@@ -381,6 +399,8 @@ impl DescriptorPackages {
                     diagnoses.get(&reference)?;
                 }
                 Property => edges.extend([R::DescribedBy, R::ValueType]),
+                DefaultRequiredness => edges.push(R::DescribedBy),
+                DefaultContract => edges.push(R::ValueType),
                 _ => {}
             }
             let needs_product =
@@ -710,7 +730,14 @@ impl DescriptorPackages {
                                     BaseValueKind::Enum
                                 )))
                             )
-                            && definitions[&identity].requires(ENUM_MEMBERSHIP_RULE)
+                            && definitions[&identity].demands(
+                                context,
+                                SubjectLevel::Value,
+                                CoreValidationRuleName::EnumTokenMembership,
+                                value_kinds.get(&identity),
+                                &mut binding_roles,
+                                &diagnoses,
+                            )?
                         {
                             pending.push_back((reference.clone(), EnumDefinition));
                         }
@@ -753,10 +780,10 @@ impl DescriptorPackages {
                     continue;
                 }
                 let next = match (role, &edge) {
-                    (Property, R::ValueType) => Value,
+                    (Property | DefaultContract, R::ValueType) => Value,
                     (PropertyMember, R::ValueType) => Evidence,
                     (Binding, R::DescribedBy) => Evidence,
-                    (Property, R::DescribedBy) => {
+                    (Property | DefaultRequiredness, R::DescribedBy) => {
                         if reference
                             .property_value(type_names::CorePropertyTypeName::IsValueRequired)?
                             .is_none()
@@ -881,24 +908,27 @@ impl DescriptorPackages {
         }
         // Requiredness and concrete ValueType selection are independent facts.
         let mut defaults = HashMap::new();
-        let mut property_requests: Vec<_> =
-            seen.iter().filter(|(_, role)| *role == Property).collect();
+        let mut property_requests: Vec<_> = seen
+            .iter()
+            .filter(|(_, role)| matches!(role, Property | DefaultRequiredness | DefaultContract))
+            .collect();
         property_requests
             .sort_by_key(|(identity, _)| definitions[identity].reference.reference_id_string());
-        for (identity, _) in property_requests {
-            let reference = definitions[identity].reference.clone();
-            let required = prepare_requiredness(&reference, context, &definitions, &mut defaults)?;
-            let targets = targets(&reference, R::ValueType)?;
-            properties.insert(
-                identity.clone(),
-                PropertyFacts {
-                    required,
-                    value_type: match targets.as_slice() {
-                        [target] => Some(target.clone()),
-                        _ => None,
-                    },
-                },
-            );
+        for (identity, role) in property_requests {
+            let reference = &definitions[identity].reference;
+            if *role != DefaultContract && !requiredness.contains_key(identity) {
+                requiredness.insert(
+                    identity.clone(),
+                    prepare_requiredness(reference, context, &definitions, &mut defaults)?,
+                );
+            }
+            if *role != DefaultRequiredness && !value_types.contains_key(identity) {
+                let selected = match targets(reference, R::ValueType)?.as_slice() {
+                    [target] => Some(target.clone()),
+                    _ => None,
+                };
+                value_types.insert(identity.clone(), selected);
+            }
         }
         let mut preparation = crate::PreparationMetrics {
             prepared_enum_definitions: enum_members.len(),
@@ -932,9 +962,11 @@ impl DescriptorPackages {
             _content: content,
             preparation,
             diagnoses,
-            properties,
+            requiredness,
+            value_types,
             value_kinds,
             obligations,
+            binding_roles,
             array_elements,
             enum_members,
             default_declarations,
@@ -962,17 +994,6 @@ impl DescriptorPackages {
                 reference.reference_id_string()
             ))
         })
-    }
-
-    /// Whether a definition's prepared bindings require one of these rules. Preparation and
-    /// evaluation share this decision, so unprepared evidence is never requested.
-    pub(crate) fn requires_any(
-        &self,
-        reference: &HolonReference,
-        rules: &[CoreValidationRuleName],
-    ) -> Result<bool, HolonError> {
-        let definition = self.prepared_definition(reference)?;
-        Ok(rules.iter().any(|rule| definition.requires(*rule)))
     }
 
     /// Supplies exact enum evidence without reading or deriving schema state.
@@ -1027,7 +1048,7 @@ impl DescriptorPackages {
 
     pub fn requiredness(&self, reference: &HolonReference) -> Result<Requiredness, HolonError> {
         Ok(self
-            .properties
+            .requiredness
             .get(&self.diagnoses.identity(reference)?)
             .ok_or_else(|| {
                 HolonError::InvalidState(format!(
@@ -1035,7 +1056,6 @@ impl DescriptorPackages {
                     reference.reference_id_string()
                 ))
             })?
-            .required
             .clone())
     }
     pub fn value_type(
@@ -1043,7 +1063,7 @@ impl DescriptorPackages {
         reference: &HolonReference,
     ) -> Result<Option<&HolonReference>, HolonError> {
         Ok(self
-            .properties
+            .value_types
             .get(&self.diagnoses.identity(reference)?)
             .ok_or_else(|| {
                 HolonError::InvalidState(format!(
@@ -1051,7 +1071,6 @@ impl DescriptorPackages {
                     reference.reference_id_string()
                 ))
             })?
-            .value_type
             .as_ref())
     }
     /// Returns the exact element selection acquired during value preparation.
@@ -1235,38 +1254,53 @@ impl DescriptorPackages {
     }
 }
 
-/// Rules whose evaluators consume a staged enum definition's members.
-pub(crate) const ENUM_DEFINITION_RULES: [CoreValidationRuleName; 1] =
-    [CoreValidationRuleName::EnumMemberNamesUnique];
-/// The rule whose evaluator consumes an enum value type's members.
-pub(crate) const ENUM_MEMBERSHIP_RULE: CoreValidationRuleName =
-    CoreValidationRuleName::EnumTokenMembership;
-/// Rules whose evaluators consume a staged property's default and its value contract.
-pub(crate) const DEFAULT_DECLARATION_RULES: [CoreValidationRuleName; 2] = [
-    CoreValidationRuleName::DefaultsRequireRequiredProperties,
-    CoreValidationRuleName::DefaultValueConformance,
-];
-
 impl PreparedDefinition {
-    fn requires(&self, rule: CoreValidationRuleName) -> bool {
-        self.bindings.get().into_iter().flatten().any(|binding| binding.requires(rule))
+    /// Whether a required binding compatible with this placement makes the rule's evaluator
+    /// consume its inputs. An incompatible binding is reported without preparing any.
+    fn demands(
+        &self,
+        context: &Arc<TransactionContext>,
+        level: SubjectLevel,
+        rule: CoreValidationRuleName,
+        value_kind: Option<&Result<holons_core::ValueDescriptorKind, HolonError>>,
+        roles: &mut BindingRoleMemo,
+        diagnoses: &crate::assessment::structural_diagnoses::StructuralDiagnoses,
+    ) -> Result<bool, HolonError> {
+        for binding in self.bindings.get().into_iter().flatten() {
+            if !binding.requires(rule) {
+                continue;
+            }
+            roles.prepare_binding(context, binding, diagnoses)?;
+            let compatible = roles.compatible(binding, &self.reference, level, context, || {
+                value_kind.cloned().unwrap_or_else(|| {
+                    Err(HolonError::InvalidState("Native kind was not prepared".into()))
+                })
+            });
+            // The memo retains a failed read, which the subject's own compatibility check
+            // returns before it could consume the evaluator's inputs.
+            if compatible.unwrap_or(false) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }
 
 /// Consults the completed bindings of a declaration's governor. A malformed governor
 /// supplies no bindings, but a usable one that was not prepared is a construction error.
-fn governor_requires(
+fn governor_demands(
     context: &Arc<TransactionContext>,
     definitions: &HashMap<DefinitionIdentity, PreparedDefinition>,
     governor: Option<&HolonReference>,
-    rules: &[CoreValidationRuleName],
+    rule: CoreValidationRuleName,
+    roles: &mut BindingRoleMemo,
+    diagnoses: &crate::assessment::structural_diagnoses::StructuralDiagnoses,
 ) -> Result<bool, HolonError> {
     let Some(governor) = governor else { return Ok(false) };
-    let definition = definitions.get(&DefinitionIdentity::for_reference(governor, context)?);
-    match definition {
+    match definitions.get(&DefinitionIdentity::for_reference(governor, context)?) {
         Some(definition) if definition.schema.is_err() => Ok(false),
         Some(definition) if definition.bindings.get().is_some() => {
-            Ok(rules.iter().any(|rule| definition.requires(*rule)))
+            definition.demands(context, SubjectLevel::Holon, rule, None, roles, diagnoses)
         }
         _ => Err(HolonError::InvalidState(format!(
             "Governor {} has no prepared binding result",
