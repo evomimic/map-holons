@@ -159,9 +159,9 @@ pub(crate) fn activation_blocker(
     collector: &mut ValidationCollector,
     subject: &ValidationSubjectPath,
     obligation: &HolonReference,
-    identity: DefinitionIdentity,
-    rule_key: Option<String>,
-    declaring_descriptor: String,
+    identity: &DefinitionIdentity,
+    rule_key: Option<&str>,
+    declaring_descriptor: &HolonReference,
     defect: &ActivationDefect,
 ) -> Result<(), HolonError> {
     let holon_identity = crate::assessment::outcomes::subject_identity(subject)
@@ -169,16 +169,18 @@ pub(crate) fn activation_blocker(
             HolonError::InvalidState("An obligation subject requires a holon identity".into())
         })?
         .to_string();
-    if collector.reported_activation_blockers.insert((holon_identity.clone(), identity)) {
+    if collector.reported_activation_blockers.insert((holon_identity.clone(), identity.clone())) {
         finding(
             collector,
             CommitValidationViolationKind::UnresolvedLocalDependency,
-            rule_key,
+            rule_key.map(Into::into),
             &ValidationSubjectPath::Holon { holon_identity },
-            Some(declaring_descriptor.clone()),
+            // Complete, because abbreviated temporary ids can collide.
+            Some(declaring_descriptor.full_reference_id_string()),
             format!(
-                "Obligation {} contributed by {declaring_descriptor} has unusable activation: {defect}.",
-                obligation.reference_id_string()
+                "Obligation {} contributed by {} has unusable activation: {defect}.",
+                obligation.reference_id_string(),
+                declaring_descriptor.reference_id_string()
             ),
         );
     }

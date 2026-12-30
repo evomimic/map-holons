@@ -1,7 +1,8 @@
 //! Assessment-local effective contracts. Holon content remains in bound references/caches.
+use crate::assessment::obligations::{ObligationMemo, PreparedRuleBinding};
 use crate::assessment::schema_view::SchemaWorkset;
 use crate::assessment::support::targets;
-use crate::policy::{decode_activation, PreparedActivation};
+use crate::policy::PreparedActivation;
 use base_types::{BaseValue, BaseValueKind};
 use core_types::HolonError;
 use holons_core::descriptors::value_descriptor_subtypes::{EnumMember, EnumMembers};
@@ -19,7 +20,7 @@ use holons_core::{
     DefinitionIdentity, EffectiveRelationshipMember, HolonReference, ReadableHolon,
 };
 use std::{
-    cell::Cell,
+    cell::{Cell, OnceCell},
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     sync::Arc,
 };
@@ -76,8 +77,7 @@ pub(crate) struct DescriptorPackages {
     pub(crate) constraints: HashMap<DefinitionIdentity, PreparedConstraint>,
     pub(crate) attachment_applicability:
         HashMap<(DefinitionIdentity, DefinitionIdentity), AttachmentApplicability>,
-    /// Authored state of each exact obligation reached; versions sharing a key stay distinct.
-    activations: HashMap<DefinitionIdentity, PreparedActivation>,
+    obligations: ObligationMemo,
     array_elements: HashMap<DefinitionIdentity, Result<HolonReference, HolonError>>,
     enum_members: HashMap<DefinitionIdentity, Result<EnumMembers, HolonError>>,
     default_declarations: HashMap<DefinitionIdentity, Option<BaseValue>>,
@@ -92,7 +92,8 @@ struct PreparedDefinition {
     lineage_defect: Option<HolonError>,
     constraints_consumed: Cell<bool>,
     bindings_consumed: Cell<bool>,
-    bindings_prepared: Cell<bool>,
+    /// Rule bindings in effective order, prepared only where subjects consume them.
+    bindings: OnceCell<Vec<Arc<PreparedRuleBinding>>>,
     contract: Result<Arc<ContractContributions>, HolonError>,
     schema: Result<Arc<holons_core::descriptors::ComputedEffectiveSchema>, HolonError>,
 }
@@ -201,7 +202,7 @@ impl DescriptorPackages {
         let mut value_kinds = HashMap::new();
         let mut array_elements = HashMap::new();
         let mut constraint_references = HashMap::new();
-        let mut activations = HashMap::new();
+        let mut obligations = ObligationMemo::default();
         let mut enum_requests = HashMap::new();
         let mut default_declarations = HashMap::new();
         while let Some((reference, role)) = pending.pop_front() {
@@ -224,7 +225,7 @@ impl DescriptorPackages {
             }
             if role == Constraint {
                 constraint_references.insert(identity.clone(), reference.clone());
-                prepare_activation(context, &reference, &mut activations)?;
+                obligations.prepare_activation(context, &reference)?;
             }
             let mut edges = Vec::new();
             match role {
@@ -463,7 +464,7 @@ impl DescriptorPackages {
                         lineage_defect,
                         constraints_consumed: Cell::new(false),
                         bindings_consumed: Cell::new(false),
-                        bindings_prepared: Cell::new(false),
+                        bindings: OnceCell::new(),
                         contract,
                         schema,
                     },
@@ -509,24 +510,29 @@ impl DescriptorPackages {
                             pending.push_back((entry.member.clone(), Constraint));
                         }
                     }
-                    if matches!(role, Governing | Property | Value) {
-                        definitions[&identity].bindings_prepared.set(true);
+                    let definition = &definitions[&identity];
+                    if matches!(role, Governing | Property | Value)
+                        && definition.bindings.get().is_none()
+                    {
+                        let mut bindings = Vec::new();
                         for entry in schema.contributions(R::ValidationBindings) {
-                            prepare_activation(context, &entry.member, &mut activations)?;
-                            // Only executable bindings need family and declaring-role inputs.
-                            if matches!(
-                                crate::commitments::required_key(&entry.member)
-                                    .ok()
-                                    .as_deref()
-                                    .map(crate::dispatch::binding_support),
-                                Some(crate::dispatch::BindingSupport::Executable(..))
-                            ) {
+                            let prepared = obligations.resolve_binding(
+                                context,
+                                EffectiveRelationshipMember {
+                                    member: entry.member.clone(),
+                                    declared_on: entry.declared_on.clone(),
+                                },
+                            )?;
+                            // Only required executable rules need family and declaring-role inputs.
+                            if prepared.executable().is_some() {
                                 pending.push_back((entry.member.clone(), Binding));
                                 pending.push_back((entry.declared_on.clone(), Evidence));
                             } else {
                                 pending.push_back((entry.member.clone(), Retained));
                             }
+                            bindings.push(Arc::new(prepared));
                         }
+                        let _ = definition.bindings.set(bindings);
                     }
                     // Universal minimum checks consume the exact governing meta-type's contributions.
                     if role == Governing {
@@ -870,7 +876,7 @@ impl DescriptorPackages {
             diagnoses,
             properties,
             value_kinds,
-            activations,
+            obligations,
             array_elements,
             enum_members,
             default_declarations,
@@ -884,7 +890,7 @@ impl DescriptorPackages {
         &mut self,
         reference: &HolonReference,
     ) -> Result<(), HolonError> {
-        prepare_activation(&self.context, reference, &mut self.activations)
+        self.obligations.prepare_activation(&self.context, reference).map(|_| ())
     }
 
     /// Supplies the authored state of this exact obligation version without reading it.
@@ -892,7 +898,7 @@ impl DescriptorPackages {
         &self,
         reference: &HolonReference,
     ) -> Result<&PreparedActivation, HolonError> {
-        self.activations.get(&self.diagnoses.identity(reference)?).ok_or_else(|| {
+        self.obligations.activation(&self.diagnoses.identity(reference)?).ok_or_else(|| {
             HolonError::InvalidState(format!(
                 "Activation of {} was not prepared",
                 reference.reference_id_string()
@@ -1004,18 +1010,13 @@ impl DescriptorPackages {
             .clone()
     }
 
-    /// Supplies reached binding contributions for construction-time role preparation.
-    pub fn binding_contributions(&self) -> Vec<EffectiveRelationshipMember> {
+    /// Supplies every prepared binding for construction-time role preparation.
+    pub fn all_prepared_bindings(&self) -> impl Iterator<Item = &PreparedRuleBinding> {
         self.definitions
             .values()
-            .filter(|definition| definition.bindings_prepared.get())
-            .filter_map(|definition| definition.schema.as_ref().ok())
-            .flat_map(|schema| schema.contributions(R::ValidationBindings))
-            .map(|entry| EffectiveRelationshipMember {
-                member: entry.member.clone(),
-                declared_on: entry.declared_on.clone(),
-            })
-            .collect()
+            .filter_map(|definition| definition.bindings.get())
+            .flatten()
+            .map(Arc::as_ref)
     }
 
     /// Projects obligations from complete prepared occurrences without another collection walk.
@@ -1060,12 +1061,28 @@ impl DescriptorPackages {
         self.prepared_definition(reference)?.schema.as_ref().map(Arc::as_ref).map_err(Clone::clone)
     }
 
+    /// Supplies this descriptor's resolved bindings in effective order.
+    pub fn prepared_bindings(
+        &self,
+        reference: &HolonReference,
+    ) -> Result<&[Arc<PreparedRuleBinding>], HolonError> {
+        let definition = self.prepared_definition(reference)?;
+        definition.bindings_consumed.set(true);
+        definition.schema.as_ref().map_err(Clone::clone)?;
+        definition.bindings.get().map(Vec::as_slice).ok_or_else(|| {
+            HolonError::InvalidState(format!(
+                "Validation bindings of {} were not prepared",
+                reference.reference_id_string()
+            ))
+        })
+    }
+
+    #[cfg(test)]
     pub fn effective_bindings(
         &self,
         reference: &HolonReference,
     ) -> Result<Vec<EffectiveRelationshipMember>, HolonError> {
         let definition = self.prepared_definition(reference)?;
-        definition.bindings_consumed.set(true);
         Ok(definition
             .schema
             .as_ref()
@@ -1147,22 +1164,6 @@ impl DescriptorPackages {
             ..self.preparation.clone()
         }
     }
-}
-
-/// Reads each exact obligation once. A failed read aborts; an authored defect is retained.
-fn prepare_activation(
-    context: &Arc<TransactionContext>,
-    reference: &HolonReference,
-    activations: &mut HashMap<DefinitionIdentity, PreparedActivation>,
-) -> Result<(), HolonError> {
-    let identity = DefinitionIdentity::for_reference(reference, context)?;
-    if !activations.contains_key(&identity) {
-        let value = identity
-            .definition_reference(context, reference)
-            .property_value(type_names::CorePropertyTypeName::ValidationActivation)?;
-        activations.insert(identity, decode_activation(value));
-    }
-    Ok(())
 }
 
 /// Preserve typed structural defects separately from missing promised preparation.

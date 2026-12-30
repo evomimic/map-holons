@@ -361,12 +361,11 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
     for (subject, declaring_owners) in prepared.iter_mut().zip(owner_evidence) {
         subject.declaring_owners = declaring_owners;
     }
-    let binding_contributions = packages.binding_contributions();
     let binding_roles = crate::assessment::phases::observe_operation(
         observer,
         "BindingRoles",
         "Assessment",
-        || BindingRoleMemo::prepare(context, &binding_contributions, &packages.diagnoses),
+        || BindingRoleMemo::prepare(context, packages.all_prepared_bindings(), &packages.diagnoses),
     )?;
     crate::assessment::phases::observe_operation(
         observer,
@@ -605,11 +604,13 @@ impl<'candidates> ConstructedAssessment<'_, 'candidates> {
         }
         // Constraint declarations check their own activation. Other rules need no attachment.
         for subject in prepared.iter().filter(|subject| subject.is_rule && !subject.is_constraint) {
-            let key = subject.subject.key()?.map(|key| key.to_string());
-            if let Some(defect) = activation_defect(
-                obligation_policy(key.as_deref()),
-                packages.activation(&subject.subject)?,
-            ) {
+            let name = subject
+                .subject
+                .key()?
+                .and_then(|key| CoreValidationRuleName::from_key(&key.to_string()));
+            if let Some(defect) =
+                activation_defect(obligation_policy(name), packages.activation(&subject.subject)?)
+            {
                 let identity = DefinitionIdentity::for_reference(&subject.subject, context)?;
                 invalid_activation(&mut collector, &subject.subject, identity, &defect);
             }

@@ -1,14 +1,15 @@
 //! Binding preparation and subject assessment through exact bound references.
 use crate::constraints::values::{assess_subject_constraints, evaluate_value_constraints};
 use crate::{
-    assessment::support::{blocked, path},
-    commitments::required_key,
+    assessment::{
+        obligations::PreparedRuleBinding,
+        support::{blocked, path},
+    },
     diagnostics::{activation_blocker, finding, rule_finding, rule_violation},
     dispatch::{
-        binding_support, BindingSupport, RuleImplementation, RuleRegistration,
-        SubjectApplicability, SubjectLevel,
+        BindingSupport, RuleImplementation, RuleRegistration, SubjectApplicability, SubjectLevel,
     },
-    policy::{activation_defect, enforcement_policy, obligation_policy, EnforcementPolicy},
+    policy::{enforcement_policy, Enforcement, EnforcementPolicy},
     DescriptorRuleProducts, PreparedRuleSubject, ResolvedValidationBinding, RuleOutcome,
     ValidationCollector, ValidationInvocation, ValueValidationContext,
 };
@@ -18,9 +19,8 @@ use core_types::{
 use holons_core::{
     core_shared_objects::transactions::TransactionContext, descriptors::resolve_describing_type,
     ContractContributions, DefinitionIdentity, DescribingTypeResolution, Descriptor,
-    EffectiveRelationshipMember, HolonReference, MemberMinimumApplicability, PropertyDescriptor,
-    ReadableHolon, SubjectAbstractness, UniversalDescriptorContract, ValueDescriptor,
-    ValueDescriptorKind,
+    HolonReference, MemberMinimumApplicability, PropertyDescriptor, ReadableHolon,
+    SubjectAbstractness, UniversalDescriptorContract, ValueDescriptor, ValueDescriptorKind,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -39,25 +39,21 @@ impl BindingRoleMemo {
     /// Prepares role inputs for implemented bindings, reusing diagnosed governing lineages.
     pub fn prepare<'a>(
         context: &Arc<TransactionContext>,
-        contributions: impl IntoIterator<Item = &'a EffectiveRelationshipMember>,
+        bindings: impl IntoIterator<Item = &'a PreparedRuleBinding>,
         diagnoses: &crate::assessment::structural_diagnoses::StructuralDiagnoses,
     ) -> Result<Self, HolonError> {
         let mut memo = Self::default();
-        for contribution in contributions {
-            // Guaranteed rules and unsupported or malformed keys need no placement inputs.
-            // Required key errors are still returned when the binding itself is consumed.
-            let Some(BindingSupport::Executable(_, registration)) =
-                required_key(&contribution.member).ok().as_deref().map(binding_support)
-            else {
-                continue;
-            };
+        for prepared in bindings {
+            // Skipped, blocked, guaranteed and unsupported rules need no placement inputs.
+            let Some(registration) = prepared.executable() else { continue };
+            let binding = &prepared.binding;
             if let Ok(DescribingTypeResolution::Unique(family)) =
-                resolve_describing_type(&contribution.member)
+                resolve_describing_type(&binding.rule)
             {
                 memo.prepare_role(context, &family, registration.family, diagnoses)?;
                 memo.prepare_role(
                     context,
-                    &contribution.declared_on,
+                    binding.declaring_descriptor.holon(),
                     registration.declaring,
                     diagnoses,
                 )?;
@@ -100,15 +96,19 @@ impl BindingRoleMemo {
 }
 
 pub(crate) struct PreparedBinding {
-    binding: ResolvedValidationBinding,
+    prepared: Arc<PreparedRuleBinding>,
     name: CoreValidationRuleName,
     registration: RuleRegistration,
 }
 
-#[cfg(test)]
 impl PreparedBinding {
+    fn binding(&self) -> &ResolvedValidationBinding {
+        &self.prepared.binding
+    }
+
+    #[cfg(test)]
     pub(crate) fn rule(&self) -> &HolonReference {
-        &self.binding.rule
+        &self.binding().rule
     }
 }
 
@@ -122,32 +122,34 @@ pub(crate) fn prepare_bindings(
     packages: &crate::assessment::descriptor_package::DescriptorPackages,
 ) -> Result<Vec<PreparedBinding>, HolonError> {
     let mut result = Vec::new();
-    let contributions = packages.effective_bindings(descriptor)?;
-    for contribution in contributions {
-        let binding = ResolvedValidationBinding::from(contribution);
-        let key = required_key(&binding.rule)?;
-        collector.observations.discovered_rule_keys.insert(key.clone());
-        if let Some(defect) =
-            activation_defect(obligation_policy(Some(&key)), packages.activation(&binding.rule)?)
-        {
+    for prepared in packages.prepared_bindings(descriptor)? {
+        let binding = &prepared.binding;
+        let rule = prepared.rule()?;
+        if rule.enforcement == Enforcement::Skipped {
+            continue;
+        }
+        collector.observations.discovered_rule_keys.insert(rule.key.clone());
+        if let Some(defect) = &rule.defect {
             activation_blocker(
                 collector,
                 path,
                 &binding.rule,
-                packages.diagnoses.identity(&binding.rule)?,
-                Some(key.clone()),
-                binding.declaring_descriptor.holon().reference_id_string(),
-                &defect,
+                &rule.identity,
+                Some(&rule.key),
+                binding.declaring_descriptor.holon(),
+                defect,
             )?;
         }
-        let (name, registration) = match binding_support(&key) {
+        // Only a required rule has looked up its implementation.
+        let Some(support) = rule.support() else { continue };
+        let (name, registration) = match support {
             BindingSupport::Executable(name, registration) => (name, registration),
             BindingSupport::Guaranteed => continue,
             BindingSupport::Unsupported => {
                 finding(
                     collector,
                     CommitValidationViolationKind::UnsupportedValidationRule,
-                    Some(key),
+                    Some(rule.key.clone()),
                     path,
                     Some(binding.declaring_descriptor.holon().reference_id_string()),
                     "Mandatory validation binding has no registered handler.".into(),
@@ -161,7 +163,7 @@ pub(crate) fn prepare_bindings(
         let family = resolve_describing_type(&binding.rule)?;
         let compatible = match family {
             DescribingTypeResolution::Unique(family) => compatible_binding(
-                &binding,
+                binding,
                 &family,
                 registration,
                 descriptor,
@@ -173,18 +175,18 @@ pub(crate) fn prepare_bindings(
             _ => false,
         };
         if !compatible {
-            rule_violation(collector, &binding, path, "IncompatibleValidationBinding",
+            rule_violation(collector, binding, path, "IncompatibleValidationBinding",
                 "The selected rule needs one compatible describing family and a compatible declaring descriptor before dispatch.".into())?;
             continue;
         }
         // Keep the first compatible contribution for attribution. Later bindings still
         // undergo discovery and placement checks even when they share an obligation.
         if enforcement_policy(name) == EnforcementPolicy::AlwaysOn
-            && result.iter().any(|prepared: &PreparedBinding| prepared.name == name)
+            && result.iter().any(|earlier: &PreparedBinding| earlier.name == name)
         {
             continue;
         }
-        result.push(PreparedBinding { binding, name, registration });
+        result.push(PreparedBinding { prepared: Arc::clone(prepared), name, registration });
     }
     Ok(result)
 }
@@ -222,7 +224,7 @@ fn attribution(
     bindings: &[PreparedBinding],
     rule: CoreValidationRuleName,
 ) -> Option<&ResolvedValidationBinding> {
-    bindings.iter().find(|prepared| prepared.name == rule).map(|prepared| &prepared.binding)
+    bindings.iter().find(|prepared| prepared.name == rule).map(PreparedBinding::binding)
 }
 
 pub(crate) fn dispatch_schema(
@@ -286,11 +288,13 @@ pub(crate) fn dispatch_descriptor(
             Some(RuleImplementation::DescriptorProduct)
         ) {
             dispatched.insert(prepared.name);
-            products.emit(prepared.name, Some(&prepared.binding), &path, collector);
+            products.emit(prepared.name, Some(prepared.binding()), &path, collector);
         }
     }
+    // Always On rules report without a binding. A switchable rule needs a required one, so
+    // that a disabled or blocked rule cannot report through this route.
     for rule in products.rules_with_findings() {
-        if !dispatched.contains(&rule) {
+        if enforcement_policy(rule) == EnforcementPolicy::AlwaysOn && !dispatched.contains(&rule) {
             products.emit(rule, None, &path, collector);
         }
     }
@@ -312,7 +316,7 @@ fn dispatch_subject(
         if handler(
             ValidationInvocation::Prepared {
                 code: prepared.registration.code,
-                binding: &prepared.binding,
+                binding: prepared.binding(),
                 path,
                 subject,
             },

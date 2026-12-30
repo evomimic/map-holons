@@ -13,8 +13,8 @@ use crate::{
     },
     dispatch::SubjectLevel,
     policy::{
-        activation_defect, decode_activation, obligation_policy, ActivationDefect,
-        EnforcementPolicy::*, ObligationActivation::*,
+        activation_defect, decode_activation, enforcement, obligation_policy, ActivationDefect,
+        Enforcement, EnforcementPolicy::*, ObligationActivation::*,
     },
     validate_commit_candidates, CommitValidationReport, ConstraintDeclarationAssessment,
     ValidationCollector, ValueValidationContext,
@@ -23,7 +23,10 @@ use core_types::{
     BaseValue, CommitValidationViolation, CommitValidationViolationKind as Kind, HolonError,
     ValidationSubjectPath,
 };
-use holons_core::{HolonCollection, HolonReference, StagedReference, WritableHolon};
+use holons_core::{
+    core_shared_objects::read_observations::DerivationProbe, same_definition, HolonCollection,
+    HolonReference, StagedReference, WritableHolon,
+};
 use type_names::{CoreRelationshipTypeName as R, CoreValidationRuleName as Rule};
 
 fn staged(fixture: &Fixture, key: &str) -> StagedReference {
@@ -62,6 +65,13 @@ fn blockers(report: &CommitValidationReport) -> Vec<&CommitValidationViolation> 
         .collect()
 }
 
+const OBLIGATIONS: [&str; 4] = [
+    "Extension.ValidationRule",
+    Rule::EnumTokenNonRetroactivity.as_str(),
+    "Configured.TypeNameRule",
+    "Distinct.UniqueItemsConstraint",
+];
+
 /// Adds rule, key-rule and constraint definitions that no descriptor attaches.
 fn obligations() -> Result<Fixture, HolonError> {
     let mut fixture = readiness_fixture()?;
@@ -85,6 +95,30 @@ fn obligations() -> Result<Fixture, HolonError> {
     ] {
         fixture.node(key)?.with_property_value("ValidationActivation", activation("Enabled"))?;
         fixture.link(key, R::DescribedBy, family)?;
+    }
+    // Complete the contract and ownership, so a valid definition has no findings at all.
+    fixture.link("Schema.HolonType", R::Extends, "HolonType.TypeDescriptor")?;
+    fixture.node("Owner")?;
+    fixture.link("Owner", R::DescribedBy, "Schema.HolonType")?;
+    fixture
+        .node("RuleOf.Relationship")?
+        .with_property_value("TypeName", "RuleOf")?
+        .with_property_value("AllowsDuplicates", false)?
+        .with_property_value("IsOrdered", false)?
+        .with_property_value("IsDefinitional", true)?
+        .with_property_value("DefinesInstanceTypeKind", false)?;
+    fixture.link("RuleOf.Relationship", R::Extends, "DeclaredRelationshipType")?;
+    fixture.link("RuleOf.Relationship", R::SourceType, "Rule.HolonType")?;
+    fixture.link("RuleOf.Relationship", R::TargetType, "Schema.HolonType")?;
+    fixture.link("Rule.HolonType", R::InstanceRelationships, "RuleOf.Relationship")?;
+    fixture.link("Rule.HolonType", R::InstanceProperties, "Key.PropertyType")?;
+    for key in OBLIGATIONS {
+        fixture.link(key, R::RuleOf, "Owner")?;
+        // Undo node()'s descriptor-style defaults, which no rule declares.
+        let node = fixture.nodes.get_mut(key).unwrap();
+        for name in ["TypeName", "IsAbstractType", "IsValueRequired"] {
+            node.remove_property_value(name)?;
+        }
     }
     Ok(fixture)
 }
@@ -117,26 +151,20 @@ fn only_always_on_policy_prohibits_disabled() {
         activation_defect(AlwaysOn, &Ok(Disabled)),
         Some(ActivationDefect::DisabledAlwaysOn)
     );
-    assert_eq!(obligation_policy(Some(Rule::AcyclicExtendsLineage.as_str())), AlwaysOn);
+    assert_eq!(obligation_policy(Rule::from_key(Rule::AcyclicExtendsLineage.as_str())), AlwaysOn);
     for key in [
-        Some(Rule::KeyUniqueness.as_str()),
-        Some("KeyPresenceAndValue.ValidationRule"),
-        Some("Extension.ValidationRule"),
-        None,
+        Rule::KeyUniqueness.as_str(),
+        "KeyPresenceAndValue.ValidationRule",
+        "Extension.ValidationRule",
     ] {
-        assert_eq!(obligation_policy(key), Switchable, "{key:?}");
+        assert_eq!(obligation_policy(Rule::from_key(key)), Switchable, "{key:?}");
     }
 }
 
 #[test]
 fn unattached_staged_obligations_check_their_own_activation() -> Result<(), HolonError> {
     let always_on = Rule::EnumTokenNonRetroactivity.as_str();
-    for key in [
-        "Extension.ValidationRule",
-        always_on,
-        "Configured.TypeNameRule",
-        "Distinct.UniqueItemsConstraint",
-    ] {
+    for key in OBLIGATIONS {
         for (value, valid) in [
             (Some(activation("Enabled")), true),
             (Some(activation("Disabled")), key != always_on),
@@ -162,6 +190,9 @@ fn unattached_staged_obligations_check_their_own_activation() -> Result<(), Holo
                     f.subject == path(&fixture.nodes[key])
                         && matches!(&f.kind, Kind::RuleViolation { code } if code == "InvalidObligationActivation")
                 }));
+            }
+            if valid {
+                assert!(report.is_accepted(), "{key} {value:?}: {report:#?}");
             }
             // The declaration check adds to the ordinary required-property finding.
             assert_eq!(code_count(&report, "DS-PROP-001"), usize::from(value.is_none()));
@@ -191,7 +222,7 @@ fn a_subject_is_blocked_once_by_each_defective_rule() -> Result<(), HolonError> 
         assert_eq!(finding.rule_key.as_deref(), Some(rule));
         assert_eq!(
             finding.descriptor_identity,
-            Some(fixture.nodes["PropertyType.TypeDescriptor"].reference_id_string())
+            Some(fixture.nodes["PropertyType.TypeDescriptor"].full_reference_id_string())
         );
     }
 
@@ -306,13 +337,13 @@ fn versions_sharing_a_key_keep_their_own_activation_and_blocker() -> Result<(), 
         }
         let roles = BindingRoleMemo::prepare(
             &fixture.context,
-            &packages.binding_contributions(),
+            packages.all_prepared_bindings(),
             &fixture.diagnoses(),
         )?;
         let mut collector = ValidationCollector::default();
         // The second pass repeats every binding for the same subject.
         for _ in 0..2 {
-            prepare_bindings(
+            let prepared = prepare_bindings(
                 &governor,
                 SubjectLevel::Holon,
                 &ValueValidationContext::new(&fixture.context),
@@ -321,6 +352,14 @@ fn versions_sharing_a_key_keep_their_own_activation_and_blocker() -> Result<(), 
                 &mut collector,
                 &packages,
             )?;
+            // Only the Enabled version is dispatched, although both have the same key.
+            let mut dispatched = 0;
+            for binding in &prepared {
+                assert!(!same_definition(binding.rule(), &versions[1])?);
+                dispatched += usize::from(same_definition(binding.rule(), &versions[0])?);
+            }
+            // The successor's own binding and the inherited one both contribute it.
+            assert_eq!(dispatched, if defective { 0 } else { 2 });
         }
         let report = collector.into_report();
         assert_eq!(blockers(&report).len(), if defective { 2 } else { 0 }, "{report:?}");
@@ -342,5 +381,175 @@ fn an_unreadable_obligation_aborts_without_changing_prior_outcomes() -> Result<(
         Err(HolonError::EmptyField(message)) if message == "injected obligation failure"
     ));
     assert_eq!((subject.validation_state()?, subject.validation_findings()?), before);
+    Ok(())
+}
+
+#[test]
+fn policy_and_activation_determine_enforcement() {
+    let missing = || Err(ActivationDefect::Missing);
+    for (policy, authored, expected) in [
+        (AlwaysOn, Ok(Enabled), Enforcement::Required),
+        (AlwaysOn, Ok(Disabled), Enforcement::Required),
+        (AlwaysOn, missing(), Enforcement::Required),
+        (Switchable, Ok(Enabled), Enforcement::Required),
+        (Switchable, Ok(Disabled), Enforcement::Skipped),
+        (Switchable, missing(), Enforcement::Blocked),
+    ] {
+        assert_eq!(enforcement(policy, &authored), expected, "{policy:?} {authored:?}");
+    }
+}
+
+/// Each case would be reported, or abort, if the rule were enforced.
+#[test]
+fn a_disabled_rule_needs_no_implementation_placement_or_readable_family() -> Result<(), HolonError>
+{
+    let registered = Rule::NoUndescribedProperties.as_str();
+    let unreadable = HolonError::EmptyField("injected family failure".into());
+    for (key, family, fails) in [
+        ("Extension.ValidationRule", "HolonValidationRule.HolonType", false),
+        (registered, "PropertyValidationRule.HolonType", false),
+        (registered, "UnreadableFamily", true),
+    ] {
+        for token in ["Enabled", "Disabled"] {
+            let mut fixture = readiness_fixture()?;
+            fixture.node("UnreadableFamily")?;
+            fixture.link("UnreadableFamily", R::Extends, "HolonValidationRule.HolonType")?;
+            let mut rule = fixture.node(key)?;
+            rule.with_property_value("ValidationActivation", activation(token))?;
+            if key == registered {
+                let original = fixture.nodes["HolonValidationRule.HolonType"].clone();
+                rule.remove_related_holons(R::DescribedBy, vec![original])?;
+            } else {
+                fixture.link("Contract", R::ValidationBindings, key)?;
+            }
+            fixture.link(key, R::DescribedBy, family)?;
+            let failures: Vec<_> =
+                fails.then(|| (family, unreadable.clone())).into_iter().collect();
+            let fixture = fixture.saved_snapshot_with_read_errors(&failures)?;
+            let mut subject = fixture.staged_subject("subject")?;
+            subject.with_property_value("Title", "ready")?;
+            let result = assess_commit_candidates(&fixture.context, &[subject]);
+            if token == "Disabled" {
+                let assessment = result?;
+                assert!(assessment.report.is_accepted(), "{key} {family}: {assessment:?}");
+                assert!(!assessment.observations.discovered_rule_keys.contains(key));
+                assert!(!assessment.observations.dispatched_rule_keys.contains(key));
+                assert_eq!(fixture.backend_reads_for_source(key, &R::DescribedBy), 0);
+            } else if fails {
+                assert_eq!(result.err(), Some(unreadable.clone()));
+            } else {
+                let assessment = result?;
+                assert_eq!(assessment.report.violation_count(), 1, "{assessment:?}");
+                let finding = &assessment.report.violations[0];
+                assert_eq!(finding.rule_key.as_deref(), Some(key));
+                if key == registered {
+                    assert!(matches!(&finding.kind, Kind::RuleViolation { code }
+                        if code == "IncompatibleValidationBinding"));
+                } else {
+                    assert_eq!(finding.kind, Kind::UnsupportedValidationRule);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A descriptor product found without a required binding must not report through the
+/// unbound route, which exists for Always On rules.
+#[test]
+fn concrete_describing_type_reports_only_through_an_enabled_binding() -> Result<(), HolonError> {
+    let rule = Rule::ConcreteDescribingType.as_str();
+    for (token, expected) in [(None, 0), (Some("Disabled"), 0), (Some("Enabled"), 1)] {
+        let mut fixture = readiness_fixture()?;
+        fixture.node("Contract")?.with_property_value("IsAbstractType", true)?;
+        if let Some(token) = token {
+            fixture.node(rule)?.with_property_value("ValidationActivation", activation(token))?;
+            fixture.link("Contract", R::ValidationBindings, rule)?;
+        }
+        let mut subject = fixture.staged_subject("subject")?;
+        subject.with_property_value("Title", "ready")?;
+        let report = assess(&fixture, &[subject])?;
+        assert_eq!(code_count(&report, "DS-CONFORM-001"), expected, "{token:?}: {report:?}");
+        assert_eq!(report.violation_count(), expected);
+    }
+    Ok(())
+}
+
+/// Enabling a rule publishes a new version. Only descriptors bound to it are affected.
+#[test]
+fn descriptors_enforce_the_exact_rule_version_they_bind() -> Result<(), HolonError> {
+    let rule = "Extension.ValidationRule";
+    let mut fixture = readiness_fixture()?;
+    fixture.node(rule)?.with_property_value("ValidationActivation", activation("Disabled"))?;
+    fixture.link(rule, R::DescribedBy, "HolonValidationRule.HolonType")?;
+    fixture.link("Contract", R::ValidationBindings, rule)?;
+    fixture.link("Contract", R::DescribedBy, "MetaTypeDescriptor.HolonType")?;
+    let fixture = fixture.saved_snapshot()?;
+    let mut enabled = fixture.stage_update_of_with(rule, |_| Ok(()))?;
+    enabled.with_property_value("ValidationActivation", activation("Enabled"))?;
+    let mut bindings = HolonCollection::new_transient();
+    bindings.add_references(vec![enabled.clone().into()])?;
+    let successor = fixture.stage_update_of_with("Contract", |model| {
+        replace_relationship(
+            model.relationships.as_mut().unwrap(),
+            R::ValidationBindings.as_relationship_name(),
+            bindings,
+        )
+    })?;
+    let mut original = fixture.staged_subject("original")?;
+    original.with_property_value("Title", "ready")?;
+    let mut adopting = fixture.staged_subject("adopting")?;
+    adopting.with_property_value("Title", "ready")?;
+    adopting.with_descriptor(successor.clone().into())?;
+    // The rule and descriptor successors are published by the same Commit.
+    for candidates in [
+        [original.clone(), adopting.clone(), successor.clone(), enabled.clone()],
+        [enabled, successor, adopting.clone(), original.clone()],
+    ] {
+        let report = assess(&fixture, &candidates)?;
+        assert!(!report.is_accepted());
+        assert_eq!(original.validation_findings()?, vec![]);
+        let findings = adopting.validation_findings()?;
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert_eq!(findings[0].kind, Kind::UnsupportedValidationRule);
+        assert_eq!(findings[0].rule_key.as_deref(), Some(rule));
+    }
+    Ok(())
+}
+
+/// Properties, subjects, repeated bindings and the staged definition itself share one read.
+#[test]
+fn each_exact_obligation_is_read_and_resolved_once() -> Result<(), HolonError> {
+    let rule = Rule::PropertyValueConformance.as_str();
+    let mut observed = Vec::new();
+    for subjects in [1, 4] {
+        let mut fixture = readiness_fixture()?;
+        bounded_constraint(
+            &mut fixture,
+            "Bound",
+            "StringLengthConstraint.ConstraintType",
+            "StringValueType.ValueType",
+            None,
+            Some(20),
+        )?;
+        // A second declaration of the same exact rule.
+        fixture.link("Title.PropertyType", R::ValidationBindings, rule)?;
+        let mut candidates = vec![staged(&fixture, rule), staged(&fixture, "Bound")];
+        for index in 0..subjects {
+            let mut subject = fixture.staged_subject(&format!("subject-{index}"))?;
+            subject.with_property_value("Title", "ready")?;
+            candidates.push(subject);
+        }
+        let probe = DerivationProbe::start(true);
+        let observations = assess_commit_candidates(&fixture.context, &candidates)?.observations;
+        let counts = probe.finish().0;
+        // Every rule is Enabled and has one version, so each discovered key is one definition.
+        let rules = observations.discovered_rule_keys.len();
+        assert_eq!(counts["rule_resolutions"], rules);
+        assert_eq!(counts["obligation_activation_reads"], rules + 1, "rules and one constraint");
+        assert!(observations.evaluated_value_constraint_count >= subjects);
+        observed.push(rules);
+    }
+    assert_eq!(observed[0], observed[1]);
     Ok(())
 }

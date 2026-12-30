@@ -81,9 +81,9 @@ pub(crate) fn assess_subject_constraints<'p>(
                 collector,
                 path,
                 &contribution.member,
-                packages.diagnoses.identity(&contribution.member)?,
+                &packages.diagnoses.identity(&contribution.member)?,
                 None,
-                contribution.declared_on.reference_id_string(),
+                &contribution.declared_on,
                 &defect,
             )?;
         }

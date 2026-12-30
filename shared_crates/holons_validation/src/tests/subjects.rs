@@ -127,7 +127,7 @@ fn compatible_binding_in_view(
     };
     let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
         &context.context,
-        [&contribution],
+        &super::support::resolved_bindings(&context.context, [contribution])?,
         &crate::assessment::structural_diagnoses::StructuralDiagnoses::new(&context.context),
     )?;
     crate::assessment::subjects::compatible_binding(
@@ -2317,7 +2317,7 @@ fn non_executable_bindings_prepare_no_family_reads() -> Result<(), HolonError> {
             let before = fixture.backend_relationship_reads();
             crate::assessment::subjects::BindingRoleMemo::prepare(
                 &fixture.context,
-                [&contribution],
+                &super::support::resolved_bindings(&fixture.context, [contribution])?,
                 &fixture.diagnoses(),
             )?;
             assert_eq!(
@@ -2407,12 +2407,11 @@ fn wrong_declaring_role_and_native_kind_prevent_dispatch() -> Result<(), HolonEr
 }
 
 #[test]
-fn unbound_descriptor_products_reject_under_their_own_rules() -> Result<(), HolonError> {
+fn unbound_always_on_descriptor_products_reject_under_their_own_rules() -> Result<(), HolonError> {
     use CoreValidationRuleName::*;
     let fixture = readiness_fixture()?;
     let subject = &fixture.nodes["Contract"];
     for (name, expected_code) in [
-        (ConcreteDescribingType, "DS-CONFORM-001"),
         (AtMostOneDirectParent, "DS-STRUCT-002"),
         (AbstractPropertyParent, "DS-STRUCT-006"),
         (AcyclicExtendsLineage, "DS-STRUCT-003"),
@@ -2584,7 +2583,7 @@ fn direct_descriptor_dispatch_preserves_binding_provenance_and_diagnostic_kinds(
     )?;
     let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
         &fixture.context,
-        &packages.binding_contributions(),
+        packages.all_prepared_bindings(),
         &fixture.diagnoses(),
     )?;
     let mut collector = ValidationCollector::default();
@@ -2670,15 +2669,16 @@ fn equal_dispatch_keys_keep_exact_family_versions_in_the_role_memo() -> Result<(
             .into_iter()
             .map(|member| EffectiveRelationshipMember { member, declared_on: declaring.clone() })
             .collect();
+    let bindings = super::support::resolved_bindings(&fixture.context, contributions)?;
     let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
         &fixture.context,
-        &contributions,
+        &bindings,
         &fixture.diagnoses(),
     )?;
     let reads_after_preparation =
         (fixture.backend_node_reads(), fixture.backend_relationship_reads());
-    for (contribution, expected) in contributions.into_iter().zip([true, true, false]) {
-        let binding = ResolvedValidationBinding::from(contribution);
+    for (prepared, expected) in bindings.iter().zip([true, true, false]) {
+        let binding = &prepared.binding;
         assert_eq!(binding.rule.key()?.as_ref().map(|key| key.0.as_str()), Some(key));
         let holons_core::DescribingTypeResolution::Unique(family) =
             holons_core::resolve_describing_type(&binding.rule)?
@@ -2737,14 +2737,15 @@ fn required_binding_role_read_errors_are_preserved_without_retrying_backend_read
         member: fixture.nodes[name.as_str()].clone(),
         declared_on: fixture.nodes["HolonType.TypeDescriptor"].clone(),
     };
+    let bindings = super::support::resolved_bindings(&fixture.context, [contribution])?;
     let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
         &fixture.context,
-        [&contribution],
+        &bindings,
         &fixture.diagnoses(),
     )?;
     let reads_after_preparation =
         (fixture.backend_node_reads(), fixture.backend_relationship_reads());
-    let binding = ResolvedValidationBinding::from(contribution);
+    let binding = &bindings[0].binding;
     assert_eq!(
         crate::assessment::subjects::compatible_binding(
             &binding,
@@ -3010,7 +3011,7 @@ fn unknown_binding_preparation_skips_an_unreadable_describer() -> Result<(), Hol
         )?;
         let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
             &fixture.context,
-            &packages.binding_contributions(),
+            packages.all_prepared_bindings(),
             &fixture.diagnoses(),
         )?;
         // Construction has its own schema traversal; this trap tests the dispatch ordering.

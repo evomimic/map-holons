@@ -54,11 +54,21 @@ pub(crate) fn enforcement_policy(rule: CoreValidationRuleName) -> EnforcementPol
     }
 }
 
-/// Policy of the obligation with this key. Rules outside the built-in vocabulary,
+/// Policy of a rule recognized by this built-in name. Rules outside the built-in vocabulary,
 /// configured constraints and key rules are switchable.
-pub(crate) fn obligation_policy(key: Option<&str>) -> EnforcementPolicy {
-    key.and_then(CoreValidationRuleName::from_key)
-        .map_or(EnforcementPolicy::Switchable, enforcement_policy)
+pub(crate) fn obligation_policy(name: Option<CoreValidationRuleName>) -> EnforcementPolicy {
+    name.map_or(EnforcementPolicy::Switchable, enforcement_policy)
+}
+
+/// What an applicable obligation demands, before any implementation is considered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Enforcement {
+    /// A compatible implementation must evaluate the obligation.
+    Required,
+    /// Explicitly Disabled: no lookup, preparation, evaluation or record.
+    Skipped,
+    /// The authored state is unusable, so neither evaluating nor skipping is justified.
+    Blocked,
 }
 
 /// Decoded `ValidationActivation` of one exact Rule or configured Constraint version.
@@ -102,12 +112,27 @@ pub(crate) type PreparedActivation = Result<ObligationActivation, ActivationDefe
 pub(crate) fn decode_activation(value: Option<BaseValue>) -> PreparedActivation {
     match value {
         None => Err(ActivationDefect::Missing),
-        Some(BaseValue::EnumValue(token)) => match token.0 .0.as_str() {
+        Some(BaseValue::EnumValue(token)) => match token.to_string().as_str() {
             "Enabled" => Ok(ObligationActivation::Enabled),
             "Disabled" => Ok(ObligationActivation::Disabled),
             other => Err(ActivationDefect::Malformed(format!("{other:?}"))),
         },
         Some(other) => Err(ActivationDefect::Malformed(format!("a {} value", other.kind()))),
+    }
+}
+
+/// Always On obligations stay required even when their authored state is defective.
+pub(crate) fn enforcement(
+    policy: EnforcementPolicy,
+    activation: &PreparedActivation,
+) -> Enforcement {
+    match (policy, activation) {
+        (EnforcementPolicy::AlwaysOn, _)
+        | (EnforcementPolicy::Switchable, Ok(ObligationActivation::Enabled)) => {
+            Enforcement::Required
+        }
+        (EnforcementPolicy::Switchable, Ok(ObligationActivation::Disabled)) => Enforcement::Skipped,
+        (EnforcementPolicy::Switchable, Err(_)) => Enforcement::Blocked,
     }
 }
 

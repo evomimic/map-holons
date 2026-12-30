@@ -1058,6 +1058,15 @@ pub(super) fn prepare_meta_contract(fixture: &mut Fixture) -> Result<(), HolonEr
     Ok(())
 }
 
+/// Resolves explicit contributions as package preparation would.
+pub(super) fn resolved_bindings(
+    context: &Arc<TransactionContext>,
+    contributions: impl IntoIterator<Item = holons_core::EffectiveRelationshipMember>,
+) -> Result<Vec<crate::assessment::obligations::PreparedRuleBinding>, HolonError> {
+    let mut memo = crate::assessment::obligations::ObligationMemo::default();
+    contributions.into_iter().map(|entry| memo.resolve_binding(context, entry)).collect()
+}
+
 /// Emits one prepared descriptor product through a fixture binding, without dispatch.
 pub(super) fn emit_descriptor_product_rule(
     fixture: &mut Fixture,

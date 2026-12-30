@@ -4,6 +4,7 @@ mod default_declaration;
 pub(crate) mod descriptor_package;
 pub(crate) mod key_evidence;
 pub(crate) mod lifecycle;
+pub(crate) mod obligations;
 pub(crate) mod outcomes;
 pub(crate) mod phases;
 pub(crate) mod schema_view;
