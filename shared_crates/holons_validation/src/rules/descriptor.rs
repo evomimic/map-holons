@@ -248,24 +248,6 @@ impl DescriptorRuleProducts {
             }
         }
         if let Some((_, governing_lineage)) = prerequisites.valid_lineages() {
-            match governing_lineage
-                .subject()
-                .property_value(CorePropertyTypeName::IsAbstractType)?
-            {
-                Some(BaseValue::BooleanValue(value)) if value.0 => self.violation(
-                    ConcreteDescribingType,
-                    format!(
-                        "Describing type {} must be concrete.",
-                        governing_lineage.subject().reference_id_string()
-                    ),
-                ),
-                Some(BaseValue::BooleanValue(_)) => {}
-                _ => self.unresolved(
-                    ConcreteDescribingType,
-                    "Describing-type abstractness is unusable.".into(),
-                ),
-            }
-
             if is_descriptor != roots.is_meta_type(governing_lineage)? {
                 self.violation(DescriptorMetaTypeCorrespondence, format!(
                     "Holon {} has incompatible descriptor/meta-type correspondence with its direct describer.",
@@ -299,6 +281,32 @@ impl DescriptorRuleProducts {
                     subject.reference_id_string()
                 )),
             }
+        }
+        Ok(())
+    }
+
+    /// Reads the describing type's abstractness for a subject whose bindings require it to be
+    /// concrete. No other rule consumes this product.
+    pub(crate) fn prepare_concrete_describing_type(
+        &mut self,
+        prerequisites: &StructuralPrerequisites,
+    ) -> Result<(), HolonError> {
+        use CoreValidationRuleName::ConcreteDescribingType;
+        let Some((_, governing_lineage)) = prerequisites.valid_lineages() else { return Ok(()) };
+        let describing_type = governing_lineage.subject();
+        match describing_type.property_value(CorePropertyTypeName::IsAbstractType)? {
+            Some(BaseValue::BooleanValue(value)) if value.0 => self.violation(
+                ConcreteDescribingType,
+                format!(
+                    "Describing type {} must be concrete.",
+                    describing_type.reference_id_string()
+                ),
+            ),
+            Some(BaseValue::BooleanValue(_)) => {}
+            _ => self.unresolved(
+                ConcreteDescribingType,
+                "Describing-type abstractness is unusable.".into(),
+            ),
         }
         Ok(())
     }

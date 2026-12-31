@@ -5,7 +5,7 @@ meta {
 }
 
 schema "MAP Query Schema-v0.0.6" {
-  depends_on "MAP Core Schema-v0.0.14"
+  depends_on "MAP Core Schema-v0.0.15"
   header {
     description: "Descriptor definitions for reusable MAP queries and their direct runtime execution state. Dance-mediated invocation is owned by the separate Query Dance Adapter Schema."
   }
@@ -1506,6 +1506,7 @@ enum QueryNullPlacement.MapEnumValueType {
 instance OneToFive.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
   rule_of "MAP Query Schema-v0.0.6"
+  ValidationActivation enum("Disabled")
   ConstraintName "OneToFive"
   cardinality 1..5
 }

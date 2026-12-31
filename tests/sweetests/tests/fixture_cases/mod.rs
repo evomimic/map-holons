@@ -49,6 +49,7 @@ pub mod commit_conformance_fixture;
 pub mod commit_default_declaration_fixture;
 pub mod commit_enum_conformance_fixture;
 pub mod commit_enum_evolution_fixture;
+pub mod commit_obligation_activation_fixture;
 pub mod commit_staged_scalar_fixture;
 pub mod commit_template_syntax_fixture;
 mod enum_default_helpers;

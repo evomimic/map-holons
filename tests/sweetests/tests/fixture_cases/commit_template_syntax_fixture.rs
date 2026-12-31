@@ -15,7 +15,7 @@ pub fn commit_template_syntax_fixture() -> Result<DancesTestCase, HolonError> {
     );
     let mut lookup = |key| saved(&fixture_context, &mut test_case, &mut fixture_holons, key);
     let format_rule = lookup("FormatRule.KeyRuleType")?;
-    let schema = lookup("MAP Core Schema-v0.0.14")?;
+    let schema = lookup("MAP Core Schema-v0.0.15")?;
     let parameter = lookup("DisplayName.PropertyType")?;
     let constraint = lookup("ValidSyntax.PositionalStringTemplateSyntaxConstraint")?;
     let constraint_type = lookup("PositionalStringTemplateSyntaxConstraint.ConstraintType")?;
@@ -23,6 +23,10 @@ pub fn commit_template_syntax_fixture() -> Result<DancesTestCase, HolonError> {
 
     let mut properties = instance_properties("TypeName", "TemplateSyntaxRetry");
     properties.insert("TemplateString".to_property_name(), "{0}[.{1}".to_base_value());
+    properties.insert(
+        "ValidationActivation".to_property_name(),
+        MapEnumValue(MapString::from("Disabled")).to_base_value(),
+    );
     let mut rule = stage_described(
         &mut test_case,
         &fixture_context,

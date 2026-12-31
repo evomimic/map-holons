@@ -108,43 +108,19 @@ fn compatible_binding_in_view(
     level: crate::dispatch::SubjectLevel,
     context: &ValueValidationContext,
 ) -> Result<bool, HolonError> {
-    use holons_core::{DescribingTypeResolution, EffectiveRelationshipMember};
-    let key = crate::commitments::required_key(&binding.rule)?;
-    let Some(registration) = CoreValidationRuleName::from_key(&key)
-        .map(crate::dispatch::registration)
-        .filter(|registration| registration.implementation.is_some())
-    else {
-        return Ok(false);
-    };
-    let DescribingTypeResolution::Unique(family) =
-        holons_core::resolve_describing_type(&binding.rule)?
-    else {
-        return Ok(false);
-    };
-    let contribution = EffectiveRelationshipMember {
+    let contribution = holons_core::EffectiveRelationshipMember {
         member: binding.rule.clone(),
         declared_on: binding.declaring_descriptor.holon().clone(),
     };
+    let bindings = super::support::resolved_bindings(&context.context, [contribution])?;
     let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
         &context.context,
-        [&contribution],
+        &bindings,
         &crate::assessment::structural_diagnoses::StructuralDiagnoses::new(&context.context),
     )?;
-    crate::assessment::subjects::compatible_binding(
-        binding,
-        &family,
-        registration,
-        governing,
-        level,
-        context,
-        &roles,
-        &crate::assessment::descriptor_package::DescriptorPackages::construct(
-            &context.context,
-            &[governing.clone()],
-            &[],
-            &crate::assessment::schema_view::SchemaWorkset { schemas: Vec::new() },
-        )?,
-    )
+    roles.compatible(&bindings[0], governing, level, &context.context, || {
+        ValueDescriptor::from_holon(governing.clone()).value_kind()
+    })
 }
 
 fn value_path() -> ValidationSubjectPath {
@@ -563,7 +539,7 @@ fn incompatible_binding_is_rejected_before_its_handler_dispatch() -> Result<(), 
     );
     assert_eq!(
         report.violations[0].descriptor_identity,
-        Some(fixture.nodes["Title.PropertyType"].reference_id_string())
+        Some(fixture.nodes["Title.PropertyType"].full_reference_id_string())
     );
     Ok(())
 }
@@ -594,7 +570,9 @@ fn unsupported_rules_and_constraints_fail_closed_with_contribution_provenance(
             target,
         )?;
     }
-    fixture.node("Constraint.Instance")?;
+    fixture
+        .node("Constraint.Instance")?
+        .with_property_value("ValidationActivation", super::support::activation("Enabled"))?;
     fixture.link(
         "Unknown.ValidationRule",
         CoreRelationshipTypeName::DescribedBy,
@@ -831,7 +809,9 @@ fn unsupported_constraints_on_holon_and_absent_property_are_not_skipped() -> Res
             target,
         )?;
     }
-    fixture.node("Constraint.Instance")?;
+    fixture
+        .node("Constraint.Instance")?
+        .with_property_value("ValidationActivation", super::support::activation("Enabled"))?;
     fixture.link(
         "Constraint.Instance",
         CoreRelationshipTypeName::DescribedBy,
@@ -1691,7 +1671,7 @@ fn unknown_binding_with_missing_or_ambiguous_describer_is_unsupported() -> Resul
         assert!(finding.message.contains("no registered handler"));
         assert_eq!(
             finding.descriptor_identity,
-            Some(fixture.nodes["Contract"].reference_id_string())
+            Some(fixture.nodes["Contract"].full_reference_id_string())
         );
         assert_eq!(candidate.validation_state()?, ValidationState::Invalid);
         assert_eq!(candidate.validation_findings()?, report.violations);
@@ -2313,7 +2293,7 @@ fn non_executable_bindings_prepare_no_family_reads() -> Result<(), HolonError> {
             let before = fixture.backend_relationship_reads();
             crate::assessment::subjects::BindingRoleMemo::prepare(
                 &fixture.context,
-                [&contribution],
+                &super::support::resolved_bindings(&fixture.context, [contribution])?,
                 &fixture.diagnoses(),
             )?;
             assert_eq!(
@@ -2403,12 +2383,11 @@ fn wrong_declaring_role_and_native_kind_prevent_dispatch() -> Result<(), HolonEr
 }
 
 #[test]
-fn unbound_descriptor_products_reject_under_their_own_rules() -> Result<(), HolonError> {
+fn unbound_always_on_descriptor_products_reject_under_their_own_rules() -> Result<(), HolonError> {
     use CoreValidationRuleName::*;
     let fixture = readiness_fixture()?;
     let subject = &fixture.nodes["Contract"];
     for (name, expected_code) in [
-        (ConcreteDescribingType, "DS-CONFORM-001"),
         (AtMostOneDirectParent, "DS-STRUCT-002"),
         (AbstractPropertyParent, "DS-STRUCT-006"),
         (AcyclicExtendsLineage, "DS-STRUCT-003"),
@@ -2580,7 +2559,7 @@ fn direct_descriptor_dispatch_preserves_binding_provenance_and_diagnostic_kinds(
     )?;
     let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
         &fixture.context,
-        &packages.binding_contributions(),
+        packages.all_prepared_bindings(),
         &fixture.diagnoses(),
     )?;
     let mut collector = ValidationCollector::default();
@@ -2666,36 +2645,24 @@ fn equal_dispatch_keys_keep_exact_family_versions_in_the_role_memo() -> Result<(
             .into_iter()
             .map(|member| EffectiveRelationshipMember { member, declared_on: declaring.clone() })
             .collect();
+    let bindings = super::support::resolved_bindings(&fixture.context, contributions)?;
     let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
         &fixture.context,
-        &contributions,
+        &bindings,
         &fixture.diagnoses(),
     )?;
     let reads_after_preparation =
         (fixture.backend_node_reads(), fixture.backend_relationship_reads());
-    for (contribution, expected) in contributions.into_iter().zip([true, true, false]) {
-        let binding = ResolvedValidationBinding::from(contribution);
+    for (prepared, expected) in bindings.iter().zip([true, true, false]) {
+        let binding = &prepared.binding;
         assert_eq!(binding.rule.key()?.as_ref().map(|key| key.0.as_str()), Some(key));
-        let holons_core::DescribingTypeResolution::Unique(family) =
-            holons_core::resolve_describing_type(&binding.rule)?
-        else {
-            panic!("unique test family");
-        };
         assert_eq!(
-            crate::assessment::subjects::compatible_binding(
-                &binding,
-                &family,
-                crate::dispatch::registration(name),
+            roles.compatible(
+                prepared,
                 &fixture.nodes["Contract"],
                 crate::dispatch::SubjectLevel::Holon,
-                &ValueValidationContext::new(&fixture.context),
-                &roles,
-                &crate::assessment::descriptor_package::DescriptorPackages::construct(
-                    &fixture.context,
-                    &[],
-                    &[],
-                    &crate::assessment::schema_view::SchemaWorkset { schemas: Vec::new() }
-                )?
+                &fixture.context,
+                || unreachable!("the rule has no native kind"),
             )?,
             expected
         );
@@ -2733,29 +2700,21 @@ fn required_binding_role_read_errors_are_preserved_without_retrying_backend_read
         member: fixture.nodes[name.as_str()].clone(),
         declared_on: fixture.nodes["HolonType.TypeDescriptor"].clone(),
     };
+    let bindings = super::support::resolved_bindings(&fixture.context, [contribution])?;
     let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
         &fixture.context,
-        [&contribution],
+        &bindings,
         &fixture.diagnoses(),
     )?;
     let reads_after_preparation =
         (fixture.backend_node_reads(), fixture.backend_relationship_reads());
-    let binding = ResolvedValidationBinding::from(contribution);
     assert_eq!(
-        crate::assessment::subjects::compatible_binding(
-            &binding,
-            &fixture.nodes["FamilySubtype"],
-            crate::dispatch::registration(name),
+        roles.compatible(
+            &bindings[0],
             &fixture.nodes["Contract"],
             crate::dispatch::SubjectLevel::Holon,
-            &ValueValidationContext::new(&fixture.context),
-            &roles,
-            &crate::assessment::descriptor_package::DescriptorPackages::construct(
-                &fixture.context,
-                &[],
-                &[],
-                &crate::assessment::schema_view::SchemaWorkset { schemas: Vec::new() }
-            )?
+            &fixture.context,
+            || unreachable!("the rule has no native kind"),
         ),
         Err(error)
     );
@@ -2941,7 +2900,7 @@ fn holon_rule_with_only_the_wrong_family_is_rejected_before_dispatch() -> Result
     assert_eq!(finding.rule_key.as_deref(), Some(key));
     assert_eq!(
         finding.descriptor_identity,
-        Some(fixture.nodes["HolonType.TypeDescriptor"].reference_id_string())
+        Some(fixture.nodes["HolonType.TypeDescriptor"].full_reference_id_string())
     );
     assert!(
         matches!(&finding.kind, CommitValidationViolationKind::RuleViolation { code } if code == "IncompatibleValidationBinding")
@@ -3006,7 +2965,7 @@ fn unknown_binding_preparation_skips_an_unreadable_describer() -> Result<(), Hol
         )?;
         let roles = crate::assessment::subjects::BindingRoleMemo::prepare(
             &fixture.context,
-            &packages.binding_contributions(),
+            packages.all_prepared_bindings(),
             &fixture.diagnoses(),
         )?;
         // Construction has its own schema traversal; this trap tests the dispatch ordering.
@@ -3920,10 +3879,16 @@ fn native_kind_mismatch_skips_scalar_execution_but_discovers_unsupported_attachm
 #[test]
 fn array_descriptors_reject_scalar_assignments_independent_of_bindings() -> Result<(), HolonError> {
     use super::support::bounded_constraint;
-    for bound in [false, true] {
+    for (bound, token) in [(false, "Enabled"), (true, "Enabled"), (true, "Disabled")] {
         for attached in [false, true] {
             for native_bound in [false, true] {
                 let mut fixture = readiness_fixture()?;
+                fixture
+                    .node(CoreValidationRuleName::PropertyValueConformance.as_str())?
+                    .with_property_value(
+                        "ValidationActivation",
+                        super::support::activation(token),
+                    )?;
                 if !bound {
                     remove_binding(
                         &mut fixture,
@@ -4161,7 +4126,10 @@ fn unknown_constraint_types_are_supported_only_after_structure_applicability_and
                 "StringValueType.ValueType",
             )?;
         }
-        fixture.node("UnknownBound")?.with_property_value("Maximum", "arbitrary extension data")?;
+        fixture
+            .node("UnknownBound")?
+            .with_property_value("Maximum", "arbitrary extension data")?
+            .with_property_value("ValidationActivation", super::support::activation("Enabled"))?;
         if defect != "structure" {
             fixture.link(
                 "UnknownBound",

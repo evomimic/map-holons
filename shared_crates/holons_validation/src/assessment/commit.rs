@@ -4,8 +4,9 @@ use crate::{
     assessment::schema_view::{OwnedCandidate, SchemaWorkset},
     assessment::subjects::{self, BindingRoleMemo, PreparedBinding},
     assessment::support::{blocked, path, targets},
-    diagnostics::finding,
+    diagnostics::{finding, invalid_activation},
     dispatch::SubjectLevel,
+    policy::{activation_defect, obligation_policy},
     rules::schema::{self, SchemaRuleProducts},
     CommitAssessment, CommitValidationReport, ConstraintDeclarationAssessment,
     DescriptorRuleProducts, ValidationCollector, ValidationObservations, ValueValidationContext,
@@ -15,7 +16,7 @@ use holons_core::{
     core_shared_objects::transactions::TransactionContext,
     descriptors::{resolve_describing_type, SchemaOwnershipKind},
     DefinitionIdentity, DescribingTypeResolution, DescriptorKindSemantics, HolonReference,
-    StagedReference, StructuralPrerequisites, UniversalDescriptorContract,
+    ReadableHolon, StagedReference, StructuralPrerequisites, UniversalDescriptorContract,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -194,8 +195,6 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
     observer: &mut impl FnMut(crate::AssessmentEvent),
 ) -> Result<ConstructedAssessment<'a, 'candidates>, HolonError> {
     observer(crate::AssessmentEvent::Phase(crate::AssessmentPhase::SubjectPreparation));
-    let mut key_claims =
-        crate::assessment::key_evidence::prepare_key_evidence(context, candidates, observer)?;
     let kinds = DescriptorKindSemantics::new(context);
     let diagnoses =
         Arc::new(crate::assessment::structural_diagnoses::StructuralDiagnoses::new(context));
@@ -299,7 +298,7 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
             }
         }
         prepared.push(SubjectPreparation {
-            key_claim: key_claims.remove(&candidate.temporary_id()),
+            key_claim: None,
             declaring_owners: crate::PreparedDeclaringOwners::default(),
             subject,
             prerequisites,
@@ -326,8 +325,17 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
             _ => None,
         })
         .collect();
-    let package_subjects: Vec<_> = prepared.iter().map(|subject| subject.subject.clone()).collect();
-    let packages =
+    let package_subjects: Vec<_> = prepared
+        .iter()
+        .map(|subject| crate::assessment::descriptor_package::DeclarationSubject {
+            reference: subject.subject.clone(),
+            governor: match &subject.prerequisites.describing_type {
+                DescribingTypeResolution::Unique(governor) => Some(governor.clone()),
+                _ => None,
+            },
+        })
+        .collect();
+    let mut packages =
         crate::assessment::descriptor_package::DescriptorPackages::construct_with_observer(
             context,
             &package_roots,
@@ -336,6 +344,10 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
             diagnoses,
             observer,
         )?;
+    // Unattached rules and key rules still declare their own activation.
+    for subject in prepared.iter().filter(|subject| subject.is_rule) {
+        packages.prepare_obligation(&subject.subject)?;
+    }
     crate::assessment::phases::observe_operation(observer, "SavedLifecycle", "Assessment", || {
         super::lifecycle::assess_updates(context, &updates, &packages, &mut collector)
     })?
@@ -356,12 +368,17 @@ pub(crate) fn construct_assessment_with_observer<'a, 'candidates>(
     for (subject, declaring_owners) in prepared.iter_mut().zip(owner_evidence) {
         subject.declaring_owners = declaring_owners;
     }
-    let binding_contributions = packages.binding_contributions();
     let binding_roles = crate::assessment::phases::observe_operation(
         observer,
         "BindingRoles",
         "Assessment",
-        || BindingRoleMemo::prepare(context, &binding_contributions, &packages.diagnoses),
+        || {
+            let mut roles = std::mem::take(&mut packages.binding_roles);
+            for binding in packages.all_prepared_bindings() {
+                roles.prepare_binding(context, binding, &packages.diagnoses)?;
+            }
+            Ok::<_, HolonError>(roles)
+        },
     )?;
     crate::assessment::phases::observe_operation(
         observer,
@@ -489,8 +506,30 @@ impl<'candidates> ConstructedAssessment<'_, 'candidates> {
                 );
                 subject.bindings = result?;
             }
+            if subjects::requires(&subject.bindings, CoreValidationRuleName::ConcreteDescribingType)
+            {
+                subject.products.prepare_concrete_describing_type(&subject.prerequisites)?;
+            }
         }
         drop(operation);
+        // Prepared bindings decide which candidates' keys need saved evidence.
+        let unique_keys: HashSet<TemporaryId> = candidates
+            .iter()
+            .zip(prepared.iter())
+            .filter(|(_, subject)| {
+                subjects::requires(&subject.bindings, CoreValidationRuleName::KeyUniqueness)
+            })
+            .map(|(candidate, _)| candidate.temporary_id())
+            .collect();
+        let mut key_claims = crate::assessment::key_evidence::prepare_key_evidence(
+            context,
+            candidates,
+            &unique_keys,
+            observer,
+        )?;
+        for (candidate, subject) in candidates.iter().zip(prepared.iter_mut()) {
+            subject.key_claim = key_claims.remove(&candidate.temporary_id());
+        }
         let operation = crate::assessment::phases::observe_operation_scope(
             observer,
             "SchemaChecks",
@@ -596,6 +635,19 @@ impl<'candidates> ConstructedAssessment<'_, 'candidates> {
                 } else if subject.is_constraint {
                     orphan_declarations.assess_constraint(&subject.subject, &mut collector)?;
                 }
+            }
+        }
+        // Constraint declarations check their own activation. Other rules need no attachment.
+        for subject in prepared.iter().filter(|subject| subject.is_rule && !subject.is_constraint) {
+            let name = subject
+                .subject
+                .key()?
+                .and_then(|key| CoreValidationRuleName::from_key(&key.to_string()));
+            if let Some(defect) =
+                activation_defect(obligation_policy(name), packages.activation(&subject.subject)?)
+            {
+                let identity = DefinitionIdentity::for_reference(&subject.subject, context)?;
+                invalid_activation(&mut collector, &subject.subject, identity, &defect);
             }
         }
         route_definition_findings(

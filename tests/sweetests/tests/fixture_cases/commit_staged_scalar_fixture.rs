@@ -109,6 +109,10 @@ fn contract(
     let mut parameters = instance_properties("ConstraintName", &format!("{name}Bound"));
     parameters.insert("Maximum".to_property_name(), 3_i64.to_base_value());
     parameters.insert("MaximumIsInclusive".to_property_name(), true.to_base_value());
+    parameters.insert(
+        "ValidationActivation".to_property_name(),
+        MapEnumValue(MapString::from("Enabled")).to_base_value(),
+    );
     let constraint = stage_described(
         case,
         context,

@@ -19,7 +19,7 @@
           "name": "DependsOn",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -1020,7 +1020,10 @@
         "Maximum": 5,
         "ConstraintName": "ShortText",
         "MaximumIsInclusive": true,
-        "MinimumIsInclusive": true
+        "MinimumIsInclusive": true,
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        }
       },
       "relationships": [
         {
@@ -1041,7 +1044,10 @@
         "Maximum": 5,
         "ConstraintName": "SignedScore",
         "MaximumIsInclusive": true,
-        "MinimumIsInclusive": true
+        "MinimumIsInclusive": true,
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        }
       },
       "relationships": [
         {
@@ -1060,7 +1066,10 @@
       "properties": {
         "Maximum": 3,
         "ConstraintName": "ShortBytes",
-        "MaximumIsInclusive": true
+        "MaximumIsInclusive": true,
+        "ValidationActivation": {
+          "EnumValue": "Enabled"
+        }
       },
       "relationships": [
         {

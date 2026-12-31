@@ -37,7 +37,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -75,7 +75,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -116,7 +116,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -154,7 +154,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -192,7 +192,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -229,7 +229,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -268,7 +268,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -307,7 +307,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -346,7 +346,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -385,7 +385,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -424,7 +424,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -463,7 +463,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -502,7 +502,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -540,7 +540,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -577,7 +577,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -614,7 +614,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -651,7 +651,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -688,7 +688,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -727,7 +727,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -765,7 +765,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -803,7 +803,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -840,7 +840,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -878,7 +878,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -916,7 +916,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -954,7 +954,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -992,7 +992,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -1030,7 +1030,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -1067,7 +1067,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -1104,7 +1104,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -1141,7 +1141,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },

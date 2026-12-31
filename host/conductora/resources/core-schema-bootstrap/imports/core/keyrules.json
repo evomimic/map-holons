@@ -37,7 +37,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -82,7 +82,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -127,7 +127,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -156,7 +156,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -185,7 +185,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -214,7 +214,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -243,7 +243,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -272,7 +272,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -301,7 +301,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -330,7 +330,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -363,7 +363,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -427,7 +427,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -480,7 +480,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -509,14 +509,17 @@
       "key": "Canonical.NoneRule",
       "type": "NoneRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
           "name": "RuleOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -526,14 +529,17 @@
       "key": "Canonical.TypeNameRule",
       "type": "TypeNameRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
           "name": "RuleOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -543,14 +549,17 @@
       "key": "Canonical.SchemaNameRule",
       "type": "SchemaNameRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
           "name": "RuleOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -560,14 +569,17 @@
       "key": "Canonical.EnumVariantRule",
       "type": "EnumVariantRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
           "name": "RuleOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -577,14 +589,17 @@
       "key": "Canonical.RelationshipRule",
       "type": "RelationshipRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
           "name": "RuleOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -594,14 +609,17 @@
       "key": "Canonical.ExtendedTypeRule",
       "type": "ExtendedTypeRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
           "name": "RuleOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -611,14 +629,17 @@
       "key": "Canonical.DescribedTypeRule",
       "type": "DescribedTypeRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
           "name": "RuleOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -628,14 +649,17 @@
       "key": "Canonical.ConstraintInstanceRule",
       "type": "ConstraintInstanceRule.KeyRuleType",
       "properties": {
-        "TypeName": "Canonical"
+        "TypeName": "Canonical",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {
           "name": "RuleOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -668,7 +692,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -732,7 +756,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -789,7 +813,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },
@@ -853,7 +877,7 @@
           "name": "ComponentOf",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         },

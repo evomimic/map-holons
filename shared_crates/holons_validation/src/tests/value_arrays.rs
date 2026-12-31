@@ -4,7 +4,7 @@ use core_types::{CommitValidationViolationKind as Kind, HolonError, ValidationSu
 use holons_core::{Descriptor, ReadableHolon, ValueDescriptor, WritableHolon};
 use type_names::CoreRelationshipTypeName as R;
 
-fn array_fixture(enumerated: bool) -> Result<Fixture, HolonError> {
+pub(super) fn array_fixture(enumerated: bool) -> Result<Fixture, HolonError> {
     let mut fixture = if enumerated {
         super::enum_default_conformance::enum_fixture()?
     } else {
@@ -200,8 +200,11 @@ fn array_assessment_uses_prepared_element_facts_without_reads_or_derivation(
 #[test]
 fn programmatic_empty_arrays_remain_present_but_cannot_pass_commit_assessment(
 ) -> Result<(), HolonError> {
-    for required in [false, true] {
+    for (required, token) in [(false, "Enabled"), (true, "Enabled"), (false, "Disabled")] {
         let mut fixture = array_fixture(false)?;
+        fixture
+            .node(type_names::CoreValidationRuleName::PropertyValueConformance.as_str())?
+            .with_property_value("ValidationActivation", activation(token))?;
         fixture.node("Title.PropertyType")?.with_property_value("IsValueRequired", required)?;
         let mut subject = fixture.staged_subject("empty-array")?;
         subject.with_property_value("Title", ValueArray::String(vec!["kept".into()]))?;

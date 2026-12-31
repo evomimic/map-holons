@@ -5,7 +5,7 @@ meta {
   source_files: ["map-core-schema-root.csv"]
   load_with: ["property-types.json","relationship-types.json","keyrules.json"]
 }
-schema "MAP Core Schema-v0.0.14" {
+schema "MAP Core Schema-v0.0.15" {
   header {
     description: "Schema containing the root descriptor types, meta-types, and foundational holon types for the MAP type system."
   }
@@ -366,6 +366,7 @@ abstract holon Rule.HolonType {
     plural: "Rules"
   }
   relationships {
+    InstanceProperties -> ValidationActivation.PropertyType
     InstanceRelationships -> (Rule.HolonType)-[RuleOf]->(Schema.HolonType)
   }
 }
@@ -493,28 +494,32 @@ holon CardinalityConstraint.ConstraintType {
 
 instance ZeroOrMore.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
-  rule_of "MAP Core Schema-v0.0.14"
+  rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   ConstraintName "ZeroOrMore"
   cardinality 0..*
 }
 
 instance ExactlyOne.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
-  rule_of "MAP Core Schema-v0.0.14"
+  rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   ConstraintName "ExactlyOne"
   cardinality 1..1
 }
 
 instance ZeroOrOne.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
-  rule_of "MAP Core Schema-v0.0.14"
+  rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   ConstraintName "ZeroOrOne"
   cardinality 0..1
 }
 
 instance OneOrMore.CardinalityConstraint {
   type CardinalityConstraint.ConstraintType
-  rule_of "MAP Core Schema-v0.0.14"
+  rule_of "MAP Core Schema-v0.0.15"
+  ValidationActivation enum("Disabled")
   ConstraintName "OneOrMore"
   cardinality 1..*
 }

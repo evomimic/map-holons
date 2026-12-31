@@ -60,6 +60,7 @@ fn add_constraint_definitions(mut fixture: Fixture) -> Result<Fixture, HolonErro
         "IsAbstractType",
         "IsValueRequired",
         "ConstraintName",
+        "ValidationActivation",
         "Minimum",
         "Maximum",
         "MinimumIsInclusive",
@@ -112,7 +113,9 @@ fn configured(
     key: &str,
     family: &str,
 ) -> Result<HolonReference, HolonError> {
-    let constraint = fixture.node(key)?;
+    let mut constraint = fixture.node(key)?;
+    constraint
+        .with_property_value("ValidationActivation", super::support::activation("Enabled"))?;
     fixture.link(key, CoreRelationshipTypeName::DescribedBy, family)?;
     Ok(constraint)
 }

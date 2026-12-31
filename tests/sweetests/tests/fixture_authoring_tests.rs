@@ -31,6 +31,10 @@ fn all_fixtures_author_without_a_conductor() {
     commit_enum_conformance_fixture::commit_enum_conformance_fixture().unwrap();
     commit_default_declaration_fixture::commit_default_declaration_fixture().unwrap();
     commit_enum_evolution_fixture::commit_enum_evolution_fixture().unwrap();
+    commit_obligation_activation_fixture::commit_constraint_activation_continuity_fixture()
+        .unwrap();
+    commit_obligation_activation_fixture::commit_rule_activation_continuity_fixture().unwrap();
+    commit_obligation_activation_fixture::commit_activation_declaration_fixture().unwrap();
     commit_conformance_fixture::commit_conformance_fixture().unwrap();
     commit_strict_contract_fixture::commit_strict_contract_fixture().unwrap();
     commit_validation_fixture::commit_validation_fixture().unwrap();

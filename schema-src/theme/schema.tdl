@@ -1,5 +1,5 @@
 schema "MAP Theme Schema-v0.1.4" {
-  depends_on "MAP Core Schema-v0.0.14"
+  depends_on "MAP Core Schema-v0.0.15"
   depends_on "MAP Dance Schema-v0.1.4"
   depends_on "MAP Design Tokens Schema-v0.1.4"
   depends_on "MAP Meta Design System Schema-v0.1.4"
@@ -49,6 +49,7 @@ holon ThemeTokenAssignment.HolonType {
 instance ThemeTokenAssignmentPairRule.RelationshipPairRule {
   type RelationshipPairRule.KeyRuleType
   rule_of "MAP Theme Schema-v0.1.4"
+  ValidationActivation enum("Disabled")
   TypeName "ThemeTokenAssignmentPairRule"
   TemplateString "{0}.{1}.ThemeTokenAssignment"
 }
@@ -226,6 +227,7 @@ instance ThemeTokenAssignmentPairUniqueness.ValidationRule {
   SemanticAuthority "THEME-001"
   ValidationRuleDescription "A Theme may have exactly one ThemeTokenAssignment for each DesignToken."
   rule_of "MAP Theme Schema-v0.1.4"
+  ValidationActivation enum("Disabled")
 }
 
 instance ThemeTokenAssignmentDesignTokenType.ValidationRule {
@@ -235,6 +237,7 @@ instance ThemeTokenAssignmentDesignTokenType.ValidationRule {
   SemanticAuthority "THEME-002"
   ValidationRuleDescription "A ThemeTokenAssignment PresentationValue must conform to its DesignToken's DesignTokenType."
   rule_of "MAP Theme Schema-v0.1.4"
+  ValidationActivation enum("Disabled")
 }
 
 instance ThemeCompleteDesignTokenCoverage.ValidationRule {
@@ -244,6 +247,7 @@ instance ThemeCompleteDesignTokenCoverage.ValidationRule {
   SemanticAuthority "THEME-003"
   ValidationRuleDescription "A Theme must assign exactly one value to every DesignToken defined by its ForMetaDesignSystem target."
   rule_of "MAP Theme Schema-v0.1.4"
+  ValidationActivation enum("Disabled")
 }
 
 property ThemeDescription.PropertyType {

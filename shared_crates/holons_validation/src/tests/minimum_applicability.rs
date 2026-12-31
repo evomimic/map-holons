@@ -31,7 +31,7 @@ fn declare_property(
     fixture.link(declared_on, R::InstanceProperties, &key)
 }
 
-fn abstract_meta_type() -> Result<Fixture, HolonError> {
+pub(super) fn abstract_meta_type() -> Result<Fixture, HolonError> {
     let mut fixture = readiness_fixture()?;
     declare_abstract_property(&mut fixture)?;
     Ok(fixture)
@@ -78,7 +78,7 @@ fn has_rule(assessment: &CommitAssessment, rule: CoreValidationRuleName) -> bool
         .any(|finding| finding.rule_key.as_deref() == Some(rule.as_str()))
 }
 
-fn unestablished(assessment: &CommitAssessment) -> Vec<&CommitValidationViolation> {
+pub(super) fn unestablished(assessment: &CommitAssessment) -> Vec<&CommitValidationViolation> {
     let rule = CoreValidationRuleName::AbstractMemberMinimumEnforcement;
     assessment
         .report

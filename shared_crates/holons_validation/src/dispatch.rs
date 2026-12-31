@@ -94,6 +94,7 @@ pub(crate) struct RuleRegistration {
 }
 
 /// Only executable bindings need family and placement evidence.
+#[derive(Clone, Copy)]
 pub(crate) enum BindingSupport {
     Executable(CoreValidationRuleName, RuleRegistration),
     Guaranteed,
@@ -101,8 +102,8 @@ pub(crate) enum BindingSupport {
 }
 
 /// Distinguishes historical bindings that require no execution from unsupported rules.
-pub(crate) fn binding_support(key: &str) -> BindingSupport {
-    let Some(name) = CoreValidationRuleName::from_key(key) else {
+pub(crate) fn binding_support(name: Option<CoreValidationRuleName>) -> BindingSupport {
+    let Some(name) = name else {
         return BindingSupport::Unsupported;
     };
     let registration = registration(name);

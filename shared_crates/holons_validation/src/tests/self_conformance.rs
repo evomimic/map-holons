@@ -247,6 +247,11 @@ fn constraint_violation_on_a_usable_member_reports_only_that_constraint() -> Res
         assert!(matches!(&finding.subject, ValidationSubjectPath::Value { property, .. }
             if property == "Label"));
         assert_eq!(attributed(&fixture, &findings)[0].1, member);
+
+        fixture
+            .node("ShortLabel")?
+            .with_property_value("ValidationActivation", super::support::activation("Disabled"))?;
+        assert!(assess(&fixture, &[])?.is_empty());
     }
     Ok(())
 }

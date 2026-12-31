@@ -28,7 +28,7 @@
           "name": "DependsOn",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -39,7 +39,10 @@
       "type": "FormatRule.KeyRuleType",
       "properties": {
         "TypeName": "ImplementationName",
-        "TemplateString": "{0}"
+        "TemplateString": "{0}",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {

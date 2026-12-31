@@ -1,6 +1,6 @@
 {
-  "release_identity": "MAP Core Schema-v0.0.14",
-  "core_schema_key": "MAP Core Schema-v0.0.14",
+  "release_identity": "MAP Core Schema-v0.0.15",
+  "core_schema_key": "MAP Core Schema-v0.0.15",
   "packages": [
     {
       "name": "core",
@@ -58,11 +58,11 @@
   "imports": [
     {
       "path": "imports/core/abstract-value-types.json",
-      "sha256": "ee7f348b8ef57779e9751646aae261ddaa93a4ed208fd548ca12d052f926b5ea"
+      "sha256": "da26068eb858a690a6af66b00e329590028b0a7a95d8a1a48494a4025b3f57d7"
     },
     {
       "path": "imports/core/concrete-value-types.json",
-      "sha256": "205d2601814a3a9aba67f33fd4be64c5c1556618c619dea1b8bbb8d6a029ea0c"
+      "sha256": "236adaabfe3a879abb7d82fd088b5a6364d14ff25fc44c91f09a4e2fb7b617ba"
     },
     {
       "path": "imports/core/core-schema-bootstrap.json",
@@ -70,75 +70,75 @@
     },
     {
       "path": "imports/core/keyrules.json",
-      "sha256": "c79d9ec0a4cdaa7d5bd1cf49e1e1a2a4ce906aa22dffdc74e01a31b4a91d89c6"
+      "sha256": "a846da2cf1dacec37b62420b037032dac332098a2e543af97bfaa6f99fc0bc3a"
     },
     {
       "path": "imports/core/loader-types.json",
-      "sha256": "6d279ae3c924f7fadbde920678cf341390c0ba61297e334277893efca6f2856d"
+      "sha256": "20cf324e6eeb2d5f495f4b0e624a528054090be0700df7dd8d00a46638cd2582"
     },
     {
       "path": "imports/core/operator-types.json",
-      "sha256": "b164c1a47e7e908a59e1d3b095cc0364dab4c4873d073c62c0cbe73d0712ca6d"
+      "sha256": "fdd84f4a9a7b8d6e2a03d3cff69ccba0ef9072b4d937c27db7b31212ac182728"
     },
     {
       "path": "imports/core/property-types.json",
-      "sha256": "0f55b64a7606e885cb90bef6f806fcccedaef0834f86a5608f4f597c23109b4b"
+      "sha256": "ad70eb0541c509937ce025ba7ca72d8573a7543e6b0eaabd82dc69a72edac9be"
     },
     {
       "path": "imports/core/relationship-types.json",
-      "sha256": "d62a10f1b32ab722f4bb030fad9a3d2d5ad2389e5d45f62941b320ce78c9ddad"
+      "sha256": "5463e5e9d603dd71934641a7436a84d6dcf6d8241a9efc54c11f0ec6f6106007"
     },
     {
       "path": "imports/core/root.json",
-      "sha256": "304779aef848b7982d895428ae08a803249a6afe2268a11466d5bf70138cd8a6"
+      "sha256": "e3a65705994dc59178932e11f14734b683b86965de49ccb9128e5ada31c9e1ca"
     },
     {
       "path": "imports/core/validation.json",
-      "sha256": "1273dc83c38d098e390cbee80fb6bebaf52a149e2387ddd655dbfc33260fb6f1"
+      "sha256": "045b1bb38b8ba7cb41525abe30df350a96b6f1e94c53bbff87d89bfc5caddbee"
     },
     {
       "path": "imports/core/value-constraint-types.json",
-      "sha256": "62991ca2df461c56ca3bbb604170ad80b476a65a0033d283674ea8ec1cb6d4e1"
+      "sha256": "3003935f820ecc77a953c0a502abf10fd02f0b8adec21e23a92735e77335e7e0"
     },
     {
       "path": "imports/validation/schema.json",
-      "sha256": "3e4baaab837dcf87abfa2667d513b2da25b08f72d6d479a9b76f74e34300860d"
+      "sha256": "fe55e39197a165c8dc5ebb90139a6ea33e014e6c50db0ecb266534b177082e26"
     },
     {
       "path": "imports/dance/schema.json",
-      "sha256": "ff2693fad84d5d375e9dda96563e5c5b83c43f639775fd32300f5bfa4346f787"
+      "sha256": "c9cd4e46ffea453cef55bac12d8ac230aec081077f3ddeb05ec6211fcfcd9886"
     },
     {
       "path": "imports/dancer/schema.json",
-      "sha256": "54064c19842094556f1cc4314a58b476d429cbc924ba50bf56cd5c323e35d8f8"
+      "sha256": "db530bc666bd32c967ac318b699dadb7ca911ef5e23a1a915b6b62c8e4c0ed33"
     },
     {
       "path": "imports/commands/schema.json",
-      "sha256": "82aea72c9e0f42fa7fa09fae13fea05cee2d2f33304319136bb4ef3b8644a832"
+      "sha256": "abcac3fc61263efaa0ed3d300be1e94abc4a66e6cb6269e00f795e8bcd2dd705"
     },
     {
       "path": "imports/descriptor-runtime/schema.json",
-      "sha256": "1a3d09043c91f3f7011667c6b54d043ca6abd642a9ae2e88c342c04347ee3f20"
+      "sha256": "794eb002c7177d8b1ba57632678047202e417f28fee28d48c586fe083c72c8ab"
     },
     {
       "path": "imports/query/schema.json",
-      "sha256": "3993b186cec531905816957bcb43708ae405933b36e5d3e0b44f85e776f0ef04"
+      "sha256": "1bc6776bb741cfa1b12d6bfc28f85c21c34cb280c299c272e4e027ccde51223c"
     },
     {
       "path": "imports/query-dance/schema.json",
-      "sha256": "a77853a213cba9e5169eced10124792e66fceab2f635a2e95fd89ff2cf313348"
+      "sha256": "22ee71cf605aa0f5655660fcb1fed11a74117faa0ad8257f8208660118bbe2d1"
     },
     {
       "path": "imports/design-tokens/schema.json",
-      "sha256": "34ed2619ee3609f355448f7f32c5f886f03ceec0a5c6845aa7c97a898d3ba090"
+      "sha256": "9fab644f28d2cd7b3ddc13182d5a600a8361e5b07785dfa8f7a31770fb701d02"
     },
     {
       "path": "imports/meta-design-system/schema.json",
-      "sha256": "e254679a3496f23040c3eca6174d2a5831cd66488377d349654cebb02d70200a"
+      "sha256": "4550324859b8ad63f3294df4af6cee01304b1af1dfa1a943f10de2e3e9b66bf3"
     },
     {
       "path": "imports/theme/deep-ocean.json",
-      "sha256": "bbcd70f33c95a34e400fcecb20dc8196f183c0b11297f942b1126d43fb7e79c8"
+      "sha256": "600116d285f436b1766933140d4ef15c8a1f815a30e38eac9ef106d3e947dfbd"
     },
     {
       "path": "imports/theme/forest-sanctuary.json",
@@ -146,7 +146,7 @@
     },
     {
       "path": "imports/theme/schema.json",
-      "sha256": "af4e3a07be96ec714e50e7d9e331b8644dff1945af84fcdb45bc04e9ead7b813"
+      "sha256": "abccd19265b4d5dc134b3fc59d8f4b242c41927422ef15c736d7d7037dc18c91"
     },
     {
       "path": "imports/theme/warm-parchment.json",
@@ -154,11 +154,11 @@
     },
     {
       "path": "imports/agent-spaces/schema.json",
-      "sha256": "9d027eb17c4bdcd1b6ecf9fc828d7f8d5aea6b17fef907ee36a022a2bb2773d8"
+      "sha256": "a2facbad471f5fd60607939f27fd6ed449302509575ac3e9a03080523508d7f8"
     },
     {
       "path": "imports/dahn/schema.json",
-      "sha256": "565d015a06b9b30bf99d40b5273bc206609fe9d398cb7a51da1ed6e6d9149d0e"
+      "sha256": "1f669de2197abd198b1390fe8b5e2a01c67a44572695cd5762a6ae5ca526c31f"
     }
   ],
   "required_holons": [
@@ -4243,7 +4243,7 @@
       "type": "Schema.HolonType"
     },
     {
-      "key": "MAP Core Schema-v0.0.14",
+      "key": "MAP Core Schema-v0.0.15",
       "type": "Schema.HolonType"
     },
     {
@@ -5433,6 +5433,22 @@
     {
       "key": "Validate.OperatorType",
       "type": "MetaOperatorType.MetaHolonType"
+    },
+    {
+      "key": "ValidationActivation.MapEnumValueType",
+      "type": "MetaEnumValueType.MetaValueType"
+    },
+    {
+      "key": "ValidationActivation.MapEnumValueType.Disabled",
+      "type": "MetaEnumVariantValueType.MetaValueType"
+    },
+    {
+      "key": "ValidationActivation.MapEnumValueType.Enabled",
+      "type": "MetaEnumVariantValueType.MetaValueType"
+    },
+    {
+      "key": "ValidationActivation.PropertyType",
+      "type": "MetaPropertyType.MetaTypeDescriptor"
     },
     {
       "key": "ValidationDeterminismClass.MapEnumValueType",

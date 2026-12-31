@@ -103,7 +103,7 @@ fn historical_bindings_prepare_once_only_for_always_on_rules() -> Result<(), Hol
     )?;
     let roles = BindingRoleMemo::prepare(
         &fixture.context,
-        &packages.binding_contributions(),
+        packages.all_prepared_bindings(),
         &fixture.diagnoses(),
     )?;
     let mut collector = ValidationCollector::default();

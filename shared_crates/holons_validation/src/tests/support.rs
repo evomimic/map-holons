@@ -337,11 +337,16 @@ impl Fixture {
                 roots.push(reference.clone());
             }
         }
+        let subjects = crate::assessment::descriptor_package::DeclarationSubject::resolve_all(
+            &self.nodes.values().cloned().collect::<Vec<_>>(),
+        )?;
+        // Commit makes every governor a root, whether or not its lineage is usable.
+        roots.extend(subjects.iter().filter_map(|subject| subject.governor.clone()));
         let packages =
             crate::assessment::descriptor_package::DescriptorPackages::construct_with_observer(
                 &self.context,
                 &roots,
-                &self.nodes.values().cloned().collect::<Vec<_>>(),
+                &subjects,
                 &crate::assessment::schema_view::SchemaWorkset { schemas: Vec::new() },
                 diagnoses,
                 &mut |_| {},
@@ -475,6 +480,9 @@ impl Fixture {
         {
             node.with_property_value("TypeName", key.split('.').next().unwrap())?
                 .with_property_value("DefinesInstanceTypeKind", true)?;
+        }
+        if key.ends_with(".ValidationRule") {
+            node.with_property_value("ValidationActivation", activation("Enabled"))?;
         }
         // Stage before adding describing types, keeping fixture construction separate
         // from input completion and the report-only behavior under test.
@@ -1055,6 +1063,15 @@ pub(super) fn prepare_meta_contract(fixture: &mut Fixture) -> Result<(), HolonEr
     Ok(())
 }
 
+/// Resolves explicit contributions as package preparation would.
+pub(super) fn resolved_bindings(
+    context: &Arc<TransactionContext>,
+    contributions: impl IntoIterator<Item = holons_core::EffectiveRelationshipMember>,
+) -> Result<Vec<crate::assessment::obligations::PreparedRuleBinding>, HolonError> {
+    let mut memo = crate::assessment::obligations::ObligationMemo::default();
+    contributions.into_iter().map(|entry| memo.resolve_binding(context, entry)).collect()
+}
+
 /// Emits one prepared descriptor product through a fixture binding, without dispatch.
 pub(super) fn emit_descriptor_product_rule(
     fixture: &mut Fixture,
@@ -1080,6 +1097,34 @@ pub(super) fn emit_descriptor_product_rule(
     Ok(collector.into_report().violations)
 }
 
+/// Authored activation token. Fixture rules and constraints are Enabled unless a test changes them.
+pub(super) fn activation(token: &str) -> base_types::BaseValue {
+    base_types::BaseValue::EnumValue(base_types::MapEnumValue(token.into()))
+}
+
+/// Declares `ValidationActivation` and its enum in the contract of `owner`'s instances.
+pub(super) fn declare_activation(fixture: &mut Fixture, owner: &str) -> Result<(), HolonError> {
+    let property = "ValidationActivation.PropertyType";
+    let value_type = "ValidationActivation.MapEnumValueType";
+    if !fixture.nodes.contains_key(property) {
+        fixture.node(value_type)?.with_property_value("DefinesInstanceTypeKind", false)?;
+        fixture.link(value_type, R::Extends, "EnumValueType.ValueType")?;
+        for token in ["Enabled", "Disabled"] {
+            let variant = format!("{value_type}.{token}");
+            fixture.node(&variant)?.with_property_value("TypeName", token)?;
+            fixture.link(value_type, R::Variants, &variant)?;
+        }
+        fixture
+            .node(property)?
+            .with_property_value("TypeName", "ValidationActivation")?
+            .with_property_value("DefinesInstanceTypeKind", false)?
+            .with_property_value("IsValueRequired", true)?;
+        fixture.link(property, R::Extends, "PropertyType.TypeDescriptor")?;
+        fixture.link(property, R::ValueType, value_type)?;
+    }
+    fixture.link(owner, R::InstanceProperties, property)
+}
+
 /// Adds a concrete constraint type and configured contribution to an exact descriptor.
 pub(super) fn bounded_constraint(
     fixture: &mut Fixture,
@@ -1098,7 +1143,9 @@ pub(super) fn bounded_constraint(
         descriptor,
     )?;
     let mut constraint = fixture.node(name)?;
-    constraint.with_property_value("ConstraintName", name)?;
+    constraint
+        .with_property_value("ConstraintName", name)?
+        .with_property_value("ValidationActivation", activation("Enabled"))?;
     if let Some(minimum) = minimum {
         constraint
             .with_property_value("Minimum", minimum)?
@@ -1149,6 +1196,7 @@ pub(super) fn length16k_fixture() -> Result<Fixture, HolonError> {
         R::InstanceProperties,
         "Key.PropertyType",
     )?;
+    declare_activation(&mut fixture, "StringLengthConstraint.ConstraintType")?;
     fixture.link("Schema.HolonType", R::Extends, "HolonType.TypeDescriptor")?;
     fixture.node("CoreOwner")?;
     fixture.link("CoreOwner", R::DescribedBy, "Schema.HolonType")?;

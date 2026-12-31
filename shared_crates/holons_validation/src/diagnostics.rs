@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use core_types::{
     CommitValidationViolation, CommitValidationViolationKind, HolonError, ValidationSeverity,
@@ -6,7 +6,9 @@ use core_types::{
 };
 
 use crate::commitments::{declaring_identity, required_key};
+use crate::policy::ActivationDefect;
 use crate::ResolvedValidationBinding;
+use holons_core::{DefinitionIdentity, HolonReference};
 
 /// Coverage and publication evidence for report-only assessment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -16,7 +18,9 @@ pub struct ValidationObservations {
     /// Rules whose handlers ran or whose prepared diagnostics were reported, with or
     /// without a binding. The property-name guard is recorded only when it reports a collision.
     pub dispatched_rule_keys: BTreeSet<String>,
-    /// Number of effective constraints reached during subject evaluation.
+    /// Effective constraints reached during subject evaluation that Commit does not skip.
+    /// This includes constraints blocked by unusable activation and those without a
+    /// registered evaluator. It excludes Disabled constraints.
     pub effective_constraint_count: usize,
     /// Scalar evaluator invocations, including incompatible-value-kind declines.
     pub evaluated_value_constraint_count: usize,
@@ -38,6 +42,10 @@ pub struct ValidationObservations {
 pub struct ValidationCollector {
     violations: Vec<CommitValidationViolation>,
     pub(crate) observations: ValidationObservations,
+    /// Obligations whose own activation defect is already reported in this assessment.
+    reported_activation_defects: HashSet<DefinitionIdentity>,
+    /// Candidate and obligation pairs that already have an activation blocker.
+    reported_activation_blockers: HashSet<(String, DefinitionIdentity)>,
 }
 
 impl ValidationCollector {
@@ -83,8 +91,8 @@ pub struct CommitAssessment {
 
 /// Complete, in-memory assessment containing only identity-based diagnostics.
 ///
-/// This is deliberately not serializable. All currently authored commitments are
-/// mandatory, so every finding rejects the assessment regardless of severity.
+/// This is deliberately not serializable. Disabled obligations leave
+/// no trace here, so every finding rejects the assessment regardless of severity.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CommitValidationReport {
     /// All findings, including aggregates without a staged carrier, in traversal
@@ -123,6 +131,62 @@ impl CommitValidationReport {
     pub fn violation_count(&self) -> usize {
         self.violations.len()
     }
+}
+
+/// Reports a defective activation on the obligation itself, once per exact definition,
+/// however many Schema scopes or attachments reach it.
+pub(crate) fn invalid_activation(
+    collector: &mut ValidationCollector,
+    obligation: &HolonReference,
+    identity: DefinitionIdentity,
+    defect: &ActivationDefect,
+) {
+    if collector.reported_activation_defects.insert(identity) {
+        finding(
+            collector,
+            CommitValidationViolationKind::RuleViolation {
+                code: "InvalidObligationActivation".into(),
+            },
+            None,
+            &crate::assessment::support::path(obligation),
+            None,
+            format!("Obligation {}: {defect}.", obligation.reference_id_string()),
+        );
+    }
+}
+
+/// Blocks a subject that reaches a defective obligation, once per exact definition rather
+/// than once per property, value or array element.
+pub(crate) fn activation_blocker(
+    collector: &mut ValidationCollector,
+    subject: &ValidationSubjectPath,
+    obligation: &HolonReference,
+    identity: &DefinitionIdentity,
+    rule_key: Option<&str>,
+    declaring_descriptor: &HolonReference,
+    defect: &ActivationDefect,
+) -> Result<(), HolonError> {
+    let holon_identity = crate::assessment::outcomes::subject_identity(subject)
+        .ok_or_else(|| {
+            HolonError::InvalidState("An obligation subject requires a holon identity".into())
+        })?
+        .to_string();
+    if collector.reported_activation_blockers.insert((holon_identity.clone(), identity.clone())) {
+        finding(
+            collector,
+            CommitValidationViolationKind::UnresolvedLocalDependency,
+            rule_key.map(Into::into),
+            &ValidationSubjectPath::Holon { holon_identity },
+            // Complete, because abbreviated temporary ids can collide.
+            Some(declaring_descriptor.full_reference_id_string()),
+            format!(
+                "Obligation {} contributed by {} has unusable activation: {defect}.",
+                obligation.reference_id_string(),
+                declaring_descriptor.reference_id_string()
+            ),
+        );
+    }
+    Ok(())
 }
 
 pub(crate) fn finding(

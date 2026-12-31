@@ -12,7 +12,7 @@
           "name": "DependsOn",
           "target": [
             {
-              "$ref": "MAP Core Schema-v0.0.14"
+              "$ref": "MAP Core Schema-v0.0.15"
             }
           ]
         }
@@ -256,7 +256,10 @@
       "type": "FormatRule.KeyRuleType",
       "properties": {
         "TypeName": "PersonAgentName",
-        "TemplateString": "{0}.[1].[2]"
+        "TemplateString": "{0}.[1].[2]",
+        "ValidationActivation": {
+          "EnumValue": "Disabled"
+        }
       },
       "relationships": [
         {

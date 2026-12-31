@@ -285,6 +285,10 @@ pub fn commit_schema_successor_membership_fixture() -> Result<DancesTestCase, Ho
                 MapEnumValue(MapString::from("Holon")).to_base_value(),
             ),
             (
+                "ValidationActivation".to_property_name(),
+                MapEnumValue(MapString::from("Disabled")).to_base_value(),
+            ),
+            (
                 "ValidationRuleDescription".to_property_name(),
                 "Unbound membership fixture".to_base_value(),
             ),
