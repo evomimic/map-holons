@@ -63,14 +63,6 @@ summary { cursor: pointer; width: fit-content; }
 .activity:not([hidden]) + #activity-elapsed { margin-left: 2.7rem; }
 #new-environment { margin-top: .8rem; background: transparent; border-color: #82976e; box-shadow: none; text-shadow: none; font-size: .82rem; }
 .welcome-footnote { color: var(--welcome-muted); font-size: .78rem; }
-#environment-list { display: grid; gap: .75rem; max-height: 21rem; overflow: auto; margin-top: .75rem; }
-.saved-environment { padding: .85rem; border: 1px solid #667d65; border-radius: .45rem; background: #1b2b20; }
-.saved-environment h2 { font: 600 .87rem/1.5 system-ui, sans-serif; margin: 0; }
-.saved-environment p { font-size: .8rem; margin: .35rem 0 .7rem; }
-.environment-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-#saved-environments button { padding: .5rem .7rem; font-size: .8rem; }
-.environment-confirmation { display: flex; flex-wrap: wrap; gap: .5rem; }
-.saved-environment[data-confirming="true"] { border-color: var(--welcome-accent); background: #29351c; }
 @keyframes welcome-spin { to { transform: rotate(360deg); } }
 @keyframes welcome-progress { 0% { transform: translateX(-105%); } 100% { transform: translateX(370%); } }
 @media (max-width: 760px) {

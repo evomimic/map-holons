@@ -58,6 +58,44 @@ The benchmark's historical 0.7.1 numbers are not candidate results.
   A sync-query unit regression additionally exercises endpoint/migration cases.
   State's data manifest edge is additionally pinned to `=0.7.2`.
 
+## Welcome reset follow-up — 2027-01-01
+
+The maintainer's packaged startup correctly refused an older environment, but
+Welcome hid reset because the native backend was fenced before the read-only
+version check returned. Version preflight now runs before that fence; launch still
+rechecks under the installation lease. Errors or cancellation after launch starts
+remain fenced.
+
+The approved reset policy moves the current environment to system Trash after
+confirmed conductor shutdown, holds installation exclusion through disposal, and
+initializes a fresh Space in the same native window. The saved-environment picker,
+reactivation/individual cleanup commands and permissions are removed. Trash is
+never emptied by MAP; older inactive folders are not bulk-removed. Ordinary reopen
+of the current compatible environment preserves its identities. Failed Trash
+restores the prior selection when its directory is known to remain; an uncertain
+outcome stops reset without pointing back to a missing store.
+
+Targeted follow-up validation passed:
+
+- 41 packaged Welcome browser tests, including explicit reset disclosure, no
+  picker, duplicate requests, stale observations and withheld reset capability.
+- 18 Welcome Rust tests, including Trash failure/uncertainty, selection validation
+  and symlink refusal.
+- Five native backend tests, including incompatibility before launch, uncertain
+  launch/shutdown fencing and refusal to dispose of an installation held by
+  another owner.
+- Three runtime version tests, including non-mutating preflight and preservation
+  of unsupported or same-version content; the Welcome capability test also passes.
+- A real disposable-conductor reset cycle: previous store moved to system Trash,
+  fresh Space/PersonAgent/author identities differ, and ordinary reopen retains
+  the new identities without import replay. The shell reuse regression also passes.
+- Repository formatting and Core DevDocs build (existing link/anchor warnings).
+
+The maintainer reported successful npm installation/tests and passing upgrade CI
+before this follow-up. Packaged startup verification remains pending on the new
+code. No user environment was reset during these checks. No benchmark was started;
+performance captures remain paused until the maintainer finishes startup testing.
+
 ## Remaining validation before merge
 
 - Fresh native bootstrap, ordinary Commit/read/association persistence and cold restarts.
@@ -76,8 +114,11 @@ or unrelated workloads compete for the host.
 
 ## Local environment limits
 
-`npm run deps:check` reports that the existing npm installation fingerprint does
-not match the checkout. This upgrade changes no npm manifests or npm lockfile.
+The initial `npm run deps:check` reported an npm installation fingerprint mismatch.
+The maintainer subsequently reported successful `npm ci`, nominal `npm test` and
+passing upgrade CI before the Welcome reset follow-up. The packaged startup
+check then exposed the reset availability bug. This upgrade changes no npm
+manifests or npm lockfile.
 Focused web typechecking/tests ran with the installed matching arm64 runtime;
 that does not substitute for the full clean-install light/heavy CI pipelines.
 The shell now installs checksum-pinned official release executables; its original

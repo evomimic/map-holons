@@ -280,15 +280,29 @@ describe('packaged Welcome', () => {
     await start(invoke);
     const create = document.getElementById('new-environment') as HTMLButtonElement;
     expect(create.hidden).toBe(false);
+    expect(create.textContent).toBe('Reset and restart my Space');
+    expect(document.getElementById('reset-description')?.textContent).toContain('Trash');
+    expect(document.getElementById('saved-environments')).toBeNull();
+    expect(document.getElementById('environment-list')).toBeNull();
     expect(document.getElementById('constitute')).toBeNull();
     expect(document.getElementById('status')?.textContent).toContain('Persisted DNA differs');
-    expect(document.getElementById('status')?.textContent).toContain('preserved');
+    expect(document.getElementById('status')?.textContent).toContain('Trash');
     expect(invoke.mock.calls).toEqual([['welcome_status']]);
     create.click();
     create.dispatchEvent(new MouseEvent('click'));
     expect(create.disabled).toBe(true);
     expect(invoke.mock.calls).toEqual([['welcome_status'], ['create_new_environment']]);
     complete();
+  });
+
+  it('does not promise reset when native lifecycle safety withholds it', async () => {
+    const invoke = vi.fn().mockResolvedValueOnce({ phase: 'blocked', stage: 'failed',
+      incompatibility: 'Unsupported environment', new_environment_available: false });
+    await start(invoke);
+    expect((document.getElementById('new-environment') as HTMLButtonElement).hidden).toBe(true);
+    expect(document.getElementById('recovery-message')?.textContent).toContain('Reset is currently unavailable');
+    expect(document.getElementById('status')?.textContent).toContain('Reset is currently unavailable');
+    expect(invoke.mock.calls).toEqual([['welcome_status']]);
   });
 
   it('does not offer a new environment for an ordinary startup failure', async () => {
@@ -311,7 +325,7 @@ describe('packaged Welcome', () => {
     expect(launch.textContent).toContain('Enter my space');
     expect(reset.hidden).toBe(false);
     expect(reset.textContent).toBe('Reset and restart my Space');
-    expect(document.getElementById('reset-description')?.textContent).toContain('kept');
+    expect(document.getElementById('reset-description')?.textContent).toContain('Trash');
     expect(invoke.mock.calls).toEqual([['welcome_status']]);
     launch.click();
     launch.dispatchEvent(new MouseEvent('click'));
@@ -504,95 +518,4 @@ describe('packaged Welcome', () => {
     expect(document.getElementById('status')?.querySelector('img')).toBeNull();
     expect(document.getElementById('status')?.textContent).toBe('<img src=x onerror=alert(1)>');
   });
-});
-
-
-describe('saved environment management', () => {
-  const ready = { phase: 'association-present', navigator_available: true, new_environment_available: true,
-    environment_management_available: true, environment_change_available: true, message: 'Choose how to continue.' };
-  const active = { id: 'environment-current', active: true, created_seconds: 1795210000, size_bytes: 2048 };
-  const old = { id: 'local-constitution', active: false, created_seconds: 1795200000, size_bytes: 4096 };
-  async function open(invoke: ReturnType<typeof vi.fn>) {
-    await start(invoke);
-    const panel = document.getElementById('saved-environments') as HTMLDetailsElement;
-    expect(panel.hidden).toBe(false);
-    panel.open = true; panel.dispatchEvent(new Event('toggle'));
-    await vi.waitFor(() => expect(document.querySelectorAll('.saved-environment')).toHaveLength(2));
-  }
-  it('inventories environments without switching and protects the active entry', async () => {
-    const invoke = vi.fn().mockResolvedValueOnce(ready).mockResolvedValueOnce([active, old]);
-    await open(invoke);
-    expect(invoke.mock.calls).toEqual([['welcome_status'], ['saved_environments']]);
-    const current = document.querySelector('[data-environment-id="environment-current"]')!;
-    expect(current.textContent).toContain('Active');
-    expect(current.textContent).toContain('2 KB');
-    expect(current.querySelector('button')).toBeNull();
-    expect(document.getElementById('environment-list')?.textContent).toContain('Original environment');
-  });
-  it('keeps inventory readable but disables changes for an uncertain backend', async () => {
-    const invoke = vi.fn().mockResolvedValueOnce({ ...ready, phase: 'blocked', stage: 'failed',
-      navigator_available: false, new_environment_available: false, environment_change_available: false,
-      failure: 'Restart MAP before changing environments.' }).mockResolvedValueOnce([active, old]);
-    await open(invoke);
-    const controls = [...document.querySelectorAll<HTMLButtonElement>('#environment-list button')];
-    expect(controls.every(button => button.disabled)).toBe(true);
-    controls.forEach(button => button.dispatchEvent(new MouseEvent('click')));
-    expect(invoke.mock.calls).toEqual([['welcome_status'], ['saved_environments']]);
-    expect(document.getElementById('status')!.textContent).toBe('Restart MAP before changing environments.');
-  });
-
-  it('reactivates only on request, sends only the environment ID and suppresses overlapping actions', async () => {
-    const invoke = vi.fn().mockResolvedValueOnce(ready).mockResolvedValueOnce([active, old]).mockResolvedValueOnce(undefined).mockResolvedValue({ phase: 'checking-space', navigator_available: false });
-    await open(invoke);
-    const activate = [...document.querySelectorAll<HTMLButtonElement>('#environment-list button')].find(b => b.textContent === 'Reactivate and restart')!;
-    activate.click(); activate.dispatchEvent(new MouseEvent('click'));
-    document.getElementById('open-navigator')?.dispatchEvent(new MouseEvent('click'));
-    await Promise.resolve();
-    expect(invoke.mock.calls).toEqual([['welcome_status'], ['saved_environments'], ['activate_saved_environment', { id: old.id }], ['welcome_status']]);
-    expect((document.getElementById('open-navigator') as HTMLButtonElement).disabled).toBe(true);
-  });
-  it('confirms recoverable cleanup and refreshes the list without touching the active environment', async () => {
-    const invoke = vi.fn().mockResolvedValueOnce(ready).mockResolvedValueOnce([active, old])
-      .mockResolvedValueOnce(undefined).mockResolvedValueOnce([active]);
-    await open(invoke);
-    const trash = [...document.querySelectorAll<HTMLButtonElement>('#environment-list button')].find(b => b.textContent === 'Move to Trash')!;
-    trash.click();
-    expect(invoke).toHaveBeenCalledTimes(2);
-    expect(document.querySelector('.saved-environment[data-confirming]')?.textContent).toContain('Recoverable');
-    const confirm = [...document.querySelectorAll<HTMLButtonElement>('#environment-list button')].find(b => b.textContent === 'Confirm move to Trash')!;
-    confirm.click(); confirm.dispatchEvent(new MouseEvent('click'));
-    await vi.waitFor(() => expect(document.querySelectorAll('.saved-environment')).toHaveLength(1));
-    expect(invoke.mock.calls).toEqual([['welcome_status'], ['saved_environments'], ['trash_saved_environment', { id: old.id }], ['saved_environments']]);
-  });  it('replaces the selected environment action row for confirmation and restores it on cancel', async () => {
-    vi.useFakeTimers();
-    const invoke = vi.fn().mockImplementation(async command => command === 'welcome_status'
-      ? { phase: 'association-present', navigator_available: true, environment_management_available: true, environment_change_available: true }
-      : [{ id: 'first', active: false, size_bytes: 100 }, { id: 'second', active: false, size_bytes: 200 }]);
-    await start(invoke);
-    document.getElementById('refresh-environments')!.click();
-    await vi.advanceTimersByTimeAsync(0);
-    const cards = [...document.querySelectorAll<HTMLElement>('.saved-environment')];
-    const first = cards[0], second = cards[1];
-    const originalActions = first.querySelector('.environment-actions')!;
-    const trash = [...originalActions.querySelectorAll('button')].find(button => button.textContent === 'Move to Trash')!;
-    const secondContent = second.innerHTML;
-    const originalInfo = first.querySelector('p')!.textContent;
-    const childCount = first.children.length;
-    trash.click();
-    const confirmation = first.querySelector('.environment-confirmation')!;
-    expect(confirmation.parentElement).toBe(first);
-    expect(originalActions.isConnected).toBe(false);
-    expect(first.children.length).toBe(childCount);
-    expect(second.innerHTML).toBe(secondContent);
-    expect(second.querySelector('.environment-confirmation')).toBeNull();
-    expect(document.activeElement?.textContent).toBe('Confirm move to Trash');
-    [...confirmation.querySelectorAll('button')].find(button => button.textContent === 'Cancel')!.click();
-    expect(first.querySelector('.environment-actions')).toBe(originalActions);
-    expect(first.querySelector('p')!.textContent).toBe(originalInfo);
-    expect(first.dataset.confirming).toBeUndefined();
-    expect(document.activeElement).toBe(trash);
-    expect(invoke.mock.calls).toEqual([['welcome_status'], ['saved_environments']]);
-  });
-
-
 });

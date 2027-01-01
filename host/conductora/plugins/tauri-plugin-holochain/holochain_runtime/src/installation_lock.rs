@@ -7,10 +7,11 @@ use std::{
 
 /// Advisory exclusion shared by current native runtimes.
 /// Older binaries and independently opened database handles must be stopped separately.
-pub(crate) struct InstallationLease(File);
+pub struct InstallationLease(File);
 
 impl InstallationLease {
-    pub(crate) fn acquire(root: &Path) -> crate::Result<Self> {
+    /// Acquire exclusion before offline maintenance; the directory must already exist.
+    pub fn acquire(root: &Path) -> crate::Result<Self> {
         let metadata = root.symlink_metadata()?;
         if !metadata.is_dir() || metadata.file_type().is_symlink() {
             return Err(crate::Error::NativeBoundary(

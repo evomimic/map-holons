@@ -118,21 +118,21 @@ a local-network permission request includes a MAP-specific purpose description.
 Integrity/DNA and coordinator compatibility are checked against the packaged hApp.
 CoreSchema compatibility uses the existing schema-key check only. It does not compare
 schema contents or perform migration. When incompatible, Welcome explains the mismatch
-and offers **Create a new environment (keep existing)**. This explicit action selects
-a separate keystore, conductor and recovery store, then initializes its backend in the same window. The previous
-environment is retained; its identities and content are not copied into the new one.
-Ordinary startup errors do not offer environment replacement.
+and offers **Reset and restart my Space**. This explicit action confirms backend
+shutdown, moves the current environment and its data to system Trash, then selects
+a fresh keystore, conductor and recovery store and initializes its backend in the
+same window. Identities and content are not copied into the fresh Space. Trash is
+never emptied by MAP. Ordinary startup errors do not offer environment replacement,
+and an uncertain backend shutdown blocks reset.
 
-In packaged Welcome, expand **Saved environments** to review retained environments,
-their creation dates and disk usage. Inactive environments offer **Reactivate and
-restart**, which switches the backend in place and runs the normal compatibility checks, or **Move to Trash**
-after confirmation. Cleanup uses macOS Trash and never removes the active environment.
-It does not migrate data between environments.
+Welcome has no saved-environment picker or reactivation workflow. Ordinary reopening
+of the current compatible environment retains its identity and content. Earlier
+inactive folders are not automatically removed.
 
-The keyless PersonAgent release uses `MAP Core Schema-v0.0.14`. Retained development
-environments from earlier name-key or required-LastName releases are incompatible. Preserve them; use
-a separate disposable environment for this release and its tests. No Agent rekey,
-store reset or data migration is performed.
+The keyless PersonAgent release uses `MAP Core Schema-v0.0.14`. Development
+environments from earlier name-key or required-LastName releases are incompatible.
+Use the explicit reset action to start a fresh Space; no Agent rekey or data
+migration is performed.
 
 Packaged schema changes must advance the versioned release identity and its exact
 schema dependency references, then regenerate the bootstrap and contribution

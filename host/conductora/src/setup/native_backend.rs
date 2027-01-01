@@ -43,34 +43,27 @@ impl NativeBackend {
             "The previous backend is active or uncertain; replacement is unavailable"
         );
         anyhow::ensure!(config.backend_only, "Packaged backend requires native-only access");
+        // A read-only compatibility rejection starts no backend and must not fence
+        // Welcome's explicit fresh-environment action. Launch still rechecks under lease.
+        HolochainRuntime::check_environment_version(&config)?;
         *current = BackendState::Fenced { _retained: None };
         let runtime = Arc::new(HolochainRuntime::launch(passphrase, config).await?);
         *current = BackendState::Running(runtime.clone());
         Ok(runtime)
     }
 
-    /// Selection changes only after confirmed shutdown; both stores remain intact.
-    pub(crate) async fn stop_and_select(
-        &self,
-        base: &std::path::Path,
-        choice: &welcome::host::EnvironmentChange,
-    ) -> anyhow::Result<std::path::PathBuf> {
-        use welcome::{environment, host::EnvironmentChange};
-        if let EnvironmentChange::Saved(id) = choice {
-            let path = environment::environment_path(base, id)?;
-            anyhow::ensure!(
-                path != environment::selected_root(base)?,
-                "This environment is already active"
-            );
-        }
+    /// Reset only after confirmed shutdown; the previous store goes to system Trash.
+    pub(crate) async fn reset(&self, base: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
         self.stop().await?;
-        match choice {
-            EnvironmentChange::Fresh => environment::create_environment(base),
-            EnvironmentChange::Saved(id) => {
-                environment::activate_environment(base, id)?;
-                environment::selected_root(base)
-            }
-        }
+        let previous = welcome::environment::selected_root(base)?;
+        // Shutdown releases this process's lease. Reacquire for offline disposal so
+        // a different supported runtime cannot still be using the previous store.
+        let _lease = match previous.symlink_metadata() {
+            Ok(_) => Some(tauri_plugin_holochain::InstallationLease::acquire(&previous)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
+        welcome::environment::reset_environment(base)
     }
 
     /// Keep the old handle on shutdown failure. A new environment must never be
@@ -102,14 +95,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn incompatible_environment_before_launch_allows_fresh_selection() {
+        let base = tempdir::TempDir::new("backend-incompatible-environment").unwrap();
+        let original = welcome::environment::selected_root(base.path()).unwrap();
+        std::fs::create_dir_all(&original).unwrap();
+        let retained = original.join("existing-state");
+        std::fs::write(&retained, b"preserve old Space").unwrap();
+        let backend = NativeBackend::default();
+        let error = backend
+            .start(
+                tauri_plugin_holochain::vec_to_locked(vec![]),
+                HolochainPluginConfig::new(original.clone(), Default::default()).backend_only(true),
+            )
+            .await
+            .err()
+            .expect("old environment must be refused");
+        assert!(error.chain().any(|cause| matches!(
+            cause.downcast_ref::<tauri_plugin_holochain::HolochainRuntimeError>(),
+            Some(tauri_plugin_holochain::HolochainRuntimeError::IncompatibleEnvironment(_))
+        )));
+        assert!(backend.can_change_environment(), "preflight rejection has no uncertain backend");
+        assert_eq!(std::fs::read(&retained).unwrap(), b"preserve old Space");
+        let fresh = backend.reset(base.path()).await.unwrap();
+        assert_ne!(fresh, original);
+        assert_eq!(welcome::environment::selected_root(base.path()).unwrap(), fresh);
+        assert!(!original.exists(), "explicit reset moves the old environment to Trash");
+    }
+
+    #[tokio::test]
+    async fn reset_refuses_an_environment_held_by_another_owner() {
+        let base = tempdir::TempDir::new("backend-reset-exclusion").unwrap();
+        let original = welcome::environment::selected_root(base.path()).unwrap();
+        std::fs::create_dir(&original).unwrap();
+        std::fs::write(original.join("identity"), b"in use").unwrap();
+        let _owner = tauri_plugin_holochain::InstallationLease::acquire(&original).unwrap();
+        assert!(NativeBackend::default().reset(base.path()).await.is_err());
+        assert_eq!(welcome::environment::selected_root(base.path()).unwrap(), original);
+        assert_eq!(std::fs::read(original.join("identity")).unwrap(), b"in use");
+        assert!(!base.path().join("environments").exists());
+    }
+
+    #[tokio::test]
     async fn failed_backend_launch_fences_replacement_and_selection() {
         let base = tempdir::TempDir::new("backend-launch-failure").unwrap();
         let original = welcome::environment::selected_root(base.path()).unwrap();
         let invalid = base.path().join("not-a-directory");
         std::fs::write(&invalid, "test").unwrap();
         let backend = NativeBackend::default();
-        let config =
-            || HolochainPluginConfig::new(invalid.clone(), Default::default()).backend_only(true);
+        let config = || {
+            HolochainPluginConfig::new(invalid.clone(), Default::default())
+                .backend_only(true)
+                .dev_mode(true)
+        };
         assert!(backend
             .start(tauri_plugin_holochain::vec_to_locked(vec![]), config())
             .await
@@ -118,10 +155,7 @@ mod tests {
             .start(tauri_plugin_holochain::vec_to_locked(vec![]), config())
             .await
             .is_err());
-        assert!(backend
-            .stop_and_select(base.path(), &welcome::host::EnvironmentChange::Fresh)
-            .await
-            .is_err());
+        assert!(backend.reset(base.path()).await.is_err());
         assert_eq!(welcome::environment::selected_root(base.path()).unwrap(), original);
     }
 
@@ -135,10 +169,7 @@ mod tests {
         let base = tempdir::TempDir::new("backend-shutdown-unknown").unwrap();
         let original = welcome::environment::selected_root(base.path()).unwrap();
         assert!(!backend.can_change_environment());
-        assert!(backend
-            .stop_and_select(base.path(), &welcome::host::EnvironmentChange::Fresh)
-            .await
-            .is_err());
+        assert!(backend.reset(base.path()).await.is_err());
         assert_eq!(welcome::environment::selected_root(base.path()).unwrap(), original);
     }
 }

@@ -112,9 +112,6 @@ impl AppBuilder {
             base.invoke_handler(tauri::generate_handler![
                 welcome::commands::welcome_status,
                 welcome::commands::create_new_environment,
-                welcome::commands::saved_environments,
-                welcome::commands::activate_saved_environment,
-                welcome::commands::trash_saved_environment,
                 crate::packaged_navigator::open_space_navigator,
                 application_session,
                 runtime::dispatch_map_command::dispatch_map_command,

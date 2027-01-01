@@ -82,8 +82,6 @@ pub struct WelcomeStatus {
     pub incompatibility: Option<String>,
     pub failure: Option<String>,
     pub new_environment_available: bool,
-    pub environment_management_available: bool,
-    pub environment_change_available: bool,
 }
 
 fn status_for(
@@ -130,8 +128,6 @@ fn status_for(
         incompatibility: None,
         failure: None,
         new_environment_available: false,
-        environment_management_available: false,
-        environment_change_available: false,
     }
 }
 
@@ -160,10 +156,8 @@ fn apply_local_workflow(status: &mut WelcomeStatus, available: bool) {
     }
 }
 
-/// A fresh environment is an explicit Welcome choice; retained data is never replaced.
+/// Reset is an explicit Welcome choice; startup never disposes of an environment.
 fn apply_environment_options(status: &mut WelcomeStatus, incompatibility: Option<String>) {
-    status.environment_management_available =
-        cfg!(all(feature = "local-constitution", debug_assertions)) && !tauri::is_dev();
     if status.stage == ApplicationSessionPhase::Failed {
         status.incompatibility = incompatibility;
     }
@@ -205,11 +199,9 @@ pub async fn welcome_status(
         .map_err(|e| e.to_string())?
         .clone();
     apply_environment_options(&mut status, incompatibility);
-    status.environment_change_available = status.environment_management_available
-        && (window.app_handle().state::<HostServices>().environment_change_available)(
-            window.app_handle(),
-        );
-    if !status.environment_change_available {
+    if !(window.app_handle().state::<HostServices>().environment_change_available)(
+        window.app_handle(),
+    ) {
         status.new_environment_available = false;
     }
     Ok(status)
@@ -397,59 +389,7 @@ pub fn create_new_environment(window: Webview) -> Result<(), String> {
                 .into(),
         );
     }
-    begin_environment_change(handle, crate::host::EnvironmentChange::Fresh, guard)?;
-    Ok(())
-}
-
-fn admit_environment_management(window: &Webview) -> Result<(), String> {
-    admit(window)?;
-    if !cfg!(all(feature = "local-constitution", debug_assertions)) || tauri::is_dev() {
-        return Err("Saved environments are unavailable in this build".into());
-    }
-    if window.app_handle().get_webview("navigator").is_some() {
-        return Err("Return to Welcome before managing environments".into());
-    }
-    Ok(())
-}
-
-fn require_environment_change_ready(handle: &AppHandle) -> Result<(), String> {
-    let constitution =
-        handle.state::<map_commands_runtime::personal_constitution::PersonalConstitution>();
-    if !constitution.available() {
-        return Err("Personal setup work must finish before changing environments".into());
-    }
-    let phase = (handle.state::<HostServices>().startup)(handle)?.0;
-    let mut status = status_for(phase, handle.state::<WelcomeLifecycle>().observation()?);
-    apply_local_workflow(&mut status, true);
-    if !status.navigator_available && phase != ApplicationSessionPhase::Failed {
-        return Err("Wait for MAP to finish opening before changing environments".into());
-    }
-    Ok(())
-}
-
-/// Inventory is presentation-only; an inactive store is never opened to inspect its data.
-#[tauri::command]
-pub async fn saved_environments(
-    window: Webview,
-) -> Result<Vec<crate::environment::SavedEnvironment>, String> {
-    admit_environment_management(&window)?;
-    let handle = window.app_handle();
-    let base = (handle.state::<HostServices>().environment_base)().map_err(|e| e.to_string())?;
-    tokio::task::spawn_blocking(move || crate::environment::list_environments(&base))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
-}
-
-/// User-selected reactivation always restarts through the ordinary compatibility checks.
-#[tauri::command]
-pub fn activate_saved_environment(window: Webview, id: String) -> Result<(), String> {
-    admit_environment_management(&window)?;
-    let handle = window.app_handle();
-    let transition = handle.state::<crate::transition::NavigatorLaunchLock>();
-    let guard = transition.try_acquire_owned()?;
-    require_environment_change_ready(handle)?;
-    begin_environment_change(handle, crate::host::EnvironmentChange::Saved(id), guard)?;
+    begin_environment_change(handle, guard)?;
     Ok(())
 }
 
@@ -457,33 +397,17 @@ pub fn activate_saved_environment(window: Webview, id: String) -> Result<(), Str
 /// transition lock until native startup finishes, including failure handling.
 fn begin_environment_change(
     handle: &AppHandle,
-    change: crate::host::EnvironmentChange,
     guard: tokio::sync::OwnedMutexGuard<()>,
 ) -> Result<(), String> {
     let services = handle.state::<HostServices>();
-    (services.prepare_environment_change)(handle, &change)?;
+    (services.prepare_environment_change)(handle)?;
     let run = services.change_environment;
     let handle = handle.clone();
     tauri::async_runtime::spawn(async move {
         let _guard = guard;
-        if let Err(error) = run(handle, change).await {
+        if let Err(error) = run(handle).await {
             tracing::error!("Backend environment transition failed: {error}");
         }
     });
     Ok(())
-}
-
-/// Cleanup is limited to an inactive, native-resolved environment and uses system Trash.
-#[tauri::command]
-pub async fn trash_saved_environment(window: Webview, id: String) -> Result<(), String> {
-    admit_environment_management(&window)?;
-    let handle = window.app_handle();
-    let transition = handle.state::<crate::transition::NavigatorLaunchLock>();
-    let _guard = transition.try_acquire()?;
-    require_environment_change_ready(handle)?;
-    let base = (handle.state::<HostServices>().environment_base)().map_err(|e| e.to_string())?;
-    tokio::task::spawn_blocking(move || crate::environment::trash_environment(&base, &id))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
 }

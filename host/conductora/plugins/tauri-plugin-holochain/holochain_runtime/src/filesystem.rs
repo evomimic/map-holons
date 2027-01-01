@@ -12,9 +12,19 @@ use zip::result::ZipError;
 const RUNTIME_VERSION: &str = "holochain-0.7.2\n";
 const RUNTIME_VERSION_FILE: &str = ".map-runtime-version";
 
-/// Admit fresh installations or reopen state created by this supported runtime.
-/// Call while holding the installation lease, before opening any stores.
-pub(crate) fn ensure_runtime_version(root: &std::path::Path) -> crate::Result<()> {
+/// Inspect version compatibility without creating directories, leases or markers.
+/// Returns true only when a new version marker is needed for a fresh environment.
+pub(crate) fn check_runtime_version(root: &std::path::Path) -> crate::Result<bool> {
+    match root.symlink_metadata() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(true),
+        Err(error) => return Err(error.into()),
+        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
+            return Err(crate::Error::NativeBoundary(
+                "Installation root is not a real directory".into(),
+            ));
+        }
+        Ok(_) => {}
+    }
     let marker = root.join(RUNTIME_VERSION_FILE);
     match marker.symlink_metadata() {
         Ok(metadata) => {
@@ -26,6 +36,7 @@ pub(crate) fn ensure_runtime_version(root: &std::path::Path) -> crate::Result<()
                     "Unsupported installation version; select a fresh environment".into(),
                 ));
             }
+            Ok(false)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             for entry in root.read_dir()? {
@@ -35,11 +46,21 @@ pub(crate) fn ensure_runtime_version(root: &std::path::Path) -> crate::Result<()
                     ));
                 }
             }
-            let mut file = fs::OpenOptions::new().write(true).create_new(true).open(marker)?;
-            file.write_all(RUNTIME_VERSION.as_bytes())?;
-            file.sync_all()?;
+            Ok(true)
         }
-        Err(error) => return Err(error.into()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Recheck compatibility under the installation lease before opening any stores.
+pub(crate) fn ensure_runtime_version(root: &std::path::Path) -> crate::Result<()> {
+    if check_runtime_version(root)? {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(root.join(RUNTIME_VERSION_FILE))?;
+        file.write_all(RUNTIME_VERSION.as_bytes())?;
+        file.sync_all()?;
     }
     Ok(())
 }
@@ -359,6 +380,18 @@ pub fn unzip_file(reader: std::fs::File, outpath: PathBuf) -> Result<(), FileSys
 #[cfg(test)]
 mod runtime_version_tests {
     use super::*;
+
+    #[test]
+    fn preflight_never_creates_an_installation_or_marker() {
+        let root =
+            std::env::temp_dir().join(format!("map-runtime-preflight-{}", std::process::id()));
+        assert!(check_runtime_version(&root).unwrap());
+        assert!(!root.exists());
+        fs::create_dir(&root).unwrap();
+        assert!(check_runtime_version(&root).unwrap());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        fs::remove_dir(root).unwrap();
+    }
 
     #[test]
     fn fresh_installation_and_same_version_reopen_preserve_content() {

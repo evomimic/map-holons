@@ -4,9 +4,6 @@
   "permissions": [
     "allow-welcome-status",
     "allow-create-new-environment",
-    "allow-saved-environments",
-    "allow-activate-saved-environment",
-    "allow-trash-saved-environment",
     "allow-open-space-navigator"
   ],
   "webviews": [

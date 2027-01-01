@@ -1,6 +1,7 @@
 mod config;
 pub mod credential_custody;
 mod installation_lock;
+pub use installation_lock::InstallationLease;
 mod native_access;
 pub use native_access::{NativeAdministration, NativeZomeCaller};
 mod error;
