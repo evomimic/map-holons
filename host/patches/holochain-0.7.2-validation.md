@@ -122,13 +122,36 @@ This is the complete upgrade configuration comparison, including Rust 1.95 →
 not interleaved; thermal/background activity was not experimentally controlled.
 The bootstrap driver's legacy metadata label is preserved, with actual 822-v3
 probes separately recorded. No production/UI latency claim follows from these
-profiled harness measurements. The approximately 5% repeated-Commit increases
-require review before declaring performance non-regression.
+profiled harness measurements. The maintainer subsequently accepted the approximately
+5% repeated-Commit difference as within tolerance for this upgrade.
 
 Full measurements, artifact/source/input hashes, first/repeated ranges, per-run
 medians, correctness counters, reproduction commands and the historical December
 comparison are in the [DevDocs evidence](https://github.com/memetic-activation-platform/map-dev-docs/tree/2cf185577ce2ffd0e143eae3ecdadfb015be8396/docs/core/performance/evidence/2027-01-01-holochain-072).
 Ordinary non-profiling hApp artifacts were restored after capture.
+
+## Performance acceptance and compiler follow-up — 2027-01-01
+
+The maintainer accepted the approximately 5% repeated-Commit difference as within
+tolerance for this upgrade and will rerun `npm test` and `npm start`. Those new
+manual results are pending. This decision does not establish a general performance
+threshold or statistical equivalence.
+
+Six fresh-conductor processes in the original checkout held the native 0.7.2
+executable and transport policy fixed, changing only the 0.7.2 guest's compiler.
+All 36 timed Commits passed. Within-block repeated host changes for Rust 1.96.1
+versus 1.95.0 were +5.0%, −4.9% and +2.5%; the median guest-adapter change was
++0.8%. Direction reversed, so these small paired samples do not establish a
+consistent compiler regression. They do not independently isolate native compiler,
+Holochain-stack or transport effects. Native preparation stalled before those
+comparisons could run; further isolation stopped after performance acceptance.
+The Sweettest call is direct `SweetConductor.call_fallible`; Iroh port mapping is
+not the request transport, although background effects are not excluded.
+
+Temporary harness overrides were removed and ordinary hApp bundles restored
+byte-for-byte. No production code, compiler selection, lockfile or transport policy
+changed. The [follow-up evidence](https://github.com/memetic-activation-platform/map-dev-docs/tree/17e3a6e0678d2b7feb71e3714cf3be12299a5ebb/docs/core/performance/evidence/2027-01-01-holochain-072/compiler-follow-up)
+contains all samples, paired contrasts, artifact hashes and reproduction details.
 
 ## Remaining validation before merge
 
@@ -138,8 +161,8 @@ Ordinary non-profiling hApp artifacts were restored after capture.
 - Production/probe packaging and `npm run check:happ-artifacts`.
 - Complete `npm run check`, `npm run build`, applicable feature builds, light suite,
   all required heavy shards and packaged Welcome/Space Navigator smoke on fresh state.
-- Review or investigate the observed approximately 5% repeated-Commit median
-  increases in the same-Mac upgrade comparison before accepting the performance gate.
+- Record the maintainer’s new `npm test` and `npm start` results when reported;
+  the observed repeated-Commit performance difference is accepted.
 
 Native validation uses an isolated artifact directory when another build owns
 Cargo's ordinary target lock. No benchmark timing should be taken while builds
