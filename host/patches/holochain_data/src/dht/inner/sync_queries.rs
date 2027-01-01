@@ -35,6 +35,13 @@
 //!
 //! `count_integrated_ops` counts every integrated op (`ChainOp` +
 //! `WarrantOp`) to report the total observed DHT size.
+//!
+//! The two time-partition reads (op-hash and earliest-timestamp) express the
+//! arc as up to two inclusive location ranges — a wrapping arc (`start > end`)
+//! is `[start, u32::MAX]` plus `[0, end]` — and read them through
+//! `ChainOp_storage_center_loc`. For a non-wrapping arc the second range is
+//! empty, so one statement serves every arc shape and the plan is indexed
+//! regardless of the bound values.
 
 use crate::models::dht::{
     DumpChainOpRow, DumpOpCursorRow, DumpOpPage, DumpOpRow, DumpOpState, DumpOpWireRow,
@@ -63,79 +70,69 @@ impl ArcBounds {
     fn end_i64(self) -> i64 {
         self.end as i64
     }
-}
-
-fn time_slice_sql(arc: ArcBounds) -> String {
-    let chain_arc = gossip_arc_predicate("ChainOp", arc);
-    let warrant_arc = gossip_arc_predicate("WarrantOp", arc);
-    format!(
-        "
-        SELECT op_hash AS hash, basis_hash, serialized_size, sort_ts FROM (
-            SELECT
-                ChainOp.hash AS op_hash,
-                ChainOp.basis_hash AS basis_hash,
-                ChainOp.serialized_size AS serialized_size,
-                Action.timestamp AS sort_ts
-            FROM ChainOp
-            JOIN Action ON ChainOp.action_hash = Action.hash
-            WHERE
-                {chain_arc}
-                AND Action.timestamp >= ?
-                AND Action.timestamp <  ?
-                AND ChainOp.locally_validated = 1
-                AND (ChainOp.op_type != 2 OR Action.private_entry = 0)
-            UNION ALL
-            SELECT
-                Warrant.hash AS op_hash,
-                Warrant.warrantee AS basis_hash,
-                WarrantOp.serialized_size AS serialized_size,
-                Warrant.timestamp AS sort_ts
-            FROM Warrant
-            JOIN WarrantOp ON WarrantOp.hash = Warrant.hash
-            WHERE
-                {warrant_arc}
-                AND Warrant.timestamp >= ?
-                AND Warrant.timestamp <  ?
-        )
-        ORDER BY sort_ts ASC
-    "
-    )
-}
-
-fn earliest_timestamp_sql(arc: ArcBounds) -> String {
-    let chain_arc = gossip_arc_predicate("ChainOp", arc);
-    let warrant_arc = gossip_arc_predicate("WarrantOp", arc);
-    format!(
-        "
-        SELECT MIN(ts) FROM (
-            SELECT Action.timestamp AS ts
-            FROM ChainOp
-            JOIN Action ON ChainOp.action_hash = Action.hash
-            WHERE
-                {chain_arc}
-                AND ChainOp.locally_validated = 1
-                AND (ChainOp.op_type != 2 OR Action.private_entry = 0)
-            UNION ALL
-            SELECT Warrant.timestamp AS ts
-            FROM Warrant
-            JOIN WarrantOp ON WarrantOp.hash = Warrant.hash
-            WHERE
-                {warrant_arc}
-        )
-    "
-    )
-}
-
-// Select the wrapping shape before planning so SQLite can range-search the
-// location indexes rather than scanning every op once for each gossip sector.
-// Callers supply only the fixed table names in the queries below.
-fn gossip_arc_predicate(table: &str, arc: ArcBounds) -> String {
-    if arc.start <= arc.end {
-        format!("({table}.storage_center_loc >= ? AND {table}.storage_center_loc <= ?)")
-    } else {
-        format!("({table}.storage_center_loc >= ? OR {table}.storage_center_loc <= ?)")
+    /// The arc as up to two inclusive location ranges, for binding into a
+    /// `(loc >= ? AND loc <= ?) OR (loc >= ? AND loc <= ?)` predicate.
+    ///
+    /// A non-wrapping arc is its own range followed by an empty one
+    /// (`1..=0`, which cannot match a location); a wrapping arc is
+    /// `[start, u32::MAX]` plus `[0, end]`. Binding both shapes the same way
+    /// keeps one statement valid for every arc.
+    fn ranges(self) -> [(i64, i64); 2] {
+        if self.start <= self.end {
+            [(self.start_i64(), self.end_i64()), (1, 0)]
+        } else {
+            [(self.start_i64(), u32::MAX as i64), (0, self.end_i64())]
+        }
     }
 }
+
+/// Time-slice read over an arc, expressed as two inclusive location ranges
+/// (the second is empty for a non-wrapping arc, see [`ArcBounds::ranges`]).
+/// The chain-op branch reads through `ChainOp_storage_center_loc`; the warrant
+/// branch scans `WarrantOp`, which is small enough to make an index not worth
+/// maintaining.
+const OP_HASHES_IN_TIME_SLICE_SQL: &str = "
+    SELECT op_hash AS hash, basis_hash, serialized_size, sort_ts FROM (
+        SELECT
+            ChainOp.hash AS op_hash,
+            ChainOp.basis_hash AS basis_hash,
+            ChainOp.serialized_size AS serialized_size,
+            Action.timestamp AS sort_ts
+        FROM ChainOp
+        JOIN Action ON ChainOp.action_hash = Action.hash
+        WHERE
+            (
+                (ChainOp.storage_center_loc >= ?
+                        AND ChainOp.storage_center_loc <= ?)
+                OR
+                (ChainOp.storage_center_loc >= ?
+                        AND ChainOp.storage_center_loc <= ?)
+            )
+            AND Action.timestamp >= ?
+            AND Action.timestamp <  ?
+            AND ChainOp.locally_validated = 1
+            AND (ChainOp.op_type != 2 OR Action.private_entry = 0)
+        UNION ALL
+        SELECT
+            Warrant.hash AS op_hash,
+            Warrant.warrantee AS basis_hash,
+            WarrantOp.serialized_size AS serialized_size,
+            Warrant.timestamp AS sort_ts
+        FROM Warrant
+        JOIN WarrantOp ON WarrantOp.hash = Warrant.hash
+        WHERE
+            (
+                (WarrantOp.storage_center_loc >= ?
+                        AND WarrantOp.storage_center_loc <= ?)
+                OR
+                (WarrantOp.storage_center_loc >= ?
+                        AND WarrantOp.storage_center_loc <= ?)
+            )
+            AND Warrant.timestamp >= ?
+            AND Warrant.timestamp <  ?
+    )
+    ORDER BY sort_ts ASC
+";
 
 /// Return `(hash, basis, size)` for every integrated, locally-validated op
 /// whose authored timestamp falls in `[t_start_micros, t_end_micros)`.
@@ -152,22 +149,20 @@ pub(crate) async fn op_hashes_in_time_slice<'e, E>(
 where
     E: Executor<'e, Database = Sqlite>,
 {
-    // Two arc-filter shapes: non-wrapping (start <= end) keeps everything
-    // inside the range; wrapping (start > end) keeps everything outside.
-    // We bind the same arc values twice (once per UNION branch).
-    let sql = time_slice_sql(arc);
-
-    let s = arc.start_i64();
-    let e = arc.end_i64();
-    sqlx::query_as::<_, K2OpHashRow>(sqlx::AssertSqlSafe(sql))
+    let [(s0, e0), (s1, e1)] = arc.ranges();
+    sqlx::query_as::<_, K2OpHashRow>(OP_HASHES_IN_TIME_SLICE_SQL)
         // chain-op branch
-        .bind(s)
-        .bind(e)
+        .bind(s0)
+        .bind(e0)
+        .bind(s1)
+        .bind(e1)
         .bind(t_start_micros)
         .bind(t_end_micros)
         // warrant branch
-        .bind(s)
-        .bind(e)
+        .bind(s0)
+        .bind(e0)
+        .bind(s1)
+        .bind(e1)
         .bind(t_start_micros)
         .bind(t_end_micros)
         .fetch_all(executor)
@@ -367,8 +362,10 @@ where
         .await
 }
 
-/// Fetch full warrant rows for the given op hashes (integrated warrants
-/// only — joined with `WarrantOp`).
+/// Fetch integrated warrant content for transport, including rejected warrants.
+///
+/// Discovery advertises both validation outcomes. Receivers must validate the
+/// signed content independently; the sender's validation status is not sent.
 pub(crate) async fn get_warrants_for_wire<'e, E>(
     executor: E,
     op_hashes: &[Vec<u8>],
@@ -845,6 +842,39 @@ async fn warrants_for_dump_by_hashes(
         .await
 }
 
+/// Earliest-timestamp read over an arc, expressed as two inclusive location
+/// ranges like [`OP_HASHES_IN_TIME_SLICE_SQL`]. The chain-op branch reads
+/// through `ChainOp_storage_center_loc`; the warrant branch scans `WarrantOp`.
+const EARLIEST_TIMESTAMP_IN_ARC_SQL: &str = "
+    SELECT MIN(ts) FROM (
+        SELECT Action.timestamp AS ts
+        FROM ChainOp
+        JOIN Action ON ChainOp.action_hash = Action.hash
+        WHERE
+            (
+                (ChainOp.storage_center_loc >= ?
+                        AND ChainOp.storage_center_loc <= ?)
+                OR
+                (ChainOp.storage_center_loc >= ?
+                        AND ChainOp.storage_center_loc <= ?)
+            )
+            AND ChainOp.locally_validated = 1
+            AND (ChainOp.op_type != 2 OR Action.private_entry = 0)
+        UNION ALL
+        SELECT Warrant.timestamp AS ts
+        FROM Warrant
+        JOIN WarrantOp ON WarrantOp.hash = Warrant.hash
+        WHERE
+            (
+                (WarrantOp.storage_center_loc >= ?
+                        AND WarrantOp.storage_center_loc <= ?)
+                OR
+                (WarrantOp.storage_center_loc >= ?
+                        AND WarrantOp.storage_center_loc <= ?)
+            )
+    )
+";
+
 /// Minimum authored timestamp across both `ChainOp` (joined with `Action`)
 /// and integrated warrants (`Warrant` joined with `WarrantOp`), filtered
 /// to `arc` and (for chain ops) `locally_validated = 1` with private
@@ -857,17 +887,18 @@ pub(crate) async fn earliest_authored_timestamp_in_arc<'e, E>(
 where
     E: Executor<'e, Database = Sqlite>,
 {
-    let sql = earliest_timestamp_sql(arc);
-
-    let s = arc.start_i64();
-    let e = arc.end_i64();
-    let row: Option<(Option<i64>,)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    let [(s0, e0), (s1, e1)] = arc.ranges();
+    let row: Option<(Option<i64>,)> = sqlx::query_as(EARLIEST_TIMESTAMP_IN_ARC_SQL)
         // chain-op branch
-        .bind(s)
-        .bind(e)
+        .bind(s0)
+        .bind(e0)
+        .bind(s1)
+        .bind(e1)
         // warrant branch
-        .bind(s)
-        .bind(e)
+        .bind(s0)
+        .bind(e0)
+        .bind(s1)
+        .bind(e1)
         .fetch_optional(executor)
         .await?;
     Ok(row.and_then(|(v,)| v))
@@ -1138,6 +1169,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::handles::DbWrite;
     use crate::kind::Dht;
     use crate::models::dht::{DumpOpCursorRow, DumpOpRow, DumpOpState, DumpOpWireRow, OpTimingRow};
@@ -1157,7 +1189,7 @@ mod tests {
         Dht::new(Arc::new(DnaHash::from_raw_36(vec![0u8; 36])))
     }
 
-    /// Insert one integrated, locally-validated chain op with its action, at
+    /// Insert one integrated, locally-validated chain op with its action at
     /// storage location 0 so it falls inside a full arc. `op_tag` makes the
     /// op/action/basis hashes unique; `private_entry` is the action's
     /// private-entry flag; `timestamp` is used for both the authored timestamp
@@ -1168,6 +1200,18 @@ mod tests {
         op_type: i64,
         private_entry: i64,
         timestamp: i64,
+    ) -> Vec<u8> {
+        seed_op_at(pool, op_tag, op_type, private_entry, timestamp, 0).await
+    }
+
+    /// [`seed_op`] at an explicit storage location, for arc-boundary tests.
+    async fn seed_op_at(
+        pool: &Pool<Sqlite>,
+        op_tag: u8,
+        op_type: i64,
+        private_entry: i64,
+        timestamp: i64,
+        storage_center_loc: u32,
     ) -> Vec<u8> {
         let op_hash = vec![op_tag; 36];
         let action_hash = vec![op_tag + 10; 36];
@@ -1194,12 +1238,13 @@ mod tests {
                 (hash, op_type, action_hash, basis_hash, storage_center_loc,
                  validation_status, locally_validated, require_receipt,
                  when_received, when_integrated, serialized_size)
-             VALUES (?, ?, ?, ?, 0, 1, 1, 0, ?, ?, 10)",
+             VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?, ?, 10)",
         )
         .bind(&op_hash)
         .bind(op_type)
         .bind(&action_hash)
         .bind(&basis_hash)
+        .bind(i64::from(storage_center_loc))
         .bind(timestamp)
         .bind(timestamp)
         .execute(pool)
@@ -1257,6 +1302,18 @@ mod tests {
         when_received: i64,
         state: DumpOpState,
     ) -> Vec<u8> {
+        seed_warrant_op_at(pool, op_tag, when_received, state, 0).await
+    }
+
+    /// [`seed_warrant_op`] at an explicit storage location, for arc-boundary
+    /// tests.
+    async fn seed_warrant_op_at(
+        pool: &Pool<Sqlite>,
+        op_tag: u8,
+        when_received: i64,
+        state: DumpOpState,
+        storage_center_loc: u32,
+    ) -> Vec<u8> {
         let hash = vec![op_tag; 36];
         sqlx::query(
             "INSERT INTO Warrant
@@ -1278,9 +1335,10 @@ mod tests {
                     "INSERT INTO WarrantOp
                         (hash, storage_center_loc, when_received, when_integrated,
                          validation_status, serialized_size)
-                     VALUES (?, 0, ?, ?, 1, 10)",
+                     VALUES (?, ?, ?, ?, 1, 10)",
                 )
                 .bind(&hash)
+                .bind(i64::from(storage_center_loc))
                 .bind(when_received)
                 .bind(when_received + 1_000)
                 .execute(pool)
@@ -1292,9 +1350,10 @@ mod tests {
                     "INSERT INTO LimboWarrantOp
                         (hash, storage_center_loc, sys_validation_status,
                          when_received, serialized_size)
-                     VALUES (?, 0, ?, ?, 10)",
+                     VALUES (?, ?, ?, ?, 10)",
                 )
                 .bind(&hash)
+                .bind(i64::from(storage_center_loc))
                 .bind((state == DumpOpState::IntegrationLimbo).then_some(1_i64))
                 .bind(when_received)
                 .execute(pool)
@@ -1347,88 +1406,6 @@ mod tests {
         let private = seed_op(db.pool(), 2, STORE_ENTRY, 1, 1000).await;
         let record = seed_op(db.pool(), 3, STORE_RECORD, 1, 3000).await;
         (db, public, private, record)
-    }
-
-    #[tokio::test]
-    async fn gossip_sector_queries_search_location_indexes() {
-        let db = test_open_db(dht_id()).await.unwrap();
-        let arc = super::ArcBounds { start: 0, end: 8_388_607 };
-        for sql in [super::time_slice_sql(arc), super::earliest_timestamp_sql(arc)] {
-            let explain = format!("EXPLAIN QUERY PLAN {sql}");
-            let mut query =
-                sqlx::query_as::<_, (i64, i64, i64, String)>(sqlx::AssertSqlSafe(explain));
-            for _ in 0..sql.matches('?').count() {
-                query = query.bind(0i64);
-            }
-            let plan = query.fetch_all(db.pool()).await.unwrap();
-            let details: Vec<_> = plan.iter().map(|row| row.3.as_str()).collect();
-            assert!(
-                details
-                    .iter()
-                    .any(|row| row.contains("SEARCH ChainOp USING INDEX ChainOp_gossip_location")),
-                "{details:?}"
-            );
-            assert!(
-                details.iter().any(|row| row.contains("SEARCH WarrantOp")
-                    && row.contains("WarrantOp_gossip_location")),
-                "{details:?}"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn indexed_gossip_reads_preserve_arc_time_and_visibility_filters() {
-        let db = test_open_db(dht_id()).await.unwrap();
-        let left = seed_op(db.pool(), 1, STORE_RECORD, 0, 10).await;
-        let middle = seed_op(db.pool(), 2, STORE_RECORD, 0, 20).await;
-        let right = seed_op(db.pool(), 3, STORE_RECORD, 0, 30).await;
-        let private = seed_op(db.pool(), 4, STORE_ENTRY, 1, 5).await;
-        let cached = seed_op(db.pool(), 5, STORE_RECORD, 0, 1).await;
-        let warrant = seed_warrant_op(db.pool(), 6, 20, DumpOpState::Integrated).await;
-        sqlx::query("UPDATE WarrantOp SET storage_center_loc = 100 WHERE hash = ?")
-            .bind(&warrant)
-            .execute(db.pool())
-            .await
-            .unwrap();
-        for (hash, location) in [
-            (&left, 10i64),
-            (&middle, 100),
-            (&right, u32::MAX as i64 - 10),
-            (&private, 10),
-            (&cached, 10),
-        ] {
-            sqlx::query("UPDATE ChainOp SET storage_center_loc = ? WHERE hash = ?")
-                .bind(location)
-                .bind(hash)
-                .execute(db.pool())
-                .await
-                .unwrap();
-        }
-        sqlx::query("UPDATE ChainOp SET locally_validated = 0 WHERE hash = ?")
-            .bind(&cached)
-            .execute(db.pool())
-            .await
-            .unwrap();
-        for (start, end, from, until, mut expected) in [
-            (0, 50, 0, 100, vec![left.clone()]),
-            (u32::MAX - 50, 50, 0, 100, vec![left.clone(), right.clone()]),
-            (100, 100, 0, 100, vec![middle.clone(), warrant.clone()]),
-            (0, u32::MAX, 20, 30, vec![middle.clone(), warrant.clone()]),
-        ] {
-            let mut actual: Vec<_> = db
-                .as_ref()
-                .op_hashes_in_time_slice(start, end, from, until)
-                .await
-                .unwrap()
-                .into_iter()
-                .map(|row| row.hash)
-                .collect();
-            actual.sort();
-            expected.sort();
-            assert_eq!(actual, expected);
-        }
-        assert_eq!(db.as_ref().earliest_authored_timestamp_in_arc(0, 50).await.unwrap(), Some(10));
-        assert_eq!(db.as_ref().earliest_authored_timestamp_in_arc(200, 200).await.unwrap(), None);
     }
 
     #[tokio::test]
@@ -1834,5 +1811,228 @@ mod tests {
         assert_eq!(warrant.when_received, 300);
         assert_eq!(warrant.when_integrated, Some(1_300));
         assert_eq!(warrant.locally_validated, None);
+    }
+
+    #[test]
+    fn arc_ranges_cover_the_arc() {
+        let max = i64::from(u32::MAX);
+
+        // A non-wrapping arc is its own range, then an empty one.
+        assert_eq!(
+            ArcBounds {
+                start: 1_000,
+                end: 2_000,
+            }
+            .ranges(),
+            [(1_000, 2_000), (1, 0)]
+        );
+        assert_eq!(
+            ArcBounds {
+                start: 0,
+                end: u32::MAX,
+            }
+            .ranges(),
+            [(0, max), (1, 0)]
+        );
+
+        // A wrapping arc is [start, MAX] plus [0, end].
+        assert_eq!(
+            ArcBounds {
+                start: 3_000,
+                end: 10,
+            }
+            .ranges(),
+            [(3_000, max), (0, 10)]
+        );
+    }
+
+    #[tokio::test]
+    async fn time_slice_reads_the_arc_bounds_only() {
+        let db = test_open_db(dht_id()).await.unwrap();
+        // Outside on both sides, plus both inclusive bounds.
+        let before = seed_op_at(db.pool(), 1, STORE_RECORD, 0, 1_000, 999).await;
+        let start = seed_op_at(db.pool(), 2, STORE_RECORD, 0, 1_100, 1_000).await;
+        let end = seed_op_at(db.pool(), 3, STORE_RECORD, 0, 1_900, 2_000).await;
+        let after = seed_op_at(db.pool(), 4, STORE_RECORD, 0, 2_000, 2_001).await;
+        let arc = ArcBounds {
+            start: 1_000,
+            end: 2_000,
+        };
+
+        let rows = op_hashes_in_time_slice(db.pool(), arc, 0, i64::MAX)
+            .await
+            .unwrap();
+        let hashes: Vec<Vec<u8>> = rows.into_iter().map(|row| row.hash).collect();
+        assert_eq!(hashes, vec![start, end.clone()]);
+        assert!(!hashes.contains(&before) && !hashes.contains(&after));
+
+        // The time bound is half-open on the authored timestamp.
+        let rows = op_hashes_in_time_slice(db.pool(), arc, 1_500, 1_950)
+            .await
+            .unwrap();
+        let hashes: Vec<Vec<u8>> = rows.into_iter().map(|row| row.hash).collect();
+        assert_eq!(hashes, vec![end]);
+
+        assert_eq!(
+            earliest_authored_timestamp_in_arc(db.pool(), arc)
+                .await
+                .unwrap(),
+            Some(1_100)
+        );
+    }
+
+    #[tokio::test]
+    async fn time_slice_applies_the_serving_filters() {
+        let (db, public, private, record) = seed_filter_fixture().await;
+        let cached = seed_op_at(db.pool(), 9, STORE_RECORD, 0, 500, 0).await;
+        sqlx::query("UPDATE ChainOp SET locally_validated = 0 WHERE hash = ?")
+            .bind(&cached)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let arc = ArcBounds { start: 0, end: 0 };
+
+        let hashes: Vec<Vec<u8>> = op_hashes_in_time_slice(db.pool(), arc, 0, i64::MAX)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.hash)
+            .collect();
+        assert!(hashes.contains(&public));
+        assert!(hashes.contains(&record));
+        assert!(!hashes.contains(&private));
+        assert!(!hashes.contains(&cached));
+
+        // The private op is authored earliest and the cached op is not
+        // integrated; neither may set the advertised boundary.
+        assert_eq!(
+            earliest_authored_timestamp_in_arc(db.pool(), arc)
+                .await
+                .unwrap(),
+            Some(2_000)
+        );
+    }
+
+    #[tokio::test]
+    async fn time_slice_includes_warrants_in_the_arc() {
+        let db = test_open_db(dht_id()).await.unwrap();
+        let inside_chain = seed_op_at(db.pool(), 1, STORE_RECORD, 0, 1_500, 1_000).await;
+        let inside_warrant =
+            seed_warrant_op_at(db.pool(), 2, 1_200, DumpOpState::Integrated, 1_200).await;
+        let outside_warrant =
+            seed_warrant_op_at(db.pool(), 3, 1_100, DumpOpState::Integrated, 3_000).await;
+        let arc = ArcBounds {
+            start: 1_000,
+            end: 2_000,
+        };
+
+        let hashes: Vec<Vec<u8>> = op_hashes_in_time_slice(db.pool(), arc, 0, i64::MAX)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.hash)
+            .collect();
+        assert!(hashes.contains(&inside_chain));
+        assert!(hashes.contains(&inside_warrant));
+        assert!(!hashes.contains(&outside_warrant));
+
+        assert_eq!(
+            earliest_authored_timestamp_in_arc(db.pool(), arc)
+                .await
+                .unwrap(),
+            Some(1_200),
+            "the warrant inside the arc is the earliest matching op"
+        );
+    }
+
+    #[tokio::test]
+    async fn wrapping_arc_returns_rows_outside_the_gap() {
+        let db = test_open_db(dht_id()).await.unwrap();
+        let low = seed_op_at(db.pool(), 1, STORE_RECORD, 0, 100, 10).await;
+        let gap = seed_op_at(db.pool(), 2, STORE_RECORD, 0, 200, 100).await;
+        let high = seed_op_at(db.pool(), 3, STORE_RECORD, 0, 300, 3_000).await;
+
+        let arc = ArcBounds {
+            start: 3_000,
+            end: 10,
+        };
+
+        let hashes: Vec<Vec<u8>> = db
+            .as_ref()
+            .op_hashes_in_time_slice(arc.start, arc.end, 0, i64::MAX)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.hash)
+            .collect();
+        assert!(hashes.contains(&low));
+        assert!(hashes.contains(&high));
+        assert!(!hashes.contains(&gap));
+    }
+
+    /// Run `EXPLAIN QUERY PLAN` for a statement, binding `binds` placeholders.
+    async fn query_plan(pool: &Pool<Sqlite>, sql: &str, binds: usize) -> String {
+        use sqlx::Row;
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")));
+        for _ in 0..binds {
+            q = q.bind(0_i64);
+        }
+        q.fetch_all(pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.get::<String, _>("detail"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[tokio::test]
+    async fn time_slice_queries_read_through_the_location_index() {
+        let db = test_open_db(dht_id()).await.unwrap();
+
+        let plan = query_plan(db.pool(), OP_HASHES_IN_TIME_SLICE_SQL, 12).await;
+        assert!(plan.contains("ChainOp_storage_center_loc"), "plan: {plan}");
+        assert!(!plan.contains("SCAN ChainOp"), "plan: {plan}");
+
+        let plan = query_plan(db.pool(), EARLIEST_TIMESTAMP_IN_ARC_SQL, 8).await;
+        assert!(plan.contains("ChainOp_storage_center_loc"), "plan: {plan}");
+        assert!(!plan.contains("SCAN ChainOp"), "plan: {plan}");
+    }
+
+    #[tokio::test]
+    async fn time_slice_u32_singletons_and_empty_ranges_use_fresh_upstream_schema() {
+        let db = test_open_db(dht_id()).await.unwrap();
+        let low = seed_op_at(db.pool(), 41, STORE_RECORD, 0, 100, 0).await;
+        let high = seed_op_at(db.pool(), 42, STORE_RECORD, 0, 200, u32::MAX).await;
+        for (arc, expected, earliest) in [
+            (ArcBounds { start: 0, end: 0 }, vec![low.clone()], Some(100)),
+            (ArcBounds { start: u32::MAX, end: u32::MAX }, vec![high.clone()], Some(200)),
+            (ArcBounds { start: u32::MAX, end: 0 }, vec![low, high], Some(100)),
+            (ArcBounds { start: 1, end: u32::MAX - 1 }, vec![], None),
+        ] {
+            let actual: std::collections::BTreeSet<_> =
+                op_hashes_in_time_slice(db.pool(), arc, 0, i64::MAX)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|row| row.hash)
+                    .collect();
+            assert_eq!(actual, expected.into_iter().collect());
+            assert_eq!(earliest_authored_timestamp_in_arc(db.pool(), arc).await.unwrap(), earliest);
+        }
+        let high_arc = ArcBounds { start: u32::MAX, end: u32::MAX };
+        assert!(op_hashes_in_time_slice(db.pool(), high_arc, 0, 200).await.unwrap().is_empty());
+        assert_eq!(op_hashes_in_time_slice(db.pool(), high_arc, 200, 201).await.unwrap().len(), 1);
+        assert!(op_hashes_in_time_slice(db.pool(), high_arc, 201, i64::MAX)
+            .await
+            .unwrap()
+            .is_empty());
+        let versions: Vec<i64> =
+            sqlx::query_scalar("SELECT version FROM _sqlx_migrations WHERE success = 1")
+                .fetch_all(db.pool())
+                .await
+                .unwrap();
+        assert!(versions.contains(&20261121120000));
+        assert!(!versions.contains(&20261116000000));
     }
 }

@@ -1,155 +1,79 @@
 # Native dependency patches
 
-These native patches are explicitly selected by `host/Cargo.toml`. The root
-workspace also selects the same Holochain crates and Kitsune transport patch for
-Sweettest coverage of the embedded conductor. They do not change hApp/WASM dependencies.
-The root-only `portmapper` patch is not applied to the production host.
+Both `host/Cargo.toml` and the root Sweettest resolution select the same three
+release-based patches. hApp/WASM dependencies do not use these native patches.
+Source commits, registry SHA-256 checksums and changed files are recorded in
+[upstream-provenance.json](upstream-provenance.json). Published manifests and
+license declarations are retained; registry bookkeeping and nested lockfiles
+are omitted. The two Holochain crates declare Apache-2.0; Kitsune also declares
+Apache-2.0. Each copy includes `LICENSE-APACHE`.
 
-## `holochain_data` 0.7.1 — native queries and credential wrapping
+## Holochain 0.7.2: reserve the conductor-state writer
 
-Source: published `holochain_data` 0.7.1, upstream Holochain commit
-`c5f5028274c0406cb9d88d0fa48080135137fd75`, `crates/holochain_data`.
-The published crate metadata declares Apache-2.0; that declaration is retained.
-`LICENSE-APACHE` adds the standard license text from apache.org (the published
-crate contains no license file). Registry checksum:
-`5d302613e1a2a5ec13a71f1a8af37b019b0918908138dbdce8de57c0bbe86611`.
+`holochain_state` and `holochain_data` are fresh copies of their published 0.7.2
+crates. Their runtime source changes are:
 
-Local changes are limited to:
+- [holochain_data-map.patch](holochain_data-map.patch): expose `begin_immediate`
+  alongside ordinary deferred `begin`; ordinary transactions keep their behavior.
+  An additional sync-query regression checks singleton/u32 endpoint arcs, empty
+  ranges, half-open time bounds and fresh upstream migration selection.
+- [holochain_state-map.patch](holochain_state-map.patch): reserve SQLite's writer
+  before the conductor-state read/modify/write operation. Nonce writes do not
+  share the state mutex, so a deferred transaction can otherwise lose its read
+  snapshot and fail with `SQLITE_BUSY_SNAPSHOT`.
 
-- An additive, non-unique DHT location-index migration for validated ChainOps and
-  integrated WarrantOps. Existing migrations and checksums are unchanged.
-- Concrete wrapping/non-wrapping predicates for `op_hashes_in_time_slice` and
-  `earliest_authored_timestamp_in_arc`. Arc bounds remain bound parameters; the
-  SQL contains only fixed table names. SQLite can range-search location indexes
-  instead of scanning the whole index for each Kitsune sector.
-- `DbKey::rewrap`, an in-memory passphrase rewrapping operation that preserves the
-  existing SQLCipher key and salt. It generates fresh wrapping ciphertext without
-  writing a database or changing its encryption key. The native credential
-  transition adapter uses it alongside the matching Lair 0.7.1 wrapper adapter.
-- Source-chain action-type/sequence SQL prefilters from the init backport below.
-- An explicit immediate write transaction for conductor-state read-modify-write
-  updates. The state mutex does not cover nonce writes on the same database;
-  reserving SQLite's writer before reading prevents `SQLITE_BUSY_SNAPSHOT`
-  during app-interface attachment. Other transaction entrypoints retain their
-  existing behavior, and state/init-property writes still commit atomically.
-- Regression tests for query plans, inclusive/wrapping/singleton arcs, half-open
-  time bounds, warrants and private/unvalidated-op filtering.
+The new upstream closure returns `(state, output, init_properties)`. State and
+init-properties still commit atomically. The state crate pins its data edge to
+`=0.7.2`; both workspaces explicitly select that patched pair. The file-backed
+WAL regression in `tests/sweetests/tests/conductor_state_tests.rs` exercises the
+actual resolved dependencies with a second connection and `busy_timeout=0`.
 
-The result set, privacy filters, gossip participation, keys, identities, operation
-validation and Commit semantics are unchanged. The source-chain prefilter is described separately below; other queries are unmodified.
-This addresses conductor cell initialization before MAP schema loading; it does
-not change or bypass initial schema bootstrap.
+Retire these patches when an upstream release reserves the writer before reading
+conductor state, after the concurrency and atomicity regressions pass against it.
 
-### Evidence
+## Kitsune 0.5.4: explicit gateway-discovery policy
 
-On a disposable copy of a retained conductor store, all 512 earliest-timestamp
-sector reads took 209.94 seconds before the patch and 0.732 seconds afterward,
-with identical timestamp/count aggregates. A separate single-connection comparison
-with `PRAGMA busy_timeout=0` returned identical results for eight sectors: original
-predicate 2.578 seconds, range predicate 0.014 seconds; connection acquisition
-0.006 seconds. This distinguishes query execution cost from lock waiting in the
-isolated reproduction. Indexes alone were insufficient: the original guarded-OR
-predicate still scanned them.
+`kitsune2_transport_iroh` is rebased on published 0.5.4. The small
+[kitsune2-port-mapping.patch](kitsune2-port-mapping.patch) adds
+`irohTransport.enablePortMapping`, default true for upstream compatibility.
+False passes `PortmapperConfig::Disabled` to the real Iroh 1.4.1 endpoint builder.
+The relay configuration and transport's remaining endpoint settings stay intact.
+MAP's native default and shared Sweettest setup explicitly select false. Native
+configuration can explicitly opt in with true; this is not a global offline mode.
 
-All 146 upstream/local library tests (including 11 sync-query tests) passed in an
-isolated copy with `test-utils,encryption`, using
-the existing native lockfile and omitting only the unused Criterion benchmark
-dependency from that temporary manifest. No runtime dependency versions changed.
-The host's real-conductor lifecycle test exercises the patched dependency through
-the application startup orchestration. Live packaged evidence is tracked in the
-Agent Spaces implementation plan in map-dev-docs.
+The old root-only `portmapper` default override is superseded by this common
+transport policy. Both native consumers must resolve this transport patch.
+Validate the actual endpoint wiring and absence of UPnP/PCP/NAT-PMP probes, local
+relay use and explicit opt-in, not just the serialized JSON setting. Retire this
+patch only when upstream exposes an equivalent policy and those checks pass.
 
-Credential-wrapper tests in `holochain_runtime::credential_custody` exercise a
-disposable encrypted Conductor database and Lair seed store. They verify unchanged
-content and signing identity after rewrapping, rejection of the old passphrase,
-and no writes during transition preparation. This does not implement a live
-two-file cutover or demonstrate app-private Keychain access. The wrapper adapter
-must be reviewed against upstream format/KDF changes on dependency upgrades.
+## Retired fixes and fresh-environment scope
 
-### Removal and upgrades
+Official Holochain 0.7.2 supplies the per-cell initialization cache and source-chain
+SQL prefilters (#6060), plus the gossip hot-query rewrite and upstream
+`20261121120000_time_slice_arc_indexes` migration (#5726). The full local
+`holochain` copy is removed. The rebased data crate carries upstream SQL and
+migrations unchanged, including its deliberate omission of a warrant-location
+index. Its upstream sync-query tests cover serving/privacy, arc ranges and query
+plans.
 
-Keep this patch bounded and seek an upstream equivalent. Do not remove the patch
-merely because upstream adds a location index: verify the actual query plans and
-privacy/result regressions as well.
+The old MAP `20261116000000_gossip_location_indexes` migration and `DbKey::rewrap`
+are removed. Legacy credential wrapper preparation/cutover APIs are retired.
+The native lifecycle fixture creates its nonempty credential at provisioning and
+verifies ordinary same-version cold reopen. Fresh protected credential creation,
+retained-credential admission and installation process exclusion remain in place.
 
-Opening a retained DHT database applies SQLx migration `20261116000000`.
-A future dependency replacement must recognize that migration history/checksum,
-or provide an explicitly reviewed, non-destructive migration reconciliation.
-An unpatched binary may reject a database with an unknown migration. Do not
-remove migration records, reset a conductor or discard identities to make a
-replacement binary start. Preserve the existing migration files unchanged.
+This upgrade supports fresh environments. Persistent native startup records the
+supported runtime version before store creation and refuses unversioned or other
+version state; it never deletes or converts an existing installation. Same-version
+persistence and reopening remain supported. No cross-version DNA/Agent/Space
+identity continuity or old-store migration is claimed. Holochain's upstream
+0.7.1→0.7.2 compatibility does not establish compatibility with MAP's retired
+custom migration and credential-transition machinery.
 
-## Pinned 0.7.1 initialization/source-chain backport
-
-`holochain` and `holochain_state` are copies of the published 0.7.1 crates, with
-Lightning Rod Labs commit
-[`ff9cf800c76aebe1c84b6ec40dab6c8bc0bc78bf`](https://github.com/lightningrodlabs/holochain/commit/ff9cf800c76aebe1c84b6ec40dab6c8bc0bc78bf)
-backported from its newer development base. The data-layer portion is applied
-on top of the existing `holochain_data` fixes above, not in place of them.
-See [Holochain issue 6060](https://github.com/holochain/holochain/issues/6060).
-
-The new native runtime changes are limited to six files:
-
-- `holochain/src/conductor/cell.rs`: cache successful initialization on `Cell`,
-  checking the flag again after taking the existing initialization mutex.
-- `holochain_state/src/source_chain.rs` and `src/dht_store/reads.rs`: pass the
-  action-type and sequence filters down to the data layer. Hash-bounded queries
-  still load the chain required for traversal; final filtering remains in place.
-- `holochain_data/src/dht.rs`, `src/dht/inner/action.rs`, and
-  `src/dht/db_operations/action.rs`: apply those optional filters in SQL.
-
-The effective [backport patch](holochain-init-backport.patch) is relative to the
-published 0.7.1 crate sources, before the previously adopted data-layer fixes.
-The 0.7.1 import spelling is adapted and two hunks targeting tests absent in
-0.7.1 are omitted. Upstream source-chain prefilter regression tests are retained.
-No existing migration or key-wrapping code is changed by this backport.
-
-The three crates remain version **0.7.1**. Exact native dependency constraints and
-both workspace lockfiles prevent silently dropping the backport during resolution.
-The normalized conductor/state manifests also pin their patched state/data edges
-at `=0.7.1`. Their original published manifests are retained as `Cargo.toml.orig`.
-Registry bookkeeping and nested crate lockfiles are not vendored.
-
-Upstream crate licensing is preserved: `holochain` declares CAL-1.0 (the included
-`LICENSE` comes from upstream commit `c5f5028274c0406cb9d88d0fa48080135137fd75`);
-`holochain_state` and `holochain_data` declare Apache-2.0. Source/checksum and
-packaging provenance are recorded in [holochain-init-backport.json](holochain-init-backport.json).
-
-Matched authenticated relationship reads on the historical diagnostic base fell
-from 191.939 ms to 3.6525 ms complete-call median. The per-call outside-adapter
-residual median fell from 187.2245 ms to 1.373 ms, a 99.27% reduction.
-A complete `npm test` on that integrated historical worktree passed in
-31m 24.145s, including 95 Sweettest checks with zero failures and seven standard
-ignores. These are historical experimental results, not a claim that this
-current-main PR head has run the identical full pipeline. See the
-[evidence notes](holochain-init-evidence/README.md) for raw samples, run order,
-timing conditions, source hashes, and validation boundaries.
-
-### Removal and upgrades
-
-Prefer an official reviewed Holochain release containing equivalent initialization
-and source-chain query corrections. When upgrading, update the exact pins and
-both native patch declarations together and rerun the authenticated diagnostic,
-MAP integration suite, and native conductor/credential lifecycle tests.
-Do not discard the separate DHT migration or credential-wrapping requirements
-above when replacing these source copies. The backport adds no migration.
-
-## `kitsune2_transport_iroh` 0.5.2 — explicit gateway-discovery configuration
-
-Source: published crate 0.5.2, upstream Kitsune commit
-`bb8fa97146c169a141c1ea150e11a0090e3dc299`, `crates/transport_iroh`.
-Registry checksum: `a6f462639b92a749fac35b73345ebe407c60a53f986709abdf3edce29d656f76`.
-The published Apache-2.0 declaration is retained; `LICENSE-APACHE` supplies the
-standard license text. Registry bookkeeping and the nested lockfile are omitted.
-
-The [reviewable patch](kitsune2-port-mapping.patch) adds
-`irohTransport.enablePortMapping`, defaulting to true for upstream
-compatibility. False passes `PortmapperConfig::Disabled` to the Iroh endpoint,
-preventing UPnP/PCP/NAT-PMP gateway probes without disabling relay connectivity.
-MAP's native conductor config defaults it to false and preserves an explicit
-native opt-in for a networked experience. WebSocket mDNS remains disabled in the
-packaged backend-only profile. This is not a global offline mode.
-
-Both native workspaces select this patch; hApp/WASM dependencies are unchanged.
-Replace it when an upstream Kitsune release exposes equivalent configuration,
-retaining MAP's deferred default and rerunning native startup/network tests.
+The old [init backport patch](holochain-init-backport.patch),
+[provenance](holochain-init-backport.json) and
+[performance evidence](holochain-init-evidence/README.md) remain historical
+records. Their 0.7.1 timings and test passes are not candidate 0.7.2 results.
+See [upgrade validation](holochain-0.7.2-validation.md) for current evidence and
+remaining gates.

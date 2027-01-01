@@ -15,17 +15,17 @@ derive-new = "0.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0"
 # Holochain sweettest stack (pin as you already do)
-holochain = { version = "=0.7.1", default-features = false, features = [
+holochain = { version = "=0.7.2", default-features = false, features = [
     "sweettest",
     "wasmer-sys-cranelift",
 ] }
-holochain_state = "=0.7.1"
-holochain_data = { version = "=0.7.1", default-features = false }
+holochain_state = "=0.7.2"
+holochain_data = { version = "=0.7.2", default-features = false }
 # The preflight assertion downcasts Wasmer's source error to the exact guest error payload.
 # Holochain consumes this same crate/version transitively but does not re-export these types.
-holochain_wasmer_common = "0.0.103"
+holochain_wasmer_common = "=0.0.104"
 # Direct extern inputs include Holochain `Path`; Holochain's native prelude does not re-export it.
-hdi = "0.8"
+hdi = "=0.8.2"
 
 
 # Workaround: iroh-base-holochain (latest is 0.95.2) still hard-pins
@@ -106,7 +106,7 @@ path = "../../host/crates/map_commands_runtime"
 path = "../../shared_crates/holons_trust_channel"
 
 [dev-dependencies]
-holochain_client = "0.9"
+holochain_client = "=0.9.2"
 holochain_receptor = { path = "../../host/crates/holochain_receptor" }
 tokio = { version = "1", features = ["full"] }
 holons_validation = { path = "../../shared_crates/holons_validation" }

@@ -12,7 +12,7 @@
 [package]
 edition = "2021"
 name = "holochain_state"
-version = "0.7.1"
+version = "0.7.2"
 authors = ["Holochain Core Dev Team <devcore@holochain.org>"]
 build = false
 autolib = false
@@ -87,40 +87,40 @@ features = [
 version = "0.3.0"
 
 [dependencies.holo_hash]
-version = "^0.7.1"
+version = "^0.7.2"
 features = ["full"]
 
 [dependencies.holochain_conductor_api]
-version = "^0.7.1"
+version = "^0.7.2"
 
 [dependencies.holochain_data]
-version = "=0.7.1"
+version = "=0.7.2"
 
 [dependencies.holochain_keystore]
-version = "^0.7.1"
+version = "^0.7.2"
 
 [dependencies.holochain_nonce]
-version = "^0.7.1"
+version = "^0.7.2"
 
 [dependencies.holochain_serialized_bytes]
 version = "=0.0.57"
 
 [dependencies.holochain_state_types]
-version = "^0.7.1"
+version = "^0.7.2"
 
 [dependencies.holochain_timestamp]
-version = "^0.7.1"
+version = "^0.7.2"
 optional = true
 
 [dependencies.holochain_types]
-version = "^0.7.1"
+version = "^0.7.2"
 
 [dependencies.holochain_zome_types]
-version = "^0.7.1"
+version = "^0.7.2"
 features = ["full"]
 
 [dependencies.kitsune2_api]
-version = "0.5.1"
+version = "0.5.4"
 
 [dependencies.nanoid]
 version = "0.4"
@@ -158,7 +158,7 @@ features = ["full"]
 version = "0.1.26"
 
 [dev-dependencies.holochain_trace]
-version = "^0.7.1"
+version = "^0.7.2"
 
 [dev-dependencies.matches]
 version = "0.1.8"

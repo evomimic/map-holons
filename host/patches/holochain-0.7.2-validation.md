@@ -1,0 +1,82 @@
+# Holochain 0.7.2 upgrade validation
+
+Work on [#930](https://github.com/evomimic/map-holons/issues/930), based on
+`dc444645119cb8c22110e20d3ba13d72d5150894`. Results below refer to the working
+tree on `930-upgrade-to-holochain-072-and-retire-superseded-dependency-patches`.
+
+## Scope and reproducibility
+
+Use fresh disposable environments for candidate tests and for an independent
+patched-0.7.1 comparison. Never point these commands at a user's old installation.
+Old-store migration, credential conversion and cross-version DNA identity are
+unsupported. Fresh 0.7.2 environments must persist and reopen normally.
+
+The Holonix input is pinned to `52717b953d9df5e79fc44bfee8ba46c33b77d5bd`,
+which selects the official `holochain-0.7.2`, Kitsune `v0.5.4` and Lair `v0.9.0`
+sources. The shell explicitly selects Rust 1.96.1 and the WASM target, matching
+Holochain's release toolchain; Holonix's own default Rust 1.95 remains a tool
+input, not the selected application compiler. Keep all committed lockfiles when
+reproducing the checks; broad upstream semver ranges otherwise permit later releases.
+
+The three retained patch source deltas and registry provenance are linked from
+[README.md](README.md). Generated schema imports have not been hand edited.
+The benchmark's historical 0.7.1 numbers are not candidate results.
+
+## Completed checks
+
+- Rust 1.96.1 installed with `wasm32-unknown-unknown`, rustfmt and clippy.
+- `npm run check -w map-happ`: passed for the whole WASM workspace, including probes.
+- `npm run fmt:check`: passed across host, hApp and Sweettest.
+- `npm run web:typecheck`: passed.
+- Native runtime library: 20 tests passed, including custody creation/reuse/denial,
+  unsupported-version preservation, installation exclusion, native coordinator
+  upgrade/restart and denial of saved external interfaces.
+- Conductor-state suite: nine tests passed, including concurrent updates, atomic
+  init-properties/state writes and rollback after closure/init-properties errors.
+  The disposable published-source harness restores the path-only `fixt` and
+  `holochain_wasm_test_utils` test dependencies omitted from the crate archive.
+- Data sync-query suite: 16 tests passed, including serving/privacy, warrants,
+  wrapping/singleton/u32 endpoint arcs, empty/time bounds, index query plans and
+  fresh upstream migration selection. Ran an exact-source disposable copy because
+  Cargo does not enable dependency-package test features from the MAP workspace.
+- Both native locked dependency trees select state/data 0.7.2 and transport 0.5.4
+  from the retained paths, official conductor 0.7.2 and registry portmapper 0.19.3;
+  see [resolution evidence](holochain-0.7.2-resolutions.txt).
+- File-backed WAL state/nonce concurrency regression: passed on the rebased 0.7.2 pair
+  (one test; competing writer refused, state committed, later nonce write succeeded).
+- `npm run web:test`: 74 files / 569 tests passed; one file / one test skipped.
+- DevDocs Core MkDocs build: passed, with existing cross-portal links/anchors reported.
+- Published patch comparison: only data `src/handles.rs`, state `src/conductor.rs`
+  and transport `src/lib.rs` differ in runtime source from the downloaded release crates.
+  A sync-query unit regression additionally exercises endpoint/migration cases.
+  State's data manifest edge is additionally pinned to `=0.7.2`.
+
+## Remaining validation before merge
+
+- Fresh native bootstrap, ordinary Commit/read/association persistence and cold restarts.
+- Real transport startup, no gateway-discovery probes under default/explicit
+  Sweettest opt-out, loopback relay connectivity and native opt-in wiring.
+- Production/probe packaging and `npm run check:happ-artifacts`.
+- Complete `npm run check`, `npm run build`, applicable feature builds, light suite,
+  all required heavy shards and packaged Welcome/Space Navigator smoke on fresh state.
+- Matched candidate/baseline performance runs after builds finish, with source and
+  artifact hashes, samples, cache conditions and timing boundaries recorded.
+
+Native validation uses an isolated artifact directory when another build owns
+Cargo's ordinary target lock. No benchmark timing should be taken while builds
+or unrelated workloads compete for the host.
+
+
+## Local environment limits
+
+`npm run deps:check` reports that the existing npm installation fingerprint does
+not match the checkout. This upgrade changes no npm manifests or npm lockfile.
+Focused web typechecking/tests ran with the installed matching arm64 runtime;
+that does not substitute for the full clean-install light/heavy CI pipelines.
+The pinned Nix shell needs to realize its release tools before local packaging.
+Signed-package Keychain assurance remains a separate security obligation; the
+unsigned engineering tests do not establish positive app-private Keychain access.
+
+The legacy `tests/tryorama` scaffold is not a root npm workspace or part of the
+current Sweettest validation pipeline; its pre-0.7 dependency pins are not a
+supported candidate test result. The active Rust client is pinned to 0.9.2.

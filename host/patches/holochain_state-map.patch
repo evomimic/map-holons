@@ -1,0 +1,13 @@
+--- a/src/conductor.rs
++++ b/src/conductor.rs
+@@ -188,7 +188,9 @@
+         E: From<StateMutationError>,
+     {
+         let _guard = self.update_lock.lock().await;
+-        let mut tx = self.db.begin().await.map_err(StateMutationError::from)?;
++        // Nonce writes bypass update_lock. Reserve the writer before reading so
++        // a competing write cannot invalidate this transaction's snapshot.
++        let mut tx = self.db.begin_immediate().await.map_err(StateMutationError::from)?;
+         let current = load_rows_in_tx(tx.as_mut())
+             .await
+             .map_err(StateMutationError::from)?

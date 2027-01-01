@@ -9,6 +9,41 @@ use holochain_types::web_app::WebAppBundle;
 use mr_bundle::error::MrBundleError;
 use zip::result::ZipError;
 
+const RUNTIME_VERSION: &str = "holochain-0.7.2\n";
+const RUNTIME_VERSION_FILE: &str = ".map-runtime-version";
+
+/// Admit fresh installations or reopen state created by this supported runtime.
+/// Call while holding the installation lease, before opening any stores.
+pub(crate) fn ensure_runtime_version(root: &std::path::Path) -> crate::Result<()> {
+    let marker = root.join(RUNTIME_VERSION_FILE);
+    match marker.symlink_metadata() {
+        Ok(metadata) => {
+            if !metadata.is_file()
+                || metadata.file_type().is_symlink()
+                || fs::read(&marker)? != RUNTIME_VERSION.as_bytes()
+            {
+                return Err(crate::Error::IncompatibleEnvironment(
+                    "Unsupported installation version; select a fresh environment".into(),
+                ));
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            for entry in root.read_dir()? {
+                if entry?.file_name() != ".native-runtime.lock" {
+                    return Err(crate::Error::IncompatibleEnvironment(
+                        "Existing unversioned installation is unsupported; select a fresh environment".into(),
+                    ));
+                }
+            }
+            let mut file = fs::OpenOptions::new().write(true).create_new(true).open(marker)?;
+            file.write_all(RUNTIME_VERSION.as_bytes())?;
+            file.sync_all()?;
+        }
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
+}
+
 #[derive(Clone)]
 pub struct FileSystem {
     pub app_data_dir: PathBuf,
@@ -319,4 +354,42 @@ pub fn unzip_file(reader: std::fs::File, outpath: PathBuf) -> Result<(), FileSys
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod runtime_version_tests {
+    use super::*;
+
+    #[test]
+    fn fresh_installation_and_same_version_reopen_preserve_content() {
+        let root = std::env::temp_dir().join(format!("map-runtime-version-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join(".native-runtime.lock"), b"").unwrap();
+        ensure_runtime_version(&root).unwrap();
+        fs::write(root.join("retained-content"), b"keep").unwrap();
+        ensure_runtime_version(&root).unwrap();
+        assert_eq!(fs::read(root.join("retained-content")).unwrap(), b"keep");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn existing_or_unknown_state_is_rejected_without_reset() {
+        let root =
+            std::env::temp_dir().join(format!("map-runtime-unsupported-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("retained-content"), b"keep").unwrap();
+        assert!(matches!(
+            ensure_runtime_version(&root),
+            Err(crate::Error::IncompatibleEnvironment(_))
+        ));
+        assert!(!root.join(RUNTIME_VERSION_FILE).exists());
+        fs::write(root.join(RUNTIME_VERSION_FILE), b"holochain-0.7.1\n").unwrap();
+        assert!(matches!(
+            ensure_runtime_version(&root),
+            Err(crate::Error::IncompatibleEnvironment(_))
+        ));
+        assert_eq!(fs::read(root.join("retained-content")).unwrap(), b"keep");
+        assert_eq!(fs::read(root.join(RUNTIME_VERSION_FILE)).unwrap(), b"holochain-0.7.1\n");
+        fs::remove_dir_all(root).unwrap();
+    }
 }

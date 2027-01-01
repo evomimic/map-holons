@@ -30,7 +30,7 @@ holon_dance_builders = { path = "../shared_crates/holon_dance_builders" }
 pvl_validation = { path = "../shared_crates/pvl_validation" }
 json_schema_validation = { path = "../shared_crates/json_schema_validation" }
 
-holochain_client = "0.9"
+holochain_client = "=0.9.2"
 tauri = { version = "2", features = ["macros"] }
 tauri-build = "2"
 tauri-plugin-fs = "2"
@@ -65,6 +65,5 @@ opt-level = "z"
 # Native-only dependency patches; see patches/README.md.
 [patch.crates-io]
 kitsune2_transport_iroh = { path = "patches/kitsune2_transport_iroh" }
-holochain = { path = "patches/holochain" }
 holochain_state = { path = "patches/holochain_state" }
 holochain_data = { path = "patches/holochain_data" }

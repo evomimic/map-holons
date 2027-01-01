@@ -1,0 +1,67 @@
+--- a/src/handles.rs
++++ b/src/handles.rs
+@@ -127,7 +127,18 @@
+     /// [`TxWrite::rollback`] to discard them; dropping without
+     /// committing rolls back.
+     pub async fn begin(&self) -> sqlx::Result<TxWrite<I>> {
+-        let tx = self.pool().begin().await?;
++        self.begin_with("BEGIN").await
++    }
++
++    /// Reserve SQLite's writer before reading a snapshot that will be modified.
++    /// This prevents another writer from invalidating that snapshot before its
++    /// first write, which cannot be recovered by SQLite's busy timeout.
++    pub async fn begin_immediate(&self) -> sqlx::Result<TxWrite<I>> {
++        self.begin_with("BEGIN IMMEDIATE").await
++    }
++
++    async fn begin_with(&self, statement: &'static str) -> sqlx::Result<TxWrite<I>> {
++        let tx = self.pool().begin_with(statement).await?;
+         Ok(TxWrite {
+             inner: TxRead::new(tx, self.0.identifier.clone()),
+             start: std::time::Instant::now(),
+--- a/src/dht/inner/sync_queries.rs
++++ b/src/dht/inner/sync_queries.rs
+@@ -1998,4 +1998,41 @@
+         assert!(plan.contains("ChainOp_storage_center_loc"), "plan: {plan}");
+         assert!(!plan.contains("SCAN ChainOp"), "plan: {plan}");
+     }
+-}
++
++    #[tokio::test]
++    async fn time_slice_u32_singletons_and_empty_ranges_use_fresh_upstream_schema() {
++        let db = test_open_db(dht_id()).await.unwrap();
++        let low = seed_op_at(db.pool(), 41, STORE_RECORD, 0, 100, 0).await;
++        let high = seed_op_at(db.pool(), 42, STORE_RECORD, 0, 200, u32::MAX).await;
++        for (arc, expected, earliest) in [
++            (ArcBounds { start: 0, end: 0 }, vec![low.clone()], Some(100)),
++            (ArcBounds { start: u32::MAX, end: u32::MAX }, vec![high.clone()], Some(200)),
++            (ArcBounds { start: u32::MAX, end: 0 }, vec![low, high], Some(100)),
++            (ArcBounds { start: 1, end: u32::MAX - 1 }, vec![], None),
++        ] {
++            let actual: std::collections::BTreeSet<_> =
++                op_hashes_in_time_slice(db.pool(), arc, 0, i64::MAX)
++                    .await
++                    .unwrap()
++                    .into_iter()
++                    .map(|row| row.hash)
++                    .collect();
++            assert_eq!(actual, expected.into_iter().collect());
++            assert_eq!(earliest_authored_timestamp_in_arc(db.pool(), arc).await.unwrap(), earliest);
++        }
++        let high_arc = ArcBounds { start: u32::MAX, end: u32::MAX };
++        assert!(op_hashes_in_time_slice(db.pool(), high_arc, 0, 200).await.unwrap().is_empty());
++        assert_eq!(op_hashes_in_time_slice(db.pool(), high_arc, 200, 201).await.unwrap().len(), 1);
++        assert!(op_hashes_in_time_slice(db.pool(), high_arc, 201, i64::MAX)
++            .await
++            .unwrap()
++            .is_empty());
++        let versions: Vec<i64> =
++            sqlx::query_scalar("SELECT version FROM _sqlx_migrations WHERE success = 1")
++                .fetch_all(db.pool())
++                .await
++                .unwrap();
++        assert!(versions.contains(&20261121120000));
++        assert!(!versions.contains(&20261116000000));
++    }
++}

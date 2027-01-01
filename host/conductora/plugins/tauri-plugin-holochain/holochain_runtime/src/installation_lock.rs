@@ -1,11 +1,11 @@
-//! Process exclusion for the supported native runtime and offline credential cutover.
+//! Process exclusion for the supported native runtime.
 use std::{
     fs::{File, OpenOptions},
     path::Path,
     sync::Mutex,
 };
 
-/// Advisory exclusion shared by current native runtimes and offline tooling.
+/// Advisory exclusion shared by current native runtimes.
 /// Older binaries and independently opened database handles must be stopped separately.
 pub(crate) struct InstallationLease(File);
 

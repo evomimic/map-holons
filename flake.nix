@@ -2,7 +2,8 @@
   description = "Flake for Holochain app development with rust client and nodejs";
 
   inputs = {
-    holonix.url = "github:holochain/holonix?ref=main-0.7";
+    # Release-era Holonix pins Holochain 0.7.2, Kitsune 0.5.4 and Lair 0.9.0.
+    holonix.url = "github:holochain/holonix/52717b953d9df5e79fc44bfee8ba46c33b77d5bd";
 
     nixpkgs.follows = "holonix/nixpkgs";
     flake-parts.follows = "holonix/flake-parts";
@@ -10,7 +11,13 @@
 
   outputs = inputs@{ flake-parts, ... }: flake-parts.lib.mkFlake { inherit inputs; } {
     systems = builtins.attrNames inputs.holonix.devShells;
-    perSystem = { inputs', pkgs, ... }: {
+    perSystem = { inputs', pkgs, ... }: let
+      # Holonix's release revision still defaults to 1.95; match the conductor tag.
+      releaseRust = (pkgs.extend (import inputs.holonix.inputs.rust-overlay)).rust-bin.stable."1.96.1".minimal.override {
+        extensions = [ "rustfmt" "clippy" ];
+        targets = [ "wasm32-unknown-unknown" ];
+      };
+    in {
       formatter = pkgs.nixpkgs-fmt;
 
         devShells.default = pkgs.mkShell {
@@ -43,6 +50,7 @@
           ];
 
           packages = with pkgs; [
+            releaseRust
             nodejs_24
             binaryen
             cargo-nextest # Per-test timing and hang timeouts for the CI heavy tier (.config/nextest.toml)

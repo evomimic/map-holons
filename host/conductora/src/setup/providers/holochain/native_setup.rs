@@ -327,8 +327,8 @@ mod tests {
         };
         let loads = Arc::new(AtomicUsize::new(0));
         let discoveries = Arc::new(AtomicUsize::new(0));
-        let conductor =
-            HolochainRuntime::launch(vec_to_locked(vec![]), configuration()).await.unwrap();
+        let protected = vec_to_locked(vec![8; 32]);
+        let conductor = HolochainRuntime::launch(protected.clone(), configuration()).await.unwrap();
         assert!(conductor.conductor_handle.get_arbitrary_admin_websocket_port().is_none());
         assert!(conductor.conductor_handle.list_app_interfaces().await.unwrap().is_empty());
         assert!(conductor.admin_websocket().await.is_err());
@@ -724,26 +724,7 @@ mod tests {
         conductor.shutdown().await.unwrap();
         drop(conductor);
 
-        // Only this test-owned installation is changed. Production cutover's
-        // authenticated roll-forward/fault cases are tested in credential_custody.
-        std::fs::write(root.join(".credential-cutover"), b"interrupted fixture").unwrap();
-        assert!(HolochainRuntime::launch(vec_to_locked(vec![]), configuration()).await.is_err());
-        std::fs::remove_file(root.join(".credential-cutover")).unwrap();
-        let protected = vec_to_locked(vec![8; 32]);
-        let wrappers = tauri_plugin_holochain::credential_custody::prepare_passphrase_transition(
-            &root,
-            vec_to_locked(vec![]),
-            protected.clone(),
-        )
-        .await
-        .unwrap();
-        std::fs::write(
-            root.join("keystore/lair-keystore-config.yaml"),
-            wrappers.lair_configuration,
-        )
-        .unwrap();
-        std::fs::write(root.join("conductor/databases/db.key"), wrappers.database_key_file)
-            .unwrap();
+        // Reopen the installation with the credential used at fresh provisioning.
         assert!(HolochainRuntime::launch(vec_to_locked(vec![]), configuration()).await.is_err());
         let conductor = HolochainRuntime::launch(protected.clone(), configuration()).await.unwrap();
         let caller = initialize_app(&conductor, "map_holons", &happ).await.unwrap();
