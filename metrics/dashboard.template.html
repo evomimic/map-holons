@@ -1,0 +1,96 @@
+<div id="map-metrics-dashboard">
+  <style>
+    #map-metrics-dashboard { display: grid; gap: 24px; color: var(--foreground, CanvasText); font-family: var(--font-sans, system-ui, sans-serif); }
+    #map-metrics-dashboard header { padding-inline-end: 90px; }
+    #map-metrics-dashboard h2 { font-size: 24px; letter-spacing: -.035em; }
+    #map-metrics-dashboard h3 { font-size: 16px; }
+    #map-metrics-dashboard .eyebrow { font-size: 11px; letter-spacing: .15em; text-transform: uppercase; color: var(--muted-foreground, GrayText); }
+    #map-metrics-dashboard .section { display: grid; gap: 12px; }
+    #map-metrics-dashboard footer { font-size: 11px; color: var(--muted-foreground, GrayText); overflow-wrap: anywhere; }
+    #map-metrics-dashboard .note { color: var(--muted-foreground, GrayText); font-size: 12px; }
+  </style>
+
+  <header class="section">
+    <span class="eyebrow">Memetic Activation Platform</span>
+    <h2>How big is the MAP?</h2>
+    <span class="note">Repository snapshot · authored types first</span>
+  </header>
+
+  <div class="viz-grid">
+    <div class="card viz-stat">
+      <div>Authored types</div>
+      <div class="viz-stat-value">__TYPE_TOTAL__</div>
+      <div class="note">__TEST_TYPES__ test-only types excluded</div>
+    </div>
+    <div class="card viz-stat">
+      <div>Schema packages</div>
+      <div class="viz-stat-value">__PACKAGE_TOTAL__</div>
+      <div class="note">__TDL_FILES__ authored TDL files</div>
+    </div>
+    <div class="card viz-stat">
+      <div>Authored code lines</div>
+      <div class="viz-stat-value">__AUTHORED_LINES__</div>
+      <div class="note">Excludes comment-only and blank lines</div>
+    </div>
+  </div>
+
+  <section class="section" aria-labelledby="map-types-heading">
+    <h3 id="map-types-heading">Type system</h3>
+    <div id="map-metrics-type-chart" data-visualize-await-ready></div>
+    <table class="table table-sm sr-only">
+      <caption>Authored types by family</caption>
+      <thead><tr><th>Family</th><th>Types</th></tr></thead>
+      <tbody>
+        <tr><td>Relationship types</td><td>__RELATIONSHIP_TYPES__</td></tr>
+        <tr><td>Holon types</td><td>__HOLON_TYPES__</td></tr>
+        <tr><td>Property types</td><td>__PROPERTY_TYPES__</td></tr>
+        <tr><td>Value types</td><td>__VALUE_TYPES__</td></tr>
+        <tr><td>Descriptor root</td><td>__ROOT_TYPES__</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="viz-grid">
+    <section class="section" aria-labelledby="map-source-heading">
+      <h3 id="map-source-heading">Code footprint</h3>
+      <table class="table table-sm">
+        <thead><tr><th>Category</th><th class="text-end">Code lines</th></tr></thead>
+        <tbody>
+          <tr><td>Authored code &amp; tooling</td><td class="text-end">__AUTHORED_LINES__</td></tr>
+          <tr><td>Tests &amp; harnesses</td><td class="text-end">__TEST_LINES__</td></tr>
+          <tr><td>Generated code</td><td class="text-end">__GENERATED_LINES__</td></tr>
+          <tr><td>Third-party patch trees</td><td class="text-end">__PATCH_LINES__</td></tr>
+        </tbody>
+      </table>
+      <span class="note">Excludes comments, blanks, TDL, and generated JSON</span>
+    </section>
+    <section class="section" aria-labelledby="map-packages-heading">
+      <h3 id="map-packages-heading">Largest schema packages</h3>
+      <table class="table table-sm">
+        <thead><tr><th>Package</th><th class="text-end">Types</th></tr></thead>
+        <tbody>__PACKAGE_ROWS__</tbody>
+      </table>
+      <span class="note">Authored types · five largest packages</span>
+    </section>
+  </div>
+
+  <footer>Base __BASE_COMMIT__ · working-tree snapshot · inventory __INVENTORY_HASH__</footer>
+  <script id="map-metrics-data" type="application/json">__MAP_METRICS__</script>
+  <script type="module">
+    import * as Plot from "https://persistent.oaistatic.com/plugins/visualize/charts/1.13.7/plot.js";
+    const root = document.getElementById("map-metrics-dashboard");
+    const rows = JSON.parse(root.querySelector("#map-metrics-data").textContent);
+    const host = root.querySelector("#map-metrics-type-chart");
+    Plot.mount(host, {
+      height: 210,
+      marginLeft: 135,
+      marginRight: 45,
+      x: { axis: null, domain: [0, Math.max(...rows.map(row => row.count)) * 1.14] },
+      y: { label: null, domain: rows.map(row => row.family), tickSize: 0 },
+      marks: [
+        Plot.barX(rows, { x: "count", y: "family", fill: "var(--viz-series-1)", tip: true }),
+        Plot.text(rows, { x: "count", y: "family", text: row => row.count.toLocaleString(), textAnchor: "start", dx: 8 })
+      ]
+    });
+  </script>
+</div>
