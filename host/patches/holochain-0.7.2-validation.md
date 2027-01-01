@@ -92,20 +92,54 @@ Targeted follow-up validation passed:
 - Repository formatting and Core DevDocs build (existing link/anchor warnings).
 
 The maintainer reported successful npm installation/tests and passing upgrade CI
-before this follow-up. Packaged startup verification remains pending on the new
-code. No user environment was reset during these checks. No benchmark was started;
-performance captures remain paused until the maintainer finishes startup testing.
+before this follow-up. The maintainer subsequently confirmed that Reset and restart succeeds and opens
+Space Navigator. No user environment was reset by the automated checks.
+Performance captures were then completed as recorded below.
+
+## Performance capture — 2027-01-01
+
+The maintainer confirmed packaged reset and Space Navigator entry before authorizing
+benchmark capture. Candidate source is `67264ac41f2994f25a92672b0c4e8c4f126285b1`;
+the fresh same-Mac control is pre-upgrade `dc444645119cb8c22110e20d3ba13d72d5150894`.
+Both use identical generated inputs and workload source: five processes × six
+Commits per workload and three profiled bootstrap processes. All 120 timed Commits
+and six bootstrap runs pass their assertions. No timed sample was discarded.
+
+| Median | Patched 0.7.1 | 0.7.2 | Change |
+| --- | ---: | ---: | ---: |
+| Ordinary repeated host Commit | 398.378 ms | 420.168 ms | +5.5% |
+| Registry-restored repeated host Commit | 483.372 ms | 505.943 ms | +4.7% |
+| Profiled Sweettest bootstrap | 99.490 s | 75.528 s | −24.1% |
+
+First host-command medians increase 11.1% and 8.9%, respectively. Selected
+package-discovery work counts, one candidate and eight SmartLink writes per Commit
+match. Paired outside-adapter residual medians are 24.254 → 26.103 ms (ordinary)
+and 83.675 → 87.721 ms (registry-restored); these are per-call differences, not
+subtractions of separately calculated component medians or CPU attribution.
+
+This is the complete upgrade configuration comparison, including Rust 1.95 →
+1.96.1 and the test harness's explicit port-mapping opt-out. Runs are sequential,
+not interleaved; thermal/background activity was not experimentally controlled.
+The bootstrap driver's legacy metadata label is preserved, with actual 822-v3
+probes separately recorded. No production/UI latency claim follows from these
+profiled harness measurements. The approximately 5% repeated-Commit increases
+require review before declaring performance non-regression.
+
+Full measurements, artifact/source/input hashes, first/repeated ranges, per-run
+medians, correctness counters, reproduction commands and the historical December
+comparison are in the [DevDocs evidence](https://github.com/memetic-activation-platform/map-dev-docs/tree/2cf185577ce2ffd0e143eae3ecdadfb015be8396/docs/core/performance/evidence/2027-01-01-holochain-072).
+Ordinary non-profiling hApp artifacts were restored after capture.
 
 ## Remaining validation before merge
 
-- Fresh native bootstrap, ordinary Commit/read/association persistence and cold restarts.
+- Packaged Commit/read/association persistence and full cold-process restart smoke.
 - Real transport startup, no gateway-discovery probes under default/explicit
   Sweettest opt-out, loopback relay connectivity and native opt-in wiring.
 - Production/probe packaging and `npm run check:happ-artifacts`.
 - Complete `npm run check`, `npm run build`, applicable feature builds, light suite,
   all required heavy shards and packaged Welcome/Space Navigator smoke on fresh state.
-- Matched candidate/baseline performance runs after builds finish, with source and
-  artifact hashes, samples, cache conditions and timing boundaries recorded.
+- Review or investigate the observed approximately 5% repeated-Commit median
+  increases in the same-Mac upgrade comparison before accepting the performance gate.
 
 Native validation uses an isolated artifact directory when another build owns
 Cargo's ordinary target lock. No benchmark timing should be taken while builds
