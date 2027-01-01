@@ -32,7 +32,7 @@ SPDX-License-Identifier: CAL-1.0
 
 ## Environment Setup
 
-> PREREQUISITE: set up the [holochain development environment](https://developer.holochain.org/docs/install/).
+> PREREQUISITE: set up the [holochain development environment](https://developer.holochain.org/get-started/).
 
 Enter the nix shell by running this in the root folder of the repository:
 
@@ -42,6 +42,33 @@ npm ci
 ```
 
 **Run all the other instructions in this README from inside this nix shell, otherwise they won't work**.
+
+The shell downloads checksum-pinned upstream Holochain 0.7.2 tools from the
+[official release](https://github.com/holochain/holochain/releases/tag/holochain-0.7.2).
+The URLs and published hashes are recorded in `nix/holochain-tools.json` for
+Apple Silicon macOS, x86_64 Linux and aarch64 Linux. The bootstrap server asset
+includes Iroh relay support. Linux binaries receive the Nix ELF interpreter/library
+paths during installation. The pinned Holonix scaffolder and inspection script
+remain available; application compilation uses Rust 1.96.1 with the WASM target.
+
+Verify the actual tools without starting a conductor:
+
+```bash
+nix develop --command bash scripts/check-holochain-tools.sh
+```
+
+`nix build .#holochain-tools --dry-run` previews the standalone tool installation.
+It should fetch release assets and install binaries, rather than build Holochain
+or its Rust dependencies. The pinned release-era Holonix Holochain conductor and CLI derivations are
+missing from the public cache on macOS and Linux; a working cache configuration
+alone cannot supply those exact outputs. Do not rerun the Holochain setup script
+or change system cache keys to address this case.
+
+The development tools are standard upstream executables. MAP's embedded conductor
+and Sweettests still compile the Rust dependencies and retained patches listed in
+`host/patches/README.md`. `npm run clean` removes local Cargo artifacts, so the next
+MAP build recompiles them; it does not remove downloaded tools from the Nix store.
+
 
 `npm run deps:check` verifies that installed packages still match the root workspace manifests and lockfile. It runs
 automatically before `npm start`. Script-only and descriptive manifest edits do not require reinstalling dependencies. `npm start` (and the `start:*` variants) also refuses to run outside `nix develop`;

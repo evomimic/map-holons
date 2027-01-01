@@ -35,6 +35,9 @@ jobs:
         with:
           name: holochain-ci
 
+      - name: Verify pinned Holochain tools
+        run: nix develop --command bash scripts/check-holochain-tools.sh
+
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: light

@@ -11,17 +11,26 @@
 
   outputs = inputs@{ flake-parts, ... }: flake-parts.lib.mkFlake { inherit inputs; } {
     systems = builtins.attrNames inputs.holonix.devShells;
-    perSystem = { inputs', pkgs, ... }: let
+    perSystem = { inputs', pkgs, system, ... }: let
       # Holonix's release revision still defaults to 1.95; match the conductor tag.
       releaseRust = (pkgs.extend (import inputs.holonix.inputs.rust-overlay)).rust-bin.stable."1.96.1".minimal.override {
         extensions = [ "rustfmt" "clippy" ];
         targets = [ "wasm32-unknown-unknown" ];
       };
+      # Release assets avoid compiling tools missing from the Holonix cache.
+      releaseTools = import ./nix/holochain-tools.nix { inherit pkgs system; };
+      shellTools = (builtins.attrValues releaseTools) ++ [
+        inputs'.holonix.packages.hc-scaffold
+        inputs'.holonix.packages.hn-introspect
+      ];
     in {
+      packages.holochain-tools = pkgs.symlinkJoin {
+        name = "map-holochain-tools-0.7.2";
+        paths = shellTools;
+      };
       formatter = pkgs.nixpkgs-fmt;
 
         devShells.default = pkgs.mkShell {
-          inputsFrom = [ inputs'.holonix.devShells.default ];
 
           # 1. Tools needed at build time (running the build)
           nativeBuildInputs = [
@@ -54,7 +63,7 @@
             nodejs_24
             binaryen
             cargo-nextest # Per-test timing and hang timeouts for the CI heavy tier (.config/nextest.toml)
-          ];
+          ] ++ shellTools;
 
           # Env vars
           LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";

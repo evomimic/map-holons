@@ -25,6 +25,13 @@ The benchmark's historical 0.7.1 numbers are not candidate results.
 ## Completed checks
 
 - Rust 1.96.1 installed with `wasm32-unknown-unknown`, rustfmt and clippy.
+- Revised `nix develop` starts with official checksum-pinned release tools and
+  passes `bash scripts/check-holochain-tools.sh` on aarch64 macOS: Holochain, hc
+  and hcterm 0.7.2; Lair 0.9.0; Kitsune 0.5.4; scaffold 0.700.1; Rust 1.96.1.
+  Native and x86_64 Linux dry-run plans contain download/install derivations,
+  with no Holochain/Cargo compilation. Linux asset hashes and ELF dependencies
+  were inspected; Linux execution
+  is checked by the added CI smoke step.
 - `npm run check -w map-happ`: passed for the whole WASM workspace, including probes.
 - `npm run fmt:check`: passed across host, hApp and Sweettest.
 - `npm run web:typecheck`: passed.
@@ -73,7 +80,10 @@ or unrelated workloads compete for the host.
 not match the checkout. This upgrade changes no npm manifests or npm lockfile.
 Focused web typechecking/tests ran with the installed matching arm64 runtime;
 that does not substitute for the full clean-install light/heavy CI pipelines.
-The pinned Nix shell needs to realize its release tools before local packaging.
+The shell now installs checksum-pinned official release executables; its original
+Holonix source-built tool outputs are absent from the public binary cache. Nix
+cache access itself succeeds through Nix's client. Raw HTTP probes returning 403
+were not evidence of a broken local cache configuration. See the README tool check.
 Signed-package Keychain assurance remains a separate security obligation; the
 unsigned engineering tests do not establish positive app-private Keychain access.
 

@@ -1,0 +1,102 @@
+{
+  "release": "holochain-0.7.2",
+  "source": "https://github.com/holochain/holochain/releases/tag/holochain-0.7.2",
+  "platforms": {
+    "aarch64-darwin": {
+      "hc": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/hc-aarch64-apple-darwin",
+        "sha256": "6d3505414eefae34e845a676ba0c662edf9dad13dc446f53148d61edebe8d33b",
+        "version": "0.7.2",
+        "binary": "hc"
+      },
+      "holochain": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/holochain-aarch64-apple-darwin",
+        "sha256": "aa9399112826bf734875572b990d2f66e74eafe4118a0290936c753ed5a8be79",
+        "version": "0.7.2",
+        "binary": "holochain"
+      },
+      "hcterm": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/hcterm-aarch64-apple-darwin",
+        "sha256": "c77eaaf9b0d66198cf56927394b7b1bb0964d457168a558a91598c8be1250b14",
+        "version": "0.7.2",
+        "binary": "hcterm"
+      },
+      "lair-keystore": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/lair-keystore-aarch64-apple-darwin",
+        "sha256": "876522fb26869a08c0e3a9b8c94286c11ddabdef7732bb4815e42d2549e44159",
+        "version": "0.9.0",
+        "binary": "lair-keystore"
+      },
+      "bootstrap-srv": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/kitsune2-bootstrap-srv-iroh-relay-aarch64-apple-darwin",
+        "sha256": "c036e45326f01bff83e0ae1472728b584e6a49b690176df6e1a8b65e7dccdcf1",
+        "version": "0.5.4",
+        "binary": "kitsune2-bootstrap-srv"
+      }
+    },
+    "aarch64-linux": {
+      "hc": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/hc-aarch64-unknown-linux-gnu",
+        "sha256": "1d51ae14a7439be0f4798b1d1fd27028250bb915620bf6e3586bd31b8f511454",
+        "version": "0.7.2",
+        "binary": "hc"
+      },
+      "holochain": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/holochain-aarch64-unknown-linux-gnu",
+        "sha256": "99faf5ef94a92688ec376ef943dff065fdbe16194dc5784bfe3cbc38e081d5fe",
+        "version": "0.7.2",
+        "binary": "holochain"
+      },
+      "hcterm": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/hcterm-aarch64-unknown-linux-gnu",
+        "sha256": "b50883858afb8d89f1cb1c36b6f10eab5c3cf79b79fe50a0369863fbca9d910d",
+        "version": "0.7.2",
+        "binary": "hcterm"
+      },
+      "lair-keystore": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/lair-keystore-aarch64-unknown-linux-gnu",
+        "sha256": "a2d0a171752508b3598a8a7511d36a6f69826e688192c8412a201374ddc0dca4",
+        "version": "0.9.0",
+        "binary": "lair-keystore"
+      },
+      "bootstrap-srv": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/kitsune2-bootstrap-srv-iroh-relay-aarch64-unknown-linux-gnu",
+        "sha256": "fd3406f13e421a18b03cabe1ed347467f84180cbe481625cd1d9b06e3c8f30eb",
+        "version": "0.5.4",
+        "binary": "kitsune2-bootstrap-srv"
+      }
+    },
+    "x86_64-linux": {
+      "hc": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/hc-x86_64-unknown-linux-gnu",
+        "sha256": "52af35d1d68ebe40b15af8ae998b0a2dc50bd3bb488451b609d48587a68171bb",
+        "version": "0.7.2",
+        "binary": "hc"
+      },
+      "holochain": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/holochain-x86_64-unknown-linux-gnu",
+        "sha256": "7db9c857fe06beae6eb81491bfbbd2f09aa1c8d540f86b8fe78d2bfc29acc3c2",
+        "version": "0.7.2",
+        "binary": "holochain"
+      },
+      "hcterm": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/hcterm-x86_64-unknown-linux-gnu",
+        "sha256": "0574d13c1ae053279ae978c1607a9a00dd86722877fb3c9ee748179ad70256c2",
+        "version": "0.7.2",
+        "binary": "hcterm"
+      },
+      "lair-keystore": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/lair-keystore-x86_64-unknown-linux-gnu",
+        "sha256": "1726e5a1c5061779cfc11a1cb2b3348456b72b94af38fd357ffb07c275ec0496",
+        "version": "0.9.0",
+        "binary": "lair-keystore"
+      },
+      "bootstrap-srv": {
+        "url": "https://github.com/holochain/holochain/releases/download/holochain-0.7.2/kitsune2-bootstrap-srv-iroh-relay-x86_64-unknown-linux-gnu",
+        "sha256": "c235d6e4af1a056f164541443964d4e9bb9a01a6399f203d014c2e0ab6721fa4",
+        "version": "0.5.4",
+        "binary": "kitsune2-bootstrap-srv"
+      }
+    }
+  }
+}
