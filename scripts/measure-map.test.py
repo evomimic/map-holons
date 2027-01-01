@@ -13,6 +13,15 @@ spec.loader.exec_module(metrics)
 
 
 class MetricsTests(unittest.TestCase):
+    def test_historical_archive_is_idempotent_and_refuses_replacement(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / 'snapshots/exit.json'
+            metrics.write_archive(path, '{"count": 1}\n')
+            metrics.write_archive(path, '{"count": 1}\n')
+            with self.assertRaises(ValueError):
+                metrics.write_archive(path, '{"count": 2}\n')
+            self.assertEqual(path.read_text(), '{"count": 1}\n')
+
     @unittest.skipUnless(shutil.which('cloc'), 'cloc is needed for the counter boundary test')
     def test_source_counter_excludes_test_padding_and_preserves_inputs(self):
         rust = ('// Production documentation\n'

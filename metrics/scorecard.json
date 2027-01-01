@@ -1,5 +1,5 @@
 {
-  "base_commit": "dc444645119cb8c22110e20d3ba13d72d5150894",
+  "base_commit": "abf4abfe7a65116e9c4dd08228d9b39e61649d10",
   "files": [
     {
       "bytes": 10022,
@@ -26086,20 +26086,20 @@
       "test_ranges": []
     },
     {
-      "bytes": 11464,
+      "bytes": 12712,
       "category": "support",
       "kind": "documentation",
       "line_counts": {
-        "support": 175
+        "support": 194
       },
       "path": "metrics/README.md",
       "reason": "documentation, configuration, data, or binary asset",
-      "sha256": "1d78b0c693d228a2f9e189367bad53ac9cb967aa58bdc32cd5035b6308ae1e10",
+      "sha256": "b13757d2c9b70e22876ad80fdd8e7eb3b76a5810e7ab5d6cc09818e484506547",
       "subsystem": "metrics",
       "test_ranges": []
     },
     {
-      "bytes": 4623,
+      "bytes": 4622,
       "category": "authored",
       "kind": "source",
       "line_counts": {
@@ -26107,7 +26107,7 @@
       },
       "path": "metrics/dashboard.template.html",
       "reason": "first-party source path",
-      "sha256": "52983bff3648c0a8548389a860a91dcddc74122b7004183c9f029890fcc84816",
+      "sha256": "2f79f0a124214c81d09358300355326e456523ca48f1135a950d777d6aba91f7",
       "source_counts": {
         "authored": {
           "blank": 5,
@@ -27401,20 +27401,20 @@
       "test_ranges": []
     },
     {
-      "bytes": 35589,
+      "bytes": 38333,
       "category": "authored",
       "kind": "source",
       "line_counts": {
-        "authored": 647
+        "authored": 691
       },
       "path": "scripts/measure-map.py",
       "reason": "first-party source path",
-      "sha256": "3f042b5b00ea14184469f78011080dc74d419509af546915b20017277805154a",
+      "sha256": "90cd5c1f5390dd055621fac212f396f67f773d022e87cd0df4979146a5155ef4",
       "source_counts": {
         "authored": {
-          "blank": 34,
-          "code": 595,
-          "comment": 18,
+          "blank": 36,
+          "code": 636,
+          "comment": 19,
           "language": "Python"
         }
       },
@@ -27422,19 +27422,19 @@
       "test_ranges": []
     },
     {
-      "bytes": 10681,
+      "bytes": 11162,
       "category": "tests",
       "kind": "source",
       "line_counts": {
-        "tests": 205
+        "tests": 214
       },
       "path": "scripts/measure-map.test.py",
       "reason": "test, fixture, harness, support, or probe path",
-      "sha256": "aa80cd48fc7242eb00966a35fc55b20e288b84f9199de50b343af057aad259ed",
+      "sha256": "89114188bdd0bf95af291b652f988679c195831b2fe58e8645b48d114b098e4e",
       "source_counts": {
         "tests": {
-          "blank": 19,
-          "code": 157,
+          "blank": 20,
+          "code": 165,
           "comment": 29,
           "language": "Python"
         }
@@ -41799,9 +41799,12 @@
     }
   ],
   "format_version": 4,
-  "inventory_sha256": "5bb0a0766d57d4f0da7a92377d2891129e0515c537ce39e827ab9f283d2c1da5",
+  "inventory_sha256": "0e2f4967e3daceda03a9a633bbbd48d6f9b68314ea677ced6646986219b2f758",
+  "period_end": "2026-12-31",
   "schema_tool_sha256": "deb2da4d04c49d0127494a5cd4cf5fd44290224ba1f6bc0f4fd4b8f04bfd44f9",
   "snapshot_date": "2027-01-01",
+  "snapshot_id": "2026-year-end",
+  "snapshot_label": "2026 year-end exit",
   "source_branch": "931-add-reproducible-map-metrics-scorecard-and-at-a-glance-dashboard",
   "source_counter": {
     "counted_inputs": 1747,
@@ -56303,14 +56306,14 @@
   ],
   "totals": {
     "authored": {
-      "bytes": 7301602,
+      "bytes": 7304345,
       "files": 796,
-      "source_blank_lines": 9294,
-      "source_code_lines": 93901,
-      "source_comment_lines": 13255,
-      "source_lines": 116450,
+      "source_blank_lines": 9296,
+      "source_code_lines": 93942,
+      "source_comment_lines": 13256,
+      "source_lines": 116494,
       "tdl_lines": 19908,
-      "text_lines": 136358
+      "text_lines": 136402
     },
     "generated": {
       "bytes": 5478795,
@@ -56325,24 +56328,24 @@
     },
     "support": {
       "binary_lines": 0,
-      "bytes": 8066213,
-      "documentation_lines": 3517,
+      "bytes": 8067461,
+      "documentation_lines": 3536,
       "files": 160,
       "lockfile_lines": 27034,
       "other_text_lines": 14291,
-      "text_lines": 44842
+      "text_lines": 44861
     },
     "tests": {
-      "bytes": 4281072,
+      "bytes": 4281553,
       "documentation_lines": 207,
       "files": 450,
       "other_text_lines": 7459,
-      "source_blank_lines": 8210,
-      "source_code_lines": 117427,
+      "source_blank_lines": 8211,
+      "source_code_lines": 117435,
       "source_comment_lines": 4814,
-      "source_lines": 130451,
+      "source_lines": 130460,
       "tdl_lines": 1131,
-      "text_lines": 139248
+      "text_lines": 139257
     },
     "third_party_patches": {
       "bytes": 5313989,

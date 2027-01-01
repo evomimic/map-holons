@@ -1,7 +1,7 @@
 # MAP Holons size scorecard
 
-Measured against base commit `dc444645119cb8c22110e20d3ba13d72d5150894`; working-tree content is included.
-Inventory SHA-256: `5bb0a0766d57d4f0da7a92377d2891129e0515c537ce39e827ab9f283d2c1da5`.
+Measured against base commit `abf4abfe7a65116e9c4dd08228d9b39e61649d10`; working-tree content is included.
+Inventory SHA-256: `0e2f4967e3daceda03a9a633bbbd48d6f9b68314ea677ced6646986219b2f758`.
 
 ## Types by Instance TypeKind
 
@@ -47,11 +47,11 @@ All counts are physical lines, including comments and blank lines. Source includ
 
 | Category | Files¹ | Source lines | TDL lines | All text lines |
 | --- | --- | --- | --- | --- |
-| authored | 796 | 116,450 | 19,908 | 136,358 |
-| tests | 450 | 130,451 | 1,131 | 139,248 |
+| authored | 796 | 116,494 | 19,908 | 136,402 |
+| tests | 450 | 130,460 | 1,131 | 139,257 |
 | generated | 133 | 8,638 | 0 | 196,416 |
 | third_party_patches | 493 | 130,328 | 0 | 142,746 |
-| support | 160 | 0 | 0 | 44,842 |
+| support | 160 | 0 | 0 | 44,861 |
 
 ¹ Files use their primary category. Embedded Rust test lines are transferred to tests; 195 mixed files retain their authored file ownership. Third-party patches show the full checked-in trees, including upstream tests and generated material; these totals do not measure the size of MAP’s changes to those trees.
 
@@ -61,8 +61,8 @@ Measured with cloc 2.06. Physical lines remain above; the dashboard uses code li
 
 | Category | Code lines | Comment-only lines | Blank lines | Physical source lines |
 | --- | --- | --- | --- | --- |
-| authored | 93,901 | 13,255 | 9,294 | 116,450 |
-| tests | 117,427 | 4,814 | 8,210 | 130,451 |
+| authored | 93,942 | 13,256 | 9,296 | 116,494 |
+| tests | 117,435 | 4,814 | 8,211 | 130,460 |
 | generated | 8,082 | 275 | 281 | 8,638 |
 | third_party_patches | 103,660 | 13,178 | 13,490 | 130,328 |
 
@@ -98,7 +98,7 @@ Measured with cloc 2.06. Physical lines remain above; the dashboard uses code li
 | host/ui | 11,848 | 10,150 | 2,949 | 0 |
 | metrics | 96 | 0 | 0 | 0 |
 | patches/portmapper | 0 | 0 | 0 | 3,054 |
-| scripts | 1,835 | 1,663 | 0 | 0 |
+| scripts | 1,879 | 1,672 | 0 | 0 |
 | shared_crates/holon_dance_builders | 168 | 0 | 0 | 0 |
 | shared_crates/holons_boundary | 2,038 | 1,549 | 0 | 0 |
 | shared_crates/holons_core | 36,482 | 33,137 | 1,601 | 0 |
