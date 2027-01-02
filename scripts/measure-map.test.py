@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 spec = importlib.util.spec_from_file_location('measure_map', Path(__file__).with_name('measure-map.py'))
 metrics = importlib.util.module_from_spec(spec)
@@ -286,13 +287,47 @@ class PublicationTests(unittest.TestCase):
         with mock.patch.object(sys, 'argv', argv), mock.patch.object(
                 metrics, 'inventory', side_effect=AssertionError('publication must not measure')):
             metrics.main()
-            first = {p.relative_to(output): p.read_bytes() for p in output.rglob('*.md')}
+            first = {p.relative_to(output): p.read_bytes() for p in output.rglob('*') if p.is_file()}
             metrics.main()
-            self.assertEqual(first, {p.relative_to(output): p.read_bytes() for p in output.rglob('*.md')})
+            self.assertEqual(first, {p.relative_to(output): p.read_bytes() for p in output.rglob('*') if p.is_file()})
         self.assertEqual(saved, self.archive.read_bytes())
         for name in sentinels:
             self.assertEqual((self.root / name).read_text(), 'Keep existing measurement output.\n')
         self.assertIn('/tree/' + self.source, (output / 'snapshots/2026-year-end.md').read_text())
+
+    def test_pies_reconcile_with_audit_and_preserve_tiny_root_slice(self):
+        assets = metrics.pie_assets(self.report)
+        families, owners = metrics.composition_rows(self.report)
+        for name, rows in [('types', families), ('code', owners)]:
+            svg = ET.fromstring(assets[f'charts/2026-year-end-{name}.svg'])
+            total = sum(value for _, value in rows)
+            self.assertEqual(int(svg.attrib['data-total']), total)
+            self.assertEqual(svg.attrib['data-inventory-sha256'], self.report['inventory_sha256'])
+            slices = {element.attrib['data-label']: element for element in svg.iter()
+                      if 'data-value' in element.attrib}
+            self.assertEqual(set(slices), {label for label, value in rows if value})
+            for label, value in rows:
+                self.assertEqual(int(slices[label].attrib['data-value']), value)
+                self.assertAlmostEqual(float(slices[label].attrib['data-share']), value / total)
+                self.assertIn(f'{value:,} · {value / total:.2%}', assets[f'charts/2026-year-end-{name}.svg'])
+            self.assertAlmostEqual(sum(float(s.attrib['data-share']) for s in slices.values()), 1)
+        svg = ET.fromstring(assets['charts/2026-year-end-types.svg'])
+        root = next(e for e in svg.iter() if e.attrib.get('data-label') == 'Descriptor root')
+        self.assertEqual(root.attrib['data-value'], '1')
+        self.assertAlmostEqual(float(root.attrib['data-share']), 1 / 956)
+        # A changed audit changes both the table input and the pie, with no baseline constants.
+        changed = copy.deepcopy(self.report)
+        changed['totals']['authored']['source_code_lines'] += 100
+        self.assertNotEqual(metrics.pie_assets(changed), assets)
+        self.assertEqual(metrics.pie_assets(self.report), assets)
+
+    def test_empty_and_single_slice_pies_are_valid(self):
+        empty = ET.fromstring(metrics.pie_svg('Empty', [], self.report))
+        self.assertEqual(empty.attrib['data-total'], '0')
+        single = ET.fromstring(metrics.pie_svg('One', [('A & B', 5)], self.report))
+        self.assertEqual(single.find('.//{*}circle').attrib['data-share'], '1.000000000000')
+        with self.assertRaises(ValueError):
+            metrics.pie_svg('Invalid', [('Negative', -1)], self.report)
 
     def test_different_named_baseline_cannot_replace_canonical_audit(self):
         saved = self.archive.read_bytes()

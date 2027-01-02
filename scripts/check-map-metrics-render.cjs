@@ -35,7 +35,16 @@ for(const surface of ['markdown','preview'])for(const width of [320,736,1440])fo
   return {viewport,documentWidth:document.documentElement.scrollWidth,bodyTheme:document.body.dataset.mdColorScheme||document.documentElement.dataset.theme,text:root.innerText,tableRows,overflowTables,color:getComputedStyle(root).color,background:getComputedStyle(document.body).backgroundColor,
    bars:[...root.querySelectorAll('.bars li')].map(li=>({label:li.firstElementChild.textContent,value:li.querySelector('strong').textContent,width:li.querySelector('.bar').getBoundingClientRect().width,track:li.querySelector('.bar-track').getBoundingClientRect().width,color:getComputedStyle(li.querySelector('.bar')).backgroundColor})),themeControlName:document.querySelector(surface==='markdown'?'input[name="__palette"]:checked':'#theme-toggle')?.getAttribute('aria-label')};
  },surface);
- const valuesMatch=expected.every(([label,value])=>state.tableRows.some(row=>row[0]===label&&row.at(-1).replace(/,/g,'')===value));
+ const pies=surface==='markdown'?await page.evaluate(async()=>Promise.all([...document.querySelectorAll('article img[src$=".svg"]')].map(async img=>{
+  const svg=new DOMParser().parseFromString(await (await fetch(img.src)).text(),'image/svg+xml');const box=img.getBoundingClientRect();
+  return {url:img.src,loaded:img.complete&&img.naturalWidth>0,width:box.width,left:box.left,right:box.right,total:Number(svg.documentElement.getAttribute('data-total')),inventory:svg.documentElement.getAttribute('data-inventory-sha256'),slices:[...svg.querySelectorAll('[data-value]')].map(s=>({label:s.getAttribute('data-label'),value:Number(s.getAttribute('data-value')),share:Number(s.getAttribute('data-share'))})),text:svg.documentElement.textContent};
+ }))):[];
+ const ownershipRows=Object.entries({authored:'Authored code and tooling',tests:'Tests and harnesses',generated:'Generated code',third_party_patches:'Third-party patch trees'}).map(([key,label])=>[label,audit.totals[key].source_code_lines]);
+ const pieValuesMatch=surface!=='markdown'||(pies.length===2&&[expected,ownershipRows].every((rows,i)=>{
+  const pie=pies[i],total=rows.reduce((sum,row)=>sum+Number(row[1]),0);
+  return pie.loaded&&pie.width>0&&pie.left>=-1&&pie.right<=width+1&&pie.total===total&&pie.inventory===audit.inventory_sha256&&pie.slices.length===rows.filter(row=>Number(row[1])>0).length&&rows.every(([label,value])=>pie.slices.some(s=>s.label===label&&s.value===Number(value)&&Math.abs(s.share-Number(value)/total)<1e-10));
+ }));
+ const valuesMatch=expected.every(([label,value])=>state.tableRows.some(row=>row[0]===label&&row[1].replace(/,/g,'')===value));
  const barValuesMatch=surface==='markdown'||expected.every(([label,value])=>state.bars.some(b=>b.label===label&&b.value.replace(/,/g,'')===value&&b.width>0&&Math.abs(b.width/b.track-Number(value)/Math.max(...expected.map(row=>Number(row[1]))))<0.012));
  const noClipping=state.documentWidth<=width+1&&state.overflowTables.length===0;
  const png=`${surface}-${width}-${theme}.png`;await page.screenshot({path:path.join(out,png),fullPage:true});
@@ -44,9 +53,9 @@ for(const surface of ['markdown','preview'])for(const width of [320,736,1440])fo
  const actualScalars=surface==='markdown'?state.tableRows[0]:await page.locator('.stat').allTextContents();
  const scalarValuesMatch=actualScalars.every((s,i)=>s.replace(/,/g,'').trim()===scalars[i])&&actualScalars.length===3;
  const categoryLabels={authored:'Authored code and tooling',tests:'Tests and harnesses',generated:'Generated code',third_party_patches:'Third-party patch trees'};
- const ownershipValuesMatch=Object.entries(categoryLabels).every(([key,label])=>state.tableRows.some(row=>row[0].replace(/&/g,'and')===label&&row.at(-1).replace(/,/g,'')===String(audit.totals[key].source_code_lines)));
- const row={surface,width,theme,keyboardAccessible,valuesMatch,scalarValuesMatch,ownershipValuesMatch,themeMatches,barValuesMatch,noClipping,pageErrors:errors,externalRequests:[...new Set(external)],screenshot:png,...state};delete row.text;
- row.passed=keyboardAccessible&&valuesMatch&&scalarValuesMatch&&ownershipValuesMatch&&themeMatches&&barValuesMatch&&noClipping&&errors.length===0&&(surface!=='preview'||external.length===0);
+ const ownershipValuesMatch=Object.entries(categoryLabels).every(([key,label])=>state.tableRows.some(row=>row[0].replace(/&/g,'and')===label&&row[1].replace(/,/g,'')===String(audit.totals[key].source_code_lines)));
+ const row={surface,width,theme,keyboardAccessible,pieValuesMatch,pies,valuesMatch,scalarValuesMatch,ownershipValuesMatch,themeMatches,barValuesMatch,noClipping,pageErrors:errors,externalRequests:[...new Set(external)],screenshot:png,...state};delete row.text;
+ row.passed=pieValuesMatch&&keyboardAccessible&&valuesMatch&&scalarValuesMatch&&ownershipValuesMatch&&themeMatches&&barValuesMatch&&noClipping&&errors.length===0&&(surface!=='preview'||external.length===0);
  results.push(row);fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({browser:browser.version(),auditSha256:crypto.createHash('sha256').update(fs.readFileSync(auditPath)).digest('hex'),cases:results},null,2)+'\n');
  console.log(JSON.stringify({surface,width,theme,passed:row.passed,keyboardAccessible,valuesMatch,barValuesMatch,documentWidth:state.documentWidth,overflowTables:state.overflowTables,pageErrors:errors}));await context.close();
 }

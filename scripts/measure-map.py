@@ -8,6 +8,7 @@ import hashlib
 import io
 from html import escape
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -568,6 +569,78 @@ def publication_references(report, source_revision=None, audit_revision=None):
             f'https://github.com/evomimic/map-holons/blob/{audit}/{path}')
 
 
+def composition_rows(report):
+    """Use the same semantic families and ownership boundary for charts and tables."""
+    families = [[TYPE_FAMILY_NAMES.get(kind, kind), scopes.get('authored', {}).get('total', 0)]
+                for kind, scopes in report['types']['by_kind'].items()]
+    families.sort(key=lambda row: (-row[1], row[0]))
+    ownership = [[label, report['totals'][category]['source_code_lines']]
+                 for category, label in [('authored', 'Authored code and tooling'),
+                                         ('tests', 'Tests and harnesses'),
+                                         ('generated', 'Generated code'),
+                                         ('third_party_patches', 'Third-party patch trees')]]
+    return families, ownership
+
+
+def pie_svg(title, rows, report):
+    """Render a portable, accessible SVG with exact proportions and a visible legend."""
+    total = sum(value for _, value in rows)
+    if total < 0 or any(value < 0 for _, value in rows):
+        raise ValueError('pie values must be nonnegative')
+    palette = ['#2563eb', '#0f766e', '#b45309', '#9333ea', '#be123c']
+    height = 400 + 30 * len(rows)
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="420" height="{height}" '
+             f'viewBox="0 0 420 {height}" role="img" aria-labelledby="title description" '
+             f'data-total="{total}" data-inventory-sha256="{report["inventory_sha256"]}">',
+             f'<title id="title">{escape(title)}: {total:,} total</title>',
+             '<desc id="description">Slice areas represent exact audit counts. '
+             'The legend gives counts and percentages; tiny slices are not enlarged. '
+             'The adjacent Markdown table contains the same data.</desc>',
+             f'<rect width="420" height="{height}" rx="12" fill="#f8fafc"/>',
+             '<g font-family="system-ui, sans-serif" fill="#172033">',
+             f'<text x="210" y="28" text-anchor="middle" font-size="18" '
+             f'font-weight="600">{escape(title)}</text>']
+    angle = -math.pi / 2
+    for index, (label, value) in enumerate(rows):
+        share = value / total if total else 0
+        end = angle + share * math.tau
+        color = palette[index % len(palette)]
+        description = f'{label}: {value:,} ({share:.2%})'
+        attrs = (f'data-label="{escape(label, quote=True)}" data-value="{value}" '
+                 f'data-share="{share:.12f}" fill="{color}" stroke="#f8fafc" stroke-width="1"')
+        if value and value == total:
+            parts.append(f'<circle cx="210" cy="207" r="160" {attrs}>'
+                         f'<title>{escape(description)}</title></circle>')
+        elif value:
+            x1, y1 = 210 + 160 * math.cos(angle), 207 + 160 * math.sin(angle)
+            x2, y2 = 210 + 160 * math.cos(end), 207 + 160 * math.sin(end)
+            parts.append(f'<path d="M 210 207 L {x1:.6f} {y1:.6f} A 160 160 0 '
+                         f'{int(share > 0.5)} 1 {x2:.6f} {y2:.6f} Z" {attrs}>'
+                         f'<title>{escape(description)}</title></path>')
+        y = 400 + index * 30
+        parts.extend([f'<rect x="20" y="{y-13}" width="14" height="14" rx="2" fill="{color}"/>',
+                      f'<text x="44" y="{y}" font-size="15">{escape(label)}</text>',
+                      f'<text x="400" y="{y}" text-anchor="end" font-size="15">'
+                      f'{value:,} · {share:.2%}</text>'])
+        angle = end
+    parts.append('</g></svg>')
+    return '\n'.join(parts) + '\n'
+
+
+def pie_assets(report):
+    identifier = report.get('snapshot_id', 'current')
+    families, ownership = composition_rows(report)
+    return {f'charts/{identifier}-types.svg': pie_svg('Authored type composition', families, report),
+            f'charts/{identifier}-code.svg': pie_svg('Code footprint composition', ownership, report)}
+
+
+def composition_table(rows, label, unit):
+    total = sum(value for _, value in rows)
+    return table([label, unit, 'Share'],
+                 [[name, value, f'{value / total:.2%}' if total else '0.00%']
+                  for name, value in rows])
+
+
 def publication_pages(report, source_revision=None, audit_revision=None):
     """Produce Markdown views, verifying source and audit provenance first."""
     branch = report['source_branch']
@@ -582,9 +655,8 @@ def publication_pages(report, source_revision=None, audit_revision=None):
     authored = [d for d in report['types']['descriptors'] if d['scope'] == 'authored']
     packages = {doc['schema'] for doc in report['tdl'] if doc['scope'] == 'authored'}
     test_count = sum(d['scope'] == 'tests' for d in report['types']['descriptors'])
-    family_rows = [[TYPE_FAMILY_NAMES.get(kind, kind), scopes.get('authored', {}).get('total', 0)]
-                   for kind, scopes in report['types']['by_kind'].items()]
-    family_rows.sort(key=lambda row: (-row[1], row[0]))
+    family_rows, ownership_rows = composition_rows(report)
+    chart_id = report.get('snapshot_id', 'current')
     largest = Counter(d['schema'] for d in authored)
     dashboard = '\n'.join([
         '# MAP Metrics', '',
@@ -595,18 +667,16 @@ def publication_pages(report, source_revision=None, audit_revision=None):
              f"**{report['totals']['authored']['source_code_lines']:,}**"]]), '',
         'Authored code excludes comment-only lines, blank lines, tests, generated code, '
         'third-party patches, and TDL. Physical line totals are in the detailed scorecard.', '',
-        '## Type system', '', table(['Type family', 'Authored types'], family_rows), '',
+        '## Type system', '',
+        f'![Authored type composition; counts and percentages follow in the table.](charts/{chart_id}-types.svg)', '',
+        composition_table(family_rows, 'Type family', 'Authored types'), '',
         f'**Total: {len(authored):,} authored types.** An additional {test_count} test-only '
         'types are excluded. Concrete and abstract types count together. '
         'Relationship types include declared and inverse types; value types include enums, '
         'variants, and arrays; holon types include specialized holon kinds and meta-types.', '',
         '## Code footprint', '',
-        table(['Category', 'Code lines'], [
-            [label, report['totals'][cat]['source_code_lines']]
-            for cat, label in [('authored', 'Authored code and tooling'),
-                               ('tests', 'Tests and harnesses'),
-                               ('generated', 'Generated code'),
-                               ('third_party_patches', 'Third-party patch trees')]]), '',
+        f'![Code footprint composition; counts and percentages follow in the table.](charts/{chart_id}-code.svg)', '',
+        composition_table(ownership_rows, 'Category', 'Code lines'), '',
         f"All rows exclude comments and blanks (cloc {report['source_counter']['version']}). "
         'Third-party figures count full vendored source trees, not just MAP’s changes.', '',
         '## Largest schema packages', '',
@@ -656,7 +726,7 @@ def write_archive(path, content):
 def export_publication(report, destination, source_revision=None, audit_revision=None):
     """Republish presentation from verified facts without changing the audit."""
     pages = publication_pages(report, source_revision, audit_revision)
-    for name, content in pages.items():
+    for name, content in {**pages, **pie_assets(report)}.items():
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content)
@@ -738,7 +808,7 @@ def main():
     (dest / 'dashboard.html').write_text(render_dashboard(report))
     if args.docs_dir:
         args.docs_dir.mkdir(parents=True, exist_ok=True)
-        for name, content in pages.items():
+        for name, content in {**pages, **pie_assets(report)}.items():
             target = args.docs_dir / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content)

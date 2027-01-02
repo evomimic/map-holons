@@ -1,10 +1,10 @@
 # MAP Holons size metrics
 
-The primary dashboard is the [DevDocs Markdown overview](https://github.com/memetic-activation-platform/map-dev-docs/blob/0f74f68bb9219afd22b9069e8bc29c8adf03e24e/docs/roadmap/metrics/index.md).
+The primary dashboard is the [DevDocs Markdown overview](https://github.com/memetic-activation-platform/map-dev-docs/blob/9ceffb4ff80bfede1f418a2999a90e798c7cc90d/docs/roadmap/metrics/index.md).
 After the companion publication PR merges, use **Roadmap → MAP Metrics → At a glance**
 on the [published documentation site](https://memetic-activation-platform.github.io/map-dev-docs/roadmap/metrics/).
 The Markdown overview, detailed scorecard and counting rules render in GitHub and
-MkDocs without JavaScript charts or host-provided styles.
+MkDocs with static SVG pies and visible data tables, without a chart runtime.
 
 [dashboard.html](dashboard.html) is an optional, self-contained local preview.
 Open the generated file in a modern browser or serve the repository with
@@ -45,6 +45,13 @@ For a newly committed current audit:
 
 Create the matching DevDocs branch first. The export writes `index.md`,
 `scorecard.md` and `counting-rules.md`, plus a named Markdown snapshot when present.
+Two SVG pies under `charts/` use the same audit-derived rows as the overview tables.
+Named snapshots use their identifier in chart filenames. Areas use exact counts;
+legends and tables show counts and percentages rounded to two decimal places
+(which may not sum to exactly 100%). Tiny slices are never enlarged. The SVGs
+include accessible titles/descriptions and their source inventory hash, with a
+fixed light canvas for legibility in both page themes. They work in GitHub and
+MkDocs without JavaScript, network chart dependencies, or a Mermaid extension.
 It reads the saved JSON without running cloc or the schema compiler and never
 rewrites local HTML, scorecards, audit JSON, or snapshot metadata. The current
 renderer/counting documentation can improve independently of the saved measurement.
@@ -108,7 +115,8 @@ With an existing Playwright/Chromium installation available to Node:
 Use `NODE_PATH` to select an external Playwright installation if needed;
 `MAP_METRICS_BROWSER_EXECUTABLE` can select an already installed Chrome executable.
 The check captures both surfaces at 320, 736 and 1440 pixels in light/dark themes,
-compares headline/family/ownership values with the audit, checks table/page bounds,
+compares headline/family/ownership values with the audit, checks the SVG pies’
+loaded dimensions, slice counts/proportions and legend/table values, checks table/page bounds,
 operates theme controls by keyboard, and verifies rendered CSS bar proportions.
 Screenshots and JSON results supplement visual inspection of labels and contrast.
 The HTML preview blocks external requests during this check; Markdown uses the
