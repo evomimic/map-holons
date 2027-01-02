@@ -37,14 +37,14 @@ caption { text-align:left; font-weight:600; margin:12px 0 4px; }
 <body>
 <main id="map-metrics-dashboard">
 <header>
-<div><span class="eyebrow">Memetic Activation Platform</span><h1>How big is the MAP?</h1><p class="note">2026 year-end exit · optional local preview</p></div>
+<div><span class="eyebrow">Memetic Activation Platform</span><h1>How big is the MAP?</h1><p class="note">Post Holochain 0.7.2 upgrade · optional local preview</p></div>
 <button id="theme-toggle" type="button" aria-label="Use dark theme" aria-pressed="false">Dark theme</button>
 </header>
 <p>The primary dashboard is the <a href="https://memetic-activation-platform.github.io/map-dev-docs/roadmap/metrics/">DevDocs Markdown overview</a> (published after its documentation PR merges).</p>
 <div class="stats">
 <div class="card"><div>Authored types</div><div class="stat">956</div><div class="note">69 test-only types excluded</div></div>
 <div class="card"><div>Schema packages</div><div class="stat">15</div><div class="note">28 authored TDL files</div></div>
-<div class="card"><div>Authored code lines</div><div class="stat">93,942</div><div class="note">Excludes comments and blanks</div></div>
+<div class="card"><div>Authored code lines</div><div class="stat">93,565</div><div class="note">Excludes comments and blanks</div></div>
 </div>
 <section aria-labelledby="map-types-heading">
 <h2 id="map-types-heading">Type system</h2>
@@ -59,14 +59,14 @@ caption { text-align:left; font-weight:600; margin:12px 0 4px; }
 </section>
 <div class="columns">
 <section class="card" aria-labelledby="map-source-heading"><h2 id="map-source-heading">Code footprint</h2><table><thead><tr><th>Category</th><th class="number">Code lines</th></tr></thead><tbody>
-<tr><td>Authored code &amp; tooling</td><td class="number">93,942</td></tr>
-<tr><td>Tests &amp; harnesses</td><td class="number">117,435</td></tr>
+<tr><td>Authored code &amp; tooling</td><td class="number">93,565</td></tr>
+<tr><td>Tests &amp; harnesses</td><td class="number">117,275</td></tr>
 <tr><td>Generated code</td><td class="number">8,082</td></tr>
-<tr><td>Third-party patch trees</td><td class="number">103,660</td></tr>
+<tr><td>Third-party patch trees</td><td class="number">39,730</td></tr>
 </tbody></table><p class="note">Excludes comments, blanks, TDL, and generated JSON.</p></section>
 <section class="card" aria-labelledby="map-packages-heading"><h2 id="map-packages-heading">Largest schema packages</h2><table><thead><tr><th>Package</th><th class="number">Types</th></tr></thead><tbody><tr><td>Core</td><td class="text-end">261</td></tr><tr><td>DAHN</td><td class="text-end">230</td></tr><tr><td>Dance</td><td class="text-end">148</td></tr><tr><td>Query</td><td class="text-end">131</td></tr><tr><td>Descriptor Runtime</td><td class="text-end">60</td></tr></tbody></table><p class="note">Authored types · five largest packages</p></section>
 </div>
-<footer>Base abf4abfe · working-tree measurement · inventory 0e2f4967e3da. <a href="scorecard.md">Detailed local scorecard</a>.</footer>
+<footer>Base 0d471d70 · working-tree measurement · inventory a8feef784b42. <a href="scorecard.md">Detailed local scorecard</a>.</footer>
 <script id="map-metrics-data" type="application/json">[{"family": "Relationship types", "count": 405}, {"family": "Holon types", "count": 260}, {"family": "Property types", "count": 160}, {"family": "Value types", "count": 130}, {"family": "Descriptor root", "count": 1}]</script>
 <script>
 const themeButton=document.getElementById('theme-toggle');
