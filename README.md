@@ -13,6 +13,7 @@ MAP Holons is still in early proof-of-concept prototype stages.
   the MAP Holons codebase (Rust, Holochain, architecture)
 - 👉 [mApp Developer Docs](https://memetic-activation-platform.github.io/map-dev-docs/mapp/) — for developers building
   applications on top of MAP Holons
+- 📊 [MAP Metrics](https://memetic-activation-platform.github.io/map-dev-docs/roadmap/metrics/) — canonical audits, counting rules, dashboards and reporting tools are maintained in [map-dev-docs](https://github.com/memetic-activation-platform/map-dev-docs).
 - 🛠️ [IDE Setup Guide](IDE_SETUP.md) — how to configure RustRover or VSCode for multi-workspace support
 - 🙌 [Contributing Guide](CONTRIBUTING.md) — environment setup, testing, and code contribution workflow
 
