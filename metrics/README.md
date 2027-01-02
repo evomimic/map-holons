@@ -1,6 +1,6 @@
 # MAP Holons size metrics
 
-The primary dashboard is the [DevDocs Markdown overview](https://github.com/memetic-activation-platform/map-dev-docs/blob/9ceffb4ff80bfede1f418a2999a90e798c7cc90d/docs/roadmap/metrics/index.md).
+The primary dashboard is the [DevDocs Markdown overview](https://github.com/memetic-activation-platform/map-dev-docs/blob/b37965d791d2c08b032e92d9c4c5690278c3bf2e/docs/roadmap/metrics/index.md).
 After the companion publication PR merges, use **Roadmap → MAP Metrics → At a glance**
 on the [published documentation site](https://memetic-activation-platform.github.io/map-dev-docs/roadmap/metrics/).
 The Markdown overview, detailed scorecard and counting rules render in GitHub and
@@ -71,6 +71,16 @@ Republish its presentation and repair links without recounting or changing the
 baseline:
 
     python3 scripts/measure-map.py --from-audit metrics/snapshots/2026-year-end.json --source-revision 5c454debe1cecca263b150a7b73b1b07c5112554 --audit-revision 5c454debe1cecca263b150a7b73b1b07c5112554 --docs-dir ../map-dev-docs/docs/roadmap/metrics
+
+The **Post Holochain 0.7.2 upgrade** snapshot was measured on **2027-01-02**,
+with period end on the same date. It captures the merged upgrade plus Welcome
+cleanup and reporting tooling. Its exact measured source is
+`0d471d701890822ca2f9ca724cce82e075ab4eb2`, with retained audit committed at
+`17302566681f7344ea233ea89b542ba1a1f4c6e8`. The current saved scorecard advances
+to this snapshot; the named year-end audit, scorecard and pie assets stay intact.
+Republish the new snapshot without recounting:
+
+    python3 scripts/measure-map.py --from-audit metrics/snapshots/2027-01-02-holochain-072.json --source-revision 0d471d701890822ca2f9ca724cce82e075ab4eb2 --audit-revision 17302566681f7344ea233ea89b542ba1a1f4c6e8 --docs-dir ../map-dev-docs/docs/roadmap/metrics
 
 For a future measurement, use a **new** identifier and the actual measurement date:
 

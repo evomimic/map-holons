@@ -738,10 +738,10 @@ def publication_pages(report, source_revision=None, audit_revision=None):
         baseline = snapshots.get('2026-year-end')
         if baseline and identifier != '2026-year-end':
             comparison = '\n## Change since the year-end baseline\n\n' + table(
-                ['Category', 'Year-end code lines', 'Snapshot code lines', 'Change'],
-                [[label, baseline['totals'][category]['source_code_lines'],
-                  report['totals'][category]['source_code_lines'],
-                  f"{report['totals'][category]['source_code_lines'] - baseline['totals'][category]['source_code_lines']:+,}"]
+                ['Category', 'Year-end → snapshot (code lines)'],
+                [[label, f"{baseline['totals'][category]['source_code_lines']:,} → "
+                  f"{report['totals'][category]['source_code_lines']:,} "
+                  f"({report['totals'][category]['source_code_lines'] - baseline['totals'][category]['source_code_lines']:+,})"]
                  for category, label in [('authored', 'Authored'), ('tests', 'Tests'),
                                           ('generated', 'Generated'),
                                           ('third_party_patches', 'Third-party patch trees')]])
