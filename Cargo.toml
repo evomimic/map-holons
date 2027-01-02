@@ -71,8 +71,8 @@ holons_loader = { path = "happ/crates/holons_loader" }
 holons_trust_channel = { path = "shared_crates/holons_trust_channel" }
 
 # Holochain
-hdi = "0.8"
-hdk = "0.7"
+hdi = "=0.8.2"
+hdk = "=0.7.2"
 holochain_serialized_bytes = "*"
 
 # External libs
@@ -94,26 +94,10 @@ thiserror = "2"
 tracing = "0.1"
 uuid = { version = "1", features = ["serde"] }
 
-# -------------------------------------------------------------------
-# Local crate patches
-# -------------------------------------------------------------------
-# `portmapper` is vendored with UPnP / PCP / NAT-PMP disabled by default, so sweettests stop
-# emitting SSDP multicast and gateway NAT-discovery probes. iroh's enabled port mapper
-# creates a default client. Upstream Kitsune does not expose the Iroh setting,
-# so these tests patch the client default as an additional LAN-probe safeguard.
-#
-# Scope: this workspace only. The happ zomes compile to wasm and never pull iroh, so the patch
-# reaches nothing but `tests/sweetests`. Deliberately NOT applied to `host/Cargo.toml` — a
-# `[patch]` is unconditional, so it would disable NAT traversal for production conductora
-# builds too, not just dev mode.
-#
-# See patches/README.md for the full rationale and removal criteria.
-# -------------------------------------------------------------------
+# Native state-writer and transport policy patches shared with the host.
+# See host/patches/README.md.
 [patch.crates-io]
 kitsune2_transport_iroh = { path = "host/patches/kitsune2_transport_iroh" }
-portmapper = { path = "patches/portmapper" }
-# Native init/source-chain backport shared with the embedded host conductor.
-holochain = { path = "host/patches/holochain" }
 holochain_state = { path = "host/patches/holochain_state" }
 holochain_data = { path = "host/patches/holochain_data" }
 

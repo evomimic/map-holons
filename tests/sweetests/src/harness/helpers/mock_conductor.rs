@@ -144,6 +144,8 @@ fn local_only_config(rendezvous: &DynSweetRendezvous) -> SweetConductorConfig {
         .tune_network_config(|network| {
             network.disable_publish = true;
             network.disable_gossip = true;
+            let advanced = network.advanced.get_or_insert_with(|| serde_json::json!({}));
+            advanced["irohTransport"]["enablePortMapping"] = serde_json::json!(false);
         })
         .apply_rendezvous(rendezvous)
 }
@@ -536,7 +538,7 @@ mod tests {
         }
         assert_eq!(network.bootstrap_url, url2::url2!("{}", rendezvous.bootstrap_addr()));
         assert_eq!(network.relay_url, url2::url2!("{}", rendezvous.relay_addr()));
-        assert_eq!(network.advanced, SweetConductorConfig::standard().network.advanced);
+        assert_eq!(network.advanced.as_ref().unwrap()["irohTransport"]["enablePortMapping"], false);
         assert!(network.disable_publish, "isolated conductors must not publish");
         assert!(network.disable_gossip, "isolated conductors must not gossip");
     }

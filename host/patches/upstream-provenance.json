@@ -1,0 +1,50 @@
+{
+  "release": "holochain-0.7.2",
+  "compatibility_scope": "fresh environments; ordinary same-version restart retained",
+  "crates": [
+    {
+      "crate": "holochain_state",
+      "version": "0.7.2",
+      "registry_sha256": "cdab46d7a8d004213c611df804955ee66cef9731054fd49d4b6076f309f461c0",
+      "upstream_commit": "741db32786968aa953087e36ccd3353f3c4e37c7",
+      "path_in_vcs": "crates/holochain_state",
+      "changed_source_files": [
+        "src/conductor.rs"
+      ]
+    },
+    {
+      "crate": "holochain_data",
+      "version": "0.7.2",
+      "registry_sha256": "54cb85494e3551c719fca722525d409df41396deae56ae4fde094afd08ee8ba6",
+      "upstream_commit": "741db32786968aa953087e36ccd3353f3c4e37c7",
+      "path_in_vcs": "crates/holochain_data",
+      "changed_source_files": [
+        "src/handles.rs",
+        "src/dht/inner/sync_queries.rs"
+      ]
+    },
+    {
+      "crate": "kitsune2_transport_iroh",
+      "version": "0.5.4",
+      "registry_sha256": "5ed4e981fef4a74931e500f217e18dc251500a6762c9147e929a588769bda0fa",
+      "upstream_commit": "efbcb29ba1a60c26134451cb1caeb70ad1df0693",
+      "path_in_vcs": "crates/transport_iroh",
+      "changed_source_files": [
+        "src/lib.rs"
+      ]
+    }
+  ],
+  "manifest_adjustments": {
+    "holochain_state": "holochain_data edge pinned to =0.7.2; other published metadata retained"
+  },
+  "retired_trees": [
+    "host/patches/holochain",
+    "patches/portmapper"
+  ],
+  "retired_data_changes": [
+    "MAP 20261116000000 migration",
+    "DbKey::rewrap",
+    "local gossip SQL and index implementation",
+    "source-chain SQL prefilter backport (now upstream)"
+  ]
+}

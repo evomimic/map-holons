@@ -22,7 +22,6 @@ pub fn host_services() -> welcome::host::HostServices {
                 .snapshot()?
                 .failure)
         },
-        environment_base: crate::config::environment::packaged_base,
         environment_change_available: |handle| {
             if !handle.state::<super::native_backend::NativeBackend>().can_change_environment()
                 || !handle
@@ -56,9 +55,6 @@ mod tests {
             serde_json::json!([
                 "allow-welcome-status",
                 "allow-create-new-environment",
-                "allow-saved-environments",
-                "allow-activate-saved-environment",
-                "allow-trash-saved-environment",
                 "allow-open-space-navigator"
             ])
         );

@@ -169,9 +169,9 @@ mod tests {
     /// Exercise the same backend owner/selection operations used by native reset.
     /// Window identity and IPC admission are covered independently by shell tests.
     #[tokio::test(flavor = "multi_thread")]
-    async fn in_process_reset_retains_old_space_and_reactivation_reopens_exact_identity() {
+    async fn in_process_reset_trashes_previous_space_and_reopens_current_identity() {
         use crate::setup::native_backend::NativeBackend;
-        use welcome::{environment, host::EnvironmentChange};
+        use welcome::environment;
         let base = tempdir::TempDir::new("map-backend-reset").unwrap();
         let resources = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
         let happ = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -259,37 +259,31 @@ mod tests {
             .start(vec_to_locked(vec![]), configuration(original_root.clone()))
             .await
             .is_err());
-        assert!(backend
-            .stop_and_select(base.path(), &EnvironmentChange::Saved("../escape".into()))
-            .await
-            .is_err());
         assert_eq!(inspect_target(&old_runtime).await.unwrap().space, old_space);
-        let fresh_root =
-            backend.stop_and_select(base.path(), &EnvironmentChange::Fresh).await.unwrap();
+        let fresh_root = backend.reset(base.path()).await.unwrap();
         assert_ne!(fresh_root, original_root);
-        assert!(original_root.is_dir());
-        let (_fresh_runtime, fresh_space, fresh_person, fresh_author, phase) =
+        assert!(!original_root.exists(), "reset moved the previous environment to Trash");
+        let (fresh_runtime, fresh_space, fresh_person, fresh_author, phase) =
             open(&backend, base.path(), &resources, &happ, loads.clone(), false).await;
         assert_eq!(phase, CoreSchemaStartup::Provisioned);
         assert_ne!(fresh_space, old_space);
         assert_ne!(fresh_person, old_person);
         assert_ne!(fresh_author, old_author);
-        let before_reactivation = loads.load(Ordering::SeqCst);
-        let reopened = backend
-            .stop_and_select(base.path(), &EnvironmentChange::Saved("local-constitution".into()))
-            .await
-            .unwrap();
-        assert_eq!(reopened, original_root);
+        drop(old_runtime);
+        drop(fresh_runtime);
+        let before_reopen = loads.load(Ordering::SeqCst);
+        backend.stop().await.unwrap();
+        assert_eq!(environment::selected_root(base.path()).unwrap(), fresh_root);
         let (_runtime, space, person, author, phase) =
             open(&backend, base.path(), &resources, &happ, loads.clone(), false).await;
         assert_eq!(phase, CoreSchemaStartup::OpenedExisting);
-        assert_eq!(space, old_space);
-        assert_eq!(person, old_person);
-        assert_eq!(author, old_author);
+        assert_eq!(space, fresh_space);
+        assert_eq!(person, fresh_person);
+        assert_eq!(author, fresh_author);
         assert_eq!(
             loads.load(Ordering::SeqCst),
-            before_reactivation,
-            "reactivation must not replay imports"
+            before_reopen,
+            "ordinary reopen must not replay imports"
         );
         assert!(fresh_root.is_dir());
         backend.stop().await.unwrap();
@@ -327,8 +321,8 @@ mod tests {
         };
         let loads = Arc::new(AtomicUsize::new(0));
         let discoveries = Arc::new(AtomicUsize::new(0));
-        let conductor =
-            HolochainRuntime::launch(vec_to_locked(vec![]), configuration()).await.unwrap();
+        let protected = vec_to_locked(vec![8; 32]);
+        let conductor = HolochainRuntime::launch(protected.clone(), configuration()).await.unwrap();
         assert!(conductor.conductor_handle.get_arbitrary_admin_websocket_port().is_none());
         assert!(conductor.conductor_handle.list_app_interfaces().await.unwrap().is_empty());
         assert!(conductor.admin_websocket().await.is_err());
@@ -724,26 +718,7 @@ mod tests {
         conductor.shutdown().await.unwrap();
         drop(conductor);
 
-        // Only this test-owned installation is changed. Production cutover's
-        // authenticated roll-forward/fault cases are tested in credential_custody.
-        std::fs::write(root.join(".credential-cutover"), b"interrupted fixture").unwrap();
-        assert!(HolochainRuntime::launch(vec_to_locked(vec![]), configuration()).await.is_err());
-        std::fs::remove_file(root.join(".credential-cutover")).unwrap();
-        let protected = vec_to_locked(vec![8; 32]);
-        let wrappers = tauri_plugin_holochain::credential_custody::prepare_passphrase_transition(
-            &root,
-            vec_to_locked(vec![]),
-            protected.clone(),
-        )
-        .await
-        .unwrap();
-        std::fs::write(
-            root.join("keystore/lair-keystore-config.yaml"),
-            wrappers.lair_configuration,
-        )
-        .unwrap();
-        std::fs::write(root.join("conductor/databases/db.key"), wrappers.database_key_file)
-            .unwrap();
+        // Reopen the installation with the credential used at fresh provisioning.
         assert!(HolochainRuntime::launch(vec_to_locked(vec![]), configuration()).await.is_err());
         let conductor = HolochainRuntime::launch(protected.clone(), configuration()).await.unwrap();
         let caller = initialize_app(&conductor, "map_holons", &happ).await.unwrap();

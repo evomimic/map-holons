@@ -81,6 +81,15 @@ impl HolochainRuntime {
         Ok(())
     }
 
+    /// Reject known incompatible persistent state before a caller starts its lifecycle.
+    /// Passing preflight is not launch authorization: startup rechecks under its lease.
+    pub fn check_environment_version(config: &HolochainRuntimeConfig) -> crate::Result<()> {
+        if !config.dev_mode {
+            crate::filesystem::check_runtime_version(&config.holochain_dir)?;
+        }
+        Ok(())
+    }
+
     pub async fn launch(
         passphrase: SharedLockedArray,
         config: HolochainRuntimeConfig,

@@ -145,7 +145,8 @@ where
 ///
 /// This is the pre-filter behind source-chain queries: a query for a few
 /// action types or a bounded sequence window must not load and deserialize
-/// the whole chain. An empty `action_types` list matches nothing.
+/// the whole chain. An empty `action_types` list matches nothing, and
+/// duplicate action types are ignored.
 pub(crate) async fn get_actions_by_author_filtered<'e, E>(
     executor: E,
     author: &AgentPubKey,
@@ -155,7 +156,11 @@ pub(crate) async fn get_actions_by_author_filtered<'e, E>(
 where
     E: Executor<'e, Database = Sqlite>,
 {
-    if action_types.is_some_and(|types| types.is_empty()) {
+    // Deduplicate so the number of bind parameters is bounded by the number of
+    // action types, whatever the length of the caller's list.
+    let action_types: Option<std::collections::BTreeSet<i64>> =
+        action_types.map(|types| types.iter().map(|t| i64::from(*t)).collect());
+    if action_types.as_ref().is_some_and(|types| types.is_empty()) {
         return Ok(Vec::new());
     }
     let mut query = QueryBuilder::<Sqlite>::new(
@@ -170,7 +175,7 @@ where
         query.push(" AND action_type IN (");
         let mut separated = query.separated(", ");
         for action_type in action_types {
-            separated.push_bind(i64::from(*action_type));
+            separated.push_bind(action_type);
         }
         separated.push_unseparated(")");
     }

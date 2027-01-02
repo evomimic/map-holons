@@ -40,5 +40,7 @@
     "holochain_data/src/dht.rs": "71dc3dc3f9ba343a0bab187122378f7c1b3c43bf0ee9fbd99afeae83087aabfe",
     "holochain_data/src/dht/inner/action.rs": "b6cc443889d9a42116b7ee1c85ecc0876051acfdc19df6a6b4fb1129bcbeefaf",
     "holochain_data/src/dht/db_operations/action.rs": "016f39debb32bbc890ab9fd04120fd8fd78e7b763532fb628af55adb45fb462a"
-  }
+  },
+  "evidence_location": "https://github.com/memetic-activation-platform/map-dev-docs/blob/d7737f1cfd9445eb33b57360225ed442ca11e191/docs/core/performance/evidence/2026-11-18-holochain-init-backport/README.md",
+  "evidence_relocation_manifest": "https://github.com/memetic-activation-platform/map-dev-docs/blob/d7737f1cfd9445eb33b57360225ed442ca11e191/docs/core/performance/evidence/2026-11-18-holochain-init-backport/relocation.json"
 }

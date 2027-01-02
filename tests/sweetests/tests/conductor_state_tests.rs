@@ -35,10 +35,9 @@ async fn state_updates_and_nonce_writes_share_the_database_safely() {
                 })
                 .join()
                 .unwrap();
-                Ok((state.unwrap_or_default(), result))
+                Ok((state.unwrap_or_default(), result, InitPropertiesMap::new()))
             },
             "",
-            &InitPropertiesMap::new(),
         )
         .await
         .unwrap();
