@@ -1,10 +1,19 @@
 # MAP Holons size metrics
 
-[dashboard.html](dashboard.html) is the at-a-glance view, [scorecard.md](scorecard.md)
-is the detailed inventory, and [scorecard.json](scorecard.json) is the audit record.
-All three regenerate together; `dashboard.template.html` supplies the presentation.
-These are measurements of repository content, not architectural
-specifications. Architectural and behavioral authority remains in `map-dev-docs`.
+The primary dashboard is the [DevDocs Markdown overview](https://github.com/memetic-activation-platform/map-dev-docs/blob/0f74f68bb9219afd22b9069e8bc29c8adf03e24e/docs/roadmap/metrics/index.md).
+After the companion publication PR merges, use **Roadmap → MAP Metrics → At a glance**
+on the [published documentation site](https://memetic-activation-platform.github.io/map-dev-docs/roadmap/metrics/).
+The Markdown overview, detailed scorecard and counting rules render in GitHub and
+MkDocs without JavaScript charts or host-provided styles.
+
+[dashboard.html](dashboard.html) is an optional, self-contained local preview.
+Open the generated file in a modern browser or serve the repository with
+`python3 -m http.server 8765` and visit `http://127.0.0.1:8765/metrics/dashboard.html`.
+It defines its own responsive styles and bar chart, includes a visible data table,
+and offers a keyboard-operable light/dark theme button. It needs no network resources.
+`dashboard.template.html` is authoring input, not the generated dashboard.
+[scorecard.md](scorecard.md) and [scorecard.json](scorecard.json) are local generated views.
+MAP architectural and behavioral authority remains in `map-dev-docs`.
 
 ## Regenerate
 
@@ -22,15 +31,23 @@ The dashboard reports code lines excluding comment-only and blank lines. The det
 scorecard retains physical lines and reconciles code, comments, and blanks for each
 ownership category. TDL remains separate from executable/presentation source metrics.
 
-Export the same snapshot as Markdown for the DevDocs Roadmap portal:
+### Publish committed measurements
 
-    python3 scripts/measure-map.py --snapshot-date 2027-01-01 --docs-dir ../map-dev-docs/docs/roadmap/metrics
+Measure first, review and commit the source plus audit, then export Markdown from
+that retained audit. Publication verifies **every measured file hash** against a
+resolved source commit and verifies that the committed audit exactly matches the
+supplied report. Links contain full commit IDs, never branch names or `main`.
+An uncommitted or mismatched source/audit is refused rather than published.
 
-Create the matching DevDocs branch first. The export writes `index.md`, `scorecard.md`,
-and `counting-rules.md`; those pages render in GitHub and MkDocs without the HTML
-preview's chart runtime. Supply the intended snapshot date when refreshing. Audit links
-target the measured source branch, so push the corresponding source/audit changes before
-publishing the DevDocs pages. Local HTML/JSON outputs remain in `map-holons/metrics/`.
+For a newly committed current audit:
+
+    python3 scripts/measure-map.py --from-audit metrics/scorecard.json --source-revision HEAD --audit-revision HEAD --docs-dir ../map-dev-docs/docs/roadmap/metrics
+
+Create the matching DevDocs branch first. The export writes `index.md`,
+`scorecard.md` and `counting-rules.md`, plus a named Markdown snapshot when present.
+It reads the saved JSON without running cloc or the schema compiler and never
+rewrites local HTML, scorecards, audit JSON, or snapshot metadata. The current
+renderer/counting documentation can improve independently of the saved measurement.
 
 ### Historical snapshots
 
@@ -38,12 +55,25 @@ The first baseline is **2026 year-end exit**, reporting period ending **2026-12-
 measured retrospectively on **2027-01-01**, including the new metrics tooling. Keep the
 period boundary distinct from the actual measurement date and recorded source revision.
 
-    python3 scripts/measure-map.py --snapshot-date 2027-01-01 --snapshot-id 2026-year-end --snapshot-label "2026 year-end exit" --period-end 2026-12-31 --docs-dir ../map-dev-docs/docs/roadmap/metrics
+The retained year-end audit's measured source matches all 2,032 inventory files
+at commit `5c454debe1cecca263b150a7b73b1b07c5112554`, which also contains the audit.
+Republish its presentation and repair links without recounting or changing the
+baseline:
 
-A named snapshot adds an immutable JSON audit under `metrics/snapshots/` and a matching
-Markdown scorecard under the publication's `snapshots/` directory. Identical reruns are
-allowed; different content under an existing identifier is refused. Archives are excluded
-from the measured source inventory. Use new identifiers for subsequent snapshots.
+    python3 scripts/measure-map.py --from-audit metrics/snapshots/2026-year-end.json --source-revision 5c454debe1cecca263b150a7b73b1b07c5112554 --audit-revision 5c454debe1cecca263b150a7b73b1b07c5112554 --docs-dir ../map-dev-docs/docs/roadmap/metrics
+
+For a future measurement, use a **new** identifier and the actual measurement date:
+
+    python3 scripts/measure-map.py --snapshot-date YYYY-MM-DD --snapshot-id next-snapshot --snapshot-label "Next snapshot" --period-end YYYY-MM-DD
+
+A named measurement adds an immutable JSON audit under `metrics/snapshots/`.
+Identical writes are allowed; different bytes under an existing identifier are
+refused. Its generated Markdown presentation may be regenerated after link or
+rendering fixes, always from the verified retained audit. Archives are excluded
+from the measured inventory. Do not recount the current checkout under the
+`2026-year-end` identifier: later changes, including Holochain 0.7.2 and reporting
+fixes, belong in a subsequent snapshot. The baseline describes the explicitly
+retrospective January 1 capture; it is not an exact December 31 Git tree.
 
 Recommended cadence: month-end snapshots plus major releases or milestones, refreshed
 through reviewed PRs. Record the same type-family definitions, classification policy,
@@ -66,6 +96,24 @@ comparing snapshots. Source compilation checks syntax/lowering, not runtime desc
 Validate the measurement code with:
 
     python3 scripts/measure-map.test.py
+
+## Rendering validation
+
+Build the DevDocs Roadmap portal, serve the built site over loopback HTTP, and put
+the optional preview under `preview/dashboard.html` (with `scorecard.md` beside it).
+With an existing Playwright/Chromium installation available to Node:
+
+    node scripts/check-map-metrics-render.cjs --site-url http://127.0.0.1:8776/ --audit metrics/snapshots/2026-year-end.json --output /tmp/map-metrics-render-check
+
+Use `NODE_PATH` to select an external Playwright installation if needed;
+`MAP_METRICS_BROWSER_EXECUTABLE` can select an already installed Chrome executable.
+The check captures both surfaces at 320, 736 and 1440 pixels in light/dark themes,
+compares headline/family/ownership values with the audit, checks table/page bounds,
+operates theme controls by keyboard, and verifies rendered CSS bar proportions.
+Screenshots and JSON results supplement visual inspection of labels and contrast.
+The HTML preview blocks external requests during this check; Markdown uses the
+normal built MkDocs assets. No application/conductor regression run is required
+for these reporting-only changes.
 
 ## Counting boundary
 

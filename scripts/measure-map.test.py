@@ -2,6 +2,11 @@
 
 import importlib.util
 import hashlib
+import copy
+import json
+import subprocess
+import sys
+from unittest import mock
 from pathlib import Path
 import shutil
 import tempfile
@@ -208,6 +213,95 @@ pub fn production() {}
             self.assertEqual(metrics.category(path, '', 'source')[0], 'tests', path)
         self.assertEqual(metrics.subsystem('shared_crates/core/src/tests.rs'), 'shared_crates/core')
         self.assertEqual(metrics.subsystem('host/crates/runtime/src/lib.rs'), 'host/crates/runtime')
+
+
+class PublicationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.original_root = metrics.ROOT
+        patch = mock.patch.object(metrics, 'ROOT', self.root)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.git('init', '-q')
+        self.git('config', 'user.name', 'Metrics test')
+        self.git('config', 'user.email', 'metrics@example.invalid')
+        (self.root / 'metrics/snapshots').mkdir(parents=True)
+        (self.root / 'sample.rs').write_text('pub fn measured() {}\n')
+        (self.root / 'metrics/README.md').write_text('# Rules\n\n## Regenerate\nRetain measured facts.\n')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'Measured input')
+        self.source = self.git('rev-parse', 'HEAD')
+        self.report = copy.deepcopy(json.loads(
+            (self.original_root / 'metrics/snapshots/2026-year-end.json').read_text()))
+        self.report['base_commit'] = self.source
+        record = copy.deepcopy(self.report['files'][0])
+        record.update(path='sample.rs', sha256=hashlib.sha256(
+            (self.root / 'sample.rs').read_bytes()).hexdigest())
+        self.report['files'] = [record]
+        self.archive = self.root / 'metrics/snapshots/2026-year-end.json'
+        self.archive.write_text(json.dumps(self.report, sort_keys=True) + '\n')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'Retained audit')
+        self.audit = self.git('rev-parse', 'HEAD')
+
+    def git(self, *args):
+        return subprocess.check_output(['git', *args], cwd=self.root, stderr=subprocess.PIPE).decode().strip()
+
+    def test_named_publication_pins_verified_source_and_retained_audit(self):
+        pages = metrics.publication_pages(self.report, self.source, self.audit)
+        for page in pages.values():
+            self.assertIn('/tree/' + self.source, page)
+            self.assertIn('/blob/' + self.audit + '/metrics/snapshots/2026-year-end.json', page)
+            self.assertNotIn('/blob/main/', page)
+            self.assertNotIn('/metrics/scorecard.json)', page)
+        (self.root / 'sample.rs').write_text('pub fn newer() {}\n')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'Advance branch after capture')
+        self.assertEqual(pages, metrics.publication_pages(self.report, self.source, self.audit))
+        with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+            metrics.publication_pages(self.report, 'HEAD', self.audit)
+
+    def test_uncommitted_or_different_audit_is_rejected(self):
+        different = copy.deepcopy(self.report)
+        different['snapshot_label'] = 'Changed baseline'
+        with self.assertRaisesRegex(ValueError, 'audit does not match'):
+            metrics.publication_pages(different, self.source, self.audit)
+        missing = copy.deepcopy(self.report)
+        missing['files'].append({'path': 'uncommitted.rs', 'sha256': '0' * 64})
+        with self.assertRaisesRegex(ValueError, 'source missing'):
+            metrics.publication_pages(missing, self.source, self.audit)
+
+    def test_republication_preserves_audit_and_measurement_outputs(self):
+        saved = self.archive.read_bytes()
+        sentinels = ['metrics/scorecard.json', 'metrics/scorecard.md', 'metrics/dashboard.html']
+        for name in sentinels:
+            (self.root / name).write_text('Keep existing measurement output.\n')
+        output = self.root / 'published'
+        (output / 'snapshots').mkdir(parents=True)
+        (output / 'snapshots/2026-year-end.md').write_text('Old publication link.\n')
+        argv = ['measure-map.py', '--from-audit', str(self.archive), '--docs-dir', str(output),
+                '--source-revision', self.source, '--audit-revision', self.audit]
+        with mock.patch.object(sys, 'argv', argv), mock.patch.object(
+                metrics, 'inventory', side_effect=AssertionError('publication must not measure')):
+            metrics.main()
+            first = {p.relative_to(output): p.read_bytes() for p in output.rglob('*.md')}
+            metrics.main()
+            self.assertEqual(first, {p.relative_to(output): p.read_bytes() for p in output.rglob('*.md')})
+        self.assertEqual(saved, self.archive.read_bytes())
+        for name in sentinels:
+            self.assertEqual((self.root / name).read_text(), 'Keep existing measurement output.\n')
+        self.assertIn('/tree/' + self.source, (output / 'snapshots/2026-year-end.md').read_text())
+
+    def test_different_named_baseline_cannot_replace_canonical_audit(self):
+        saved = self.archive.read_bytes()
+        altered = self.root / 'altered.json'
+        altered.write_text(json.dumps(dict(self.report, snapshot_label='Replacement')))
+        argv = ['measure-map.py', '--from-audit', str(altered), '--docs-dir', str(self.root / 'published')]
+        with mock.patch.object(sys, 'argv', argv), self.assertRaisesRegex(ValueError, 'immutable snapshot'):
+            metrics.main()
+        self.assertEqual(saved, self.archive.read_bytes())
 
 
 if __name__ == '__main__':
