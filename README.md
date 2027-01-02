@@ -65,8 +65,7 @@ alone cannot supply those exact outputs. Do not rerun the Holochain setup script
 or change system cache keys to address this case.
 
 The development tools are standard upstream executables. MAP's embedded conductor
-and Sweettests still compile the Rust dependencies and retained patches listed in
-`host/patches/README.md`. `npm run clean` removes local Cargo artifacts, so the next
+and Sweettests still compile the Rust dependencies and retained [native dependency patches](https://github.com/memetic-activation-platform/map-dev-docs/blob/d7737f1cfd9445eb33b57360225ed442ca11e191/docs/core/testing/native-dependency-patches.md). `npm run clean` removes local Cargo artifacts, so the next
 MAP build recompiles them; it does not remove downloaded tools from the Nix store.
 
 
