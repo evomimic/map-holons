@@ -641,6 +641,25 @@ def composition_table(rows, label, unit):
                   for name, value in rows])
 
 
+def retained_snapshots(report, audit_revision=None):
+    """Read historical metadata from committed audits rather than mutable files."""
+    revision = audit_revision or 'HEAD'
+    paths = run('git', 'ls-tree', '-r', '--name-only', revision,
+                '--', 'metrics/snapshots/').decode().splitlines()
+    snapshots = {}
+    for path in paths:
+        if path.endswith('.json'):
+            saved = json.loads(run('git', 'show', f'{revision}:{path}'))
+            identifier = saved.get('snapshot_id')
+            if identifier:
+                if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', identifier):
+                    raise ValueError('invalid historical snapshot identifier')
+                snapshots[identifier] = saved
+    if report.get('snapshot_id'):
+        snapshots[report['snapshot_id']] = report
+    return snapshots
+
+
 def publication_pages(report, source_revision=None, audit_revision=None):
     """Produce Markdown views, verifying source and audit provenance first."""
     branch = report['source_branch']
@@ -650,8 +669,12 @@ def publication_pages(report, source_revision=None, audit_revision=None):
                 f"**Measured:** {report.get('snapshot_date') or 'date not supplied'} · "
                 f"[Measured source]({source_url}) · [Audit JSON]({audit_url})\n\n")
     if report.get('period_end'):
-        snapshot += (f"**Reporting period ends:** {report['period_end']}. This is a retrospective "
-                     'exit view measured on the date above; working-tree metrics tooling is included.\n\n')
+        if report.get('snapshot_id') == '2026-year-end':
+            snapshot += (f"**Reporting period ends:** {report['period_end']}. This is a retrospective "
+                         'exit view measured on the date above; working-tree metrics tooling is included.\n\n')
+        else:
+            snapshot += (f"**Reporting period ends:** {report['period_end']}. Repository snapshot "
+                         'measured on the date above, including the reporting tooling.\n\n')
     authored = [d for d in report['types']['descriptors'] if d['scope'] == 'authored']
     packages = {doc['schema'] for doc in report['tdl'] if doc['scope'] == 'authored'}
     test_count = sum(d['scope'] == 'tests' for d in report['types']['descriptors'])
@@ -706,10 +729,36 @@ def publication_pages(report, source_revision=None, audit_revision=None):
     if report.get('snapshot_id'):
         identifier = report['snapshot_id']
         archive = f'snapshots/{identifier}.md'
-        pages['index.md'] += (f"\n## Snapshot history\n\n[{report['snapshot_label']}]({archive}) — "
-                              f"period ending {report['period_end']}, measured {report['snapshot_date']}.\n")
+        snapshots = retained_snapshots(report, audit_revision)
+        history = '\n## Snapshot history\n\n' + '\n'.join(
+            f"[{saved['snapshot_label']}](snapshots/{key}-dashboard.md) — "
+            f"period ending {saved['period_end']}, measured {saved['snapshot_date']}.\n"
+            for key, saved in sorted(snapshots.items(), reverse=True))
+        comparison = ''
+        baseline = snapshots.get('2026-year-end')
+        if baseline and identifier != '2026-year-end':
+            comparison = '\n## Change since the year-end baseline\n\n' + table(
+                ['Category', 'Year-end code lines', 'Snapshot code lines', 'Change'],
+                [[label, baseline['totals'][category]['source_code_lines'],
+                  report['totals'][category]['source_code_lines'],
+                  f"{report['totals'][category]['source_code_lines'] - baseline['totals'][category]['source_code_lines']:+,}"]
+                 for category, label in [('authored', 'Authored'), ('tests', 'Tests'),
+                                          ('generated', 'Generated'),
+                                          ('third_party_patches', 'Third-party patch trees')]])
+            comparison += ('\n\nChanges include the Holochain 0.7.2 upgrade, Welcome/reset cleanup, '
+                           'and reporting tooling. Third-party figures count full vendored source '
+                           'trees, including upstream tests. The retired `holochain` and `portmapper` '
+                           'trees account for most of that reduction; retained dependencies were '
+                           'rebased on newer upstream releases.\n')
+        pages['index.md'] += comparison + history
         pages[archive] = pages['scorecard.md'].replace(
             '(index.md)', '(../index.md)').replace('(counting-rules.md)', '(../counting-rules.md)')
+        # Keep a named dashboard as well as the detailed scorecard, with its own pie assets.
+        overview = generated + dashboard + comparison
+        overview = overview.replace('(charts/', '(../charts/').replace(
+            '(scorecard.md)', f'({identifier}.md)').replace(
+            '(counting-rules.md)', '(../counting-rules.md)')
+        pages[f'snapshots/{identifier}-dashboard.md'] = overview + '\n[Current dashboard](../index.md)\n'
     return pages
 
 

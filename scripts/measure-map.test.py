@@ -329,6 +329,33 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             metrics.pie_svg('Invalid', [('Negative', -1)], self.report)
 
+    def test_new_snapshot_keeps_history_and_separate_dashboard_assets(self):
+        before = self.archive.read_bytes()
+        original = metrics.publication_pages(self.report, self.source, self.audit)
+        newer = copy.deepcopy(self.report)
+        newer.update(snapshot_id='2027-01-02-holochain-072',
+                     snapshot_label='Post Holochain 0.7.2', snapshot_date='2027-01-02',
+                     period_end='2027-01-02')
+        newer['totals']['third_party_patches']['source_code_lines'] = 39730
+        path = self.root / 'metrics/snapshots/2027-01-02-holochain-072.json'
+        path.write_text(json.dumps(newer, sort_keys=True) + '\n')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'Retain post-upgrade snapshot')
+        audit = self.git('rev-parse', 'HEAD')
+        pages = metrics.publication_pages(newer, self.source, audit)
+        self.assertIn('snapshots/2026-year-end-dashboard.md', pages['index.md'])
+        self.assertIn('snapshots/2027-01-02-holochain-072-dashboard.md', pages['index.md'])
+        self.assertNotIn('retrospective', pages['index.md'])
+        self.assertIn('-63,930', pages['index.md'])
+        archive = pages['snapshots/2027-01-02-holochain-072-dashboard.md']
+        self.assertIn('../charts/2027-01-02-holochain-072-code.svg', archive)
+        self.assertIn('(2027-01-02-holochain-072.md)', archive)
+        self.assertIn('/blob/' + audit, archive)
+        self.assertEqual(before, self.archive.read_bytes())
+        old = metrics.publication_pages(self.report, self.source, self.audit)
+        self.assertEqual(original['snapshots/2026-year-end.md'], old['snapshots/2026-year-end.md'])
+        self.assertIn('../charts/2026-year-end-code.svg', old['snapshots/2026-year-end-dashboard.md'])
+
     def test_different_named_baseline_cannot_replace_canonical_audit(self):
         saved = self.archive.read_bytes()
         altered = self.root / 'altered.json'

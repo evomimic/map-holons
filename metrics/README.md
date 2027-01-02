@@ -44,9 +44,12 @@ For a newly committed current audit:
     python3 scripts/measure-map.py --from-audit metrics/scorecard.json --source-revision HEAD --audit-revision HEAD --docs-dir ../map-dev-docs/docs/roadmap/metrics
 
 Create the matching DevDocs branch first. The export writes `index.md`,
-`scorecard.md` and `counting-rules.md`, plus a named Markdown snapshot when present.
+`scorecard.md` and `counting-rules.md`, plus named Markdown scorecard and dashboard snapshots when present.
 Two SVG pies under `charts/` use the same audit-derived rows as the overview tables.
-Named snapshots use their identifier in chart filenames. Areas use exact counts;
+Named snapshots use their identifier in chart filenames, so older pies remain
+available after the current dashboard advances. Snapshot history lists every
+committed named audit. Later captures include a code-volume comparison with the
+year-end baseline; those changes include both the upgrade and subsequent reporting work. Areas use exact counts;
 legends and tables show counts and percentages rounded to two decimal places
 (which may not sum to exactly 100%). Tiny slices are never enlarged. The SVGs
 include accessible titles/descriptions and their source inventory hash, with a
@@ -76,7 +79,7 @@ For a future measurement, use a **new** identifier and the actual measurement da
 A named measurement adds an immutable JSON audit under `metrics/snapshots/`.
 Identical writes are allowed; different bytes under an existing identifier are
 refused. Its generated Markdown presentation may be regenerated after link or
-rendering fixes, always from the verified retained audit. Archives are excluded
+rendering fixes, always from the verified retained audit. JSON archives are excluded
 from the measured inventory. Do not recount the current checkout under the
 `2026-year-end` identifier: later changes, including Holochain 0.7.2 and reporting
 fixes, belong in a subsequent snapshot. The baseline describes the explicitly
