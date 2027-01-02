@@ -8,33 +8,8 @@ use std::sync::{Arc, Mutex};
 #[cfg(any(target_os = "macos", test))]
 use zeroize::Zeroizing;
 
-#[cfg(any(target_os = "macos", test))]
-mod cutover;
 #[cfg(target_os = "macos")]
 mod macos;
-mod rewrap;
-#[cfg(target_os = "macos")]
-pub use cutover::transition_existing_installation;
-pub use rewrap::{prepare_passphrase_transition, rewrap_lair_config, PreparedCredentialWrappers};
-
-/// Unsupported platforms cannot enable protected custody by selecting a build flag.
-#[cfg(not(target_os = "macos"))]
-pub async fn transition_existing_installation(
-    _root: &Path,
-    _old: Option<SharedLockedArray>,
-) -> crate::Result<()> {
-    Err(denied("Protected cutover requires the approved macOS package"))
-}
-
-pub(crate) fn ensure_no_pending_transition(root: &Path) -> crate::Result<()> {
-    match root.join(".credential-cutover").symlink_metadata() {
-        Ok(_) => {
-            Err(denied("Credential transition is pending; explicit offline resumption is required"))
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e.into()),
-    }
-}
 
 fn denied(message: impl Into<String>) -> crate::Error {
     crate::Error::NativeBoundary(message.into())
@@ -59,7 +34,7 @@ fn locked(secret: &[u8]) -> crate::Result<SharedLockedArray> {
     Ok(Arc::new(Mutex::new(value)))
 }
 
-/// Missing custody for any existing state is an explicit transition/recovery case.
+/// Missing custody for existing state requires explicit recovery or a fresh environment.
 /// Ordinary Open never tries the legacy empty passphrase or issues a replacement.
 #[cfg(any(target_os = "macos", test))]
 fn resolve(store: &impl PassphraseStore, root: &Path) -> crate::Result<SharedLockedArray> {
@@ -71,7 +46,6 @@ fn resolve(store: &impl PassphraseStore, root: &Path) -> crate::Result<SharedLoc
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
-    ensure_no_pending_transition(root)?;
     if let Some(secret) = store.read()? {
         // An existing credential is evidence of a prior initialization attempt,
         // not permission to recreate missing author/database state.
@@ -89,7 +63,7 @@ fn resolve(store: &impl PassphraseStore, root: &Path) -> crate::Result<SharedLoc
         return locked(&secret);
     }
     if root.try_exists()? && root.read_dir()?.next().is_some() {
-        return Err(denied("Existing installation has no accessible protected credential; explicit custody transition or recovery is required"));
+        return Err(denied("Existing installation has no accessible protected credential; use a fresh environment or explicit recovery"));
     }
     let mut candidate = Zeroizing::new(vec![0; 32]);
     sodoken::random::randombytes_buf(&mut candidate)

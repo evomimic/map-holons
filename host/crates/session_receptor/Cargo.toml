@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-# SQLite — must match the version pulled in by lair_keystore 0.6.2 (rusqlite ^0.36)
+# SQLite — must match the version pulled in by lair_keystore 0.9.0 (rusqlite ^0.37)
 # so cargo deduplicates to a single libsqlite3-sys in the build.
 rusqlite = { version = "0.37", features = ["bundled"] }
 

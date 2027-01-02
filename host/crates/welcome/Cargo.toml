@@ -19,6 +19,9 @@ core_types = { workspace = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSFileManager", "NSURL", "NSError", "NSString"] }
 
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+trash = "5.4.2"
+
 [features]
 custom-protocol = ["tauri/custom-protocol"]
 local-constitution = []

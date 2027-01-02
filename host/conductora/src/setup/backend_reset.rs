@@ -6,10 +6,10 @@ use super::{
 use futures::FutureExt;
 use map_commands_runtime::personal_constitution::PersonalConstitution;
 use tauri::{AppHandle, Manager};
-use welcome::host::{EnvironmentChange, EnvironmentChangeFuture};
+use welcome::host::EnvironmentChangeFuture;
 
 /// Validate without mutation first; only then fence the old session and observers.
-pub(crate) fn prepare(handle: &AppHandle, change: &EnvironmentChange) -> Result<(), String> {
+pub(crate) fn prepare(handle: &AppHandle) -> Result<(), String> {
     if crate::env::development_enabled()
         || !cfg!(all(feature = "local-constitution", debug_assertions))
     {
@@ -27,20 +27,7 @@ pub(crate) fn prepare(handle: &AppHandle, change: &EnvironmentChange) -> Result<
         );
     }
     let base = crate::config::environment::packaged_base().map_err(|e| e.to_string())?;
-    match change {
-        EnvironmentChange::Fresh => {
-            crate::config::environment::selected_root(&base).map_err(|e| e.to_string())?;
-        }
-        EnvironmentChange::Saved(id) => {
-            let path = crate::config::environment::environment_path(&base, id)
-                .map_err(|e| e.to_string())?;
-            if path
-                == crate::config::environment::selected_root(&base).map_err(|e| e.to_string())?
-            {
-                return Err("This environment is already active".into());
-            }
-        }
-    }
+    crate::config::environment::selected_root(&base).map_err(|e| e.to_string())?;
     if let Some(runtime) =
         handle.state::<crate::runtime::RuntimeState>().read().map_err(|e| e.to_string())?.as_ref()
     {
@@ -54,7 +41,7 @@ pub(crate) fn prepare(handle: &AppHandle, change: &EnvironmentChange) -> Result<
             .map_err(anyhow::Error::msg)?;
         handle
             .state::<ApplicationSessionState>()
-            .begin_environment_change(matches!(change, EnvironmentChange::Fresh))
+            .begin_environment_change(true)
             .map_err(anyhow::Error::msg)?;
         *handle
             .state::<crate::runtime::RuntimeState>()
@@ -75,11 +62,11 @@ pub(crate) fn prepare(handle: &AppHandle, change: &EnvironmentChange) -> Result<
     Ok(())
 }
 
-pub(crate) fn change(handle: AppHandle, change: EnvironmentChange) -> EnvironmentChangeFuture {
+pub(crate) fn change(handle: AppHandle) -> EnvironmentChangeFuture {
     Box::pin(async move {
         let result = std::panic::AssertUnwindSafe(async {
             let base = crate::config::environment::packaged_base()?;
-            handle.state::<NativeBackend>().stop_and_select(&base, &change).await?;
+            handle.state::<NativeBackend>().reset(&base).await?;
             *handle
                 .state::<crate::config::environment::EnvironmentMismatch>()
                 .0

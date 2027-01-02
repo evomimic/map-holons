@@ -46,7 +46,7 @@ pub(crate) async fn launch_holochain_runtime(
     } else {
         std::fs::create_dir_all(&config.holochain_dir)?;
         let lease = crate::installation_lock::InstallationLease::acquire(&config.holochain_dir)?;
-        crate::credential_custody::ensure_no_pending_transition(&config.holochain_dir)?;
+        crate::filesystem::ensure_runtime_version(&config.holochain_dir)?;
         Some(lease)
     };
     let filesystem = FileSystem::new(config.holochain_dir).await?;

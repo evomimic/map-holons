@@ -1,19 +1,9 @@
-//! Local environment selection; changing selection never moves or deletes an existing store.
-use serde::Serialize;
+//! Current environment selection and explicitly requested reset through system Trash.
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 const ORIGINAL_ENVIRONMENT: &str = "local-constitution";
 const SELECTION_FILE: &str = "active-local-environment";
-
-/// Display-only inventory. Compatibility is verified by ordinary startup after selection.
-#[derive(Debug, Serialize)]
-pub struct SavedEnvironment {
-    pub id: String,
-    pub active: bool,
-    pub created_seconds: Option<u64>,
-    pub size_bytes: Option<u64>,
-}
 
 #[derive(Debug, Default)]
 pub struct EnvironmentMismatch(pub RwLock<Option<String>>);
@@ -29,8 +19,8 @@ pub fn selected_root(base: &Path) -> anyhow::Result<PathBuf> {
     }
 }
 
-/// Resolve only a known, direct directory; IPC never supplies filesystem paths.
-pub fn environment_path(base: &Path, id: &str) -> anyhow::Result<PathBuf> {
+/// Resolve only a native-selected direct directory.
+fn environment_path(base: &Path, id: &str) -> anyhow::Result<PathBuf> {
     let root = if id == ORIGINAL_ENVIRONMENT {
         base.join(id)
     } else {
@@ -51,77 +41,6 @@ pub fn environment_path(base: &Path, id: &str) -> anyhow::Result<PathBuf> {
     Ok(root)
 }
 
-fn directory_bytes(root: &Path) -> anyhow::Result<u64> {
-    let mut bytes = 0u64;
-    for entry in std::fs::read_dir(root)? {
-        let entry = entry?;
-        let metadata = std::fs::symlink_metadata(entry.path())?;
-        let size = if metadata.file_type().is_symlink() {
-            0
-        } else if metadata.is_dir() {
-            directory_bytes(&entry.path())?
-        } else {
-            metadata.len()
-        };
-        bytes =
-            bytes.checked_add(size).ok_or_else(|| anyhow::anyhow!("Environment size overflow"))?;
-    }
-    Ok(bytes)
-}
-
-pub fn list_environments(base: &Path) -> anyhow::Result<Vec<SavedEnvironment>> {
-    let active = selected_root(base)?;
-    let mut ids = Vec::new();
-    if base.join(ORIGINAL_ENVIRONMENT).exists() {
-        ids.push(ORIGINAL_ENVIRONMENT.to_owned());
-    }
-    let parent = base.join("environments");
-    if parent.exists() {
-        let metadata = std::fs::symlink_metadata(&parent)?;
-        anyhow::ensure!(
-            metadata.is_dir() && !metadata.file_type().is_symlink(),
-            "Invalid environment directory"
-        );
-        for entry in std::fs::read_dir(parent)? {
-            let entry = entry?;
-            if let Some(id) = entry.file_name().to_str().filter(|id| valid_name(id)) {
-                if environment_path(base, id).is_ok() {
-                    ids.push(id.to_owned());
-                }
-            }
-        }
-    }
-    let mut environments = Vec::new();
-    for id in ids {
-        let root = environment_path(base, &id)?;
-        let created_seconds = std::fs::metadata(&root)?
-            .created()
-            .ok()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|time| time.as_secs());
-        environments.push(SavedEnvironment {
-            id,
-            active: root == active,
-            created_seconds,
-            size_bytes: directory_bytes(&root).ok(),
-        });
-    }
-    environments.sort_by(|a, b| {
-        b.active
-            .cmp(&a.active)
-            .then(b.created_seconds.cmp(&a.created_seconds))
-            .then(a.id.cmp(&b.id))
-    });
-    Ok(environments)
-}
-
-/// Atomically select an existing environment. It is opened and checked only after the old backend has stopped.
-pub fn activate_environment(base: &Path, id: &str) -> anyhow::Result<()> {
-    let root = environment_path(base, id)?;
-    anyhow::ensure!(root != selected_root(base)?, "This environment is already active");
-    write_selection(base, &root, id)
-}
-
 fn write_selection(base: &Path, root: &Path, id: &str) -> anyhow::Result<()> {
     use std::io::Write;
     let pending = root.join(format!("selection-{}", std::process::id()));
@@ -137,21 +56,6 @@ fn write_selection(base: &Path, root: &Path, id: &str) -> anyhow::Result<()> {
     Ok(result?)
 }
 
-/// Cleanup cannot select a path or touch the active store; the platform owns disposal.
-fn clean_inactive_environment(
-    base: &Path,
-    id: &str,
-    dispose: impl FnOnce(&Path) -> anyhow::Result<()>,
-) -> anyhow::Result<()> {
-    let root = environment_path(base, id)?;
-    anyhow::ensure!(root != selected_root(base)?, "The active environment cannot be removed");
-    dispose(&root)
-}
-
-pub fn trash_environment(base: &Path, id: &str) -> anyhow::Result<()> {
-    clean_inactive_environment(base, id, move_to_trash)
-}
-
 #[cfg(target_os = "macos")]
 fn move_to_trash(root: &Path) -> anyhow::Result<()> {
     use objc2_foundation::{NSFileManager, NSURL};
@@ -163,18 +67,24 @@ fn move_to_trash(root: &Path) -> anyhow::Result<()> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn move_to_trash(_root: &Path) -> anyhow::Result<()> {
-    anyhow::bail!("Environment Trash is unavailable on this platform")
+fn move_to_trash(root: &Path) -> anyhow::Result<()> {
+    trash::delete(root)?;
+    Ok(())
 }
 
 fn valid_name(name: &str) -> bool {
     name.starts_with("environment-") && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-/// Reserve a separate store, then atomically select it for the next process launch.
-pub fn create_environment(base: &Path) -> anyhow::Result<PathBuf> {
+/// Reserve a fresh store and atomically select it after the old backend has stopped.
+fn create_environment(base: &Path) -> anyhow::Result<PathBuf> {
     let environments = base.join("environments");
     std::fs::create_dir_all(&environments)?;
+    let metadata = environments.symlink_metadata()?;
+    anyhow::ensure!(
+        metadata.is_dir() && !metadata.file_type().is_symlink(),
+        "Invalid environment directory"
+    );
     let name = format!(
         "environment-{}-{}",
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos(),
@@ -186,99 +96,137 @@ pub fn create_environment(base: &Path) -> anyhow::Result<PathBuf> {
     Ok(root)
 }
 
+/// Called only after explicit reset and confirmed shutdown, while the native host
+/// holds the previous installation lease through disposal.
+pub fn reset_environment(base: &Path) -> anyhow::Result<PathBuf> {
+    reset_with(base, move_to_trash)
+}
+
+fn reset_with(
+    base: &Path,
+    dispose: impl FnOnce(&Path) -> anyhow::Result<()>,
+) -> anyhow::Result<PathBuf> {
+    let previous = selected_root(base)?;
+    let previous_exists = match previous.symlink_metadata() {
+        Ok(metadata) => {
+            anyhow::ensure!(
+                metadata.is_dir() && !metadata.file_type().is_symlink(),
+                "Invalid current environment"
+            );
+            true
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error.into()),
+    };
+    let fresh = create_environment(base)?;
+    if previous_exists {
+        if let Err(error) = dispose(&previous) {
+            // Restore selection only when the old directory definitely remains.
+            // An uncertain Trash outcome must not select a missing store or start a backend.
+            if previous.symlink_metadata().is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink())
+            {
+                let id = previous
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .ok_or_else(|| anyhow::anyhow!("Invalid previous environment"))?;
+                write_selection(base, &fresh, id)?;
+                std::fs::remove_dir(&fresh)?;
+            }
+            return Err(
+                error.context("Reset stopped: previous environment could not be moved to Trash")
+            );
+        }
+    }
+    Ok(fresh)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn inventory_reactivates_original_without_replacing_any_store() {
-        let temp = tempdir::TempDir::new("map-saved-environments").unwrap();
-        let base = temp.path();
-        let original = selected_root(base).unwrap();
-        std::fs::create_dir_all(&original).unwrap();
-        std::fs::write(original.join("identity"), b"original").unwrap();
-        let first = create_environment(base).unwrap();
-        std::fs::write(first.join("identity"), b"first").unwrap();
-        let second = create_environment(base).unwrap();
-        let catalog = list_environments(base).unwrap();
-        assert_eq!(catalog.len(), 3);
-        assert_eq!(catalog.iter().filter(|e| e.active).count(), 1);
-        assert_eq!(catalog[0].id, second.file_name().unwrap().to_str().unwrap());
-        assert_eq!(
-            catalog.iter().find(|e| e.id == ORIGINAL_ENVIRONMENT).unwrap().size_bytes,
-            Some(8)
-        );
-        activate_environment(base, ORIGINAL_ENVIRONMENT).unwrap();
-        assert_eq!(selected_root(base).unwrap(), original);
-        assert_eq!(std::fs::read(original.join("identity")).unwrap(), b"original");
-        assert_eq!(std::fs::read(first.join("identity")).unwrap(), b"first");
-        activate_environment(base, first.file_name().unwrap().to_str().unwrap()).unwrap();
-        assert_eq!(selected_root(base).unwrap(), first);
-    }
 
     #[test]
-    fn cleanup_is_inactive_only_and_rejects_paths_and_unknown_environments() {
-        let temp = tempdir::TempDir::new("map-environment-cleanup").unwrap();
-        let base = temp.path();
-        let original = selected_root(base).unwrap();
-        std::fs::create_dir_all(&original).unwrap();
-        let active = create_environment(base).unwrap();
-        let active_id = active.file_name().unwrap().to_str().unwrap();
-        for id in [active_id, "../local-constitution", "/tmp", "environment-missing"] {
-            assert!(
-                clean_inactive_environment(base, id, |_| panic!("must not dispose {id}")).is_err()
-            );
-        }
-        let recoverable = base.join("test-trash");
-        clean_inactive_environment(base, ORIGINAL_ENVIRONMENT, |path| {
-            std::fs::rename(path, &recoverable)?;
+    fn reset_moves_previous_content_and_selects_an_empty_environment() {
+        let temp = tempdir::TempDir::new("map-reset").unwrap();
+        let base = temp.path().join("base");
+        let previous = selected_root(&base).unwrap();
+        std::fs::create_dir_all(&previous).unwrap();
+        std::fs::write(previous.join("identity"), b"previous").unwrap();
+        let trash = temp.path().join("trash");
+        let fresh = reset_with(&base, |path| {
+            std::fs::rename(path, &trash)?;
             Ok(())
         })
         .unwrap();
-        assert!(recoverable.exists());
-        assert_eq!(selected_root(base).unwrap(), active);
-        assert_eq!(list_environments(base).unwrap().len(), 1);
+        assert!(!previous.exists());
+        assert_eq!(std::fs::read(trash.join("identity")).unwrap(), b"previous");
+        assert_eq!(selected_root(&base).unwrap(), fresh);
+        assert_eq!(std::fs::read_dir(&fresh).unwrap().count(), 0);
+        assert_ne!(fresh, previous);
+        let next_trash = temp.path().join("next-trash");
+        std::fs::write(fresh.join("identity"), b"current").unwrap();
+        let next = reset_with(&base, |path| {
+            std::fs::rename(path, &next_trash)?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(!fresh.exists());
+        assert_eq!(std::fs::read(next_trash.join("identity")).unwrap(), b"current");
+        assert_eq!(selected_root(&base).unwrap(), next);
     }
 
-    #[cfg(unix)]
     #[test]
-    fn environment_operations_never_follow_directory_symlinks() {
-        let temp = tempdir::TempDir::new("map-environment-links").unwrap();
-        let base = temp.path();
-        create_environment(base).unwrap();
-        let outside = tempdir::TempDir::new("map-outside-environments").unwrap();
-        std::os::unix::fs::symlink(outside.path(), base.join("environments/environment-linked"))
-            .unwrap();
-        assert!(activate_environment(base, "environment-linked").is_err());
-        assert!(clean_inactive_environment(base, "environment-linked", |_| panic!(
-            "must not dispose external data"
-        ))
+    fn failed_trash_preserves_current_selection_and_content() {
+        let temp = tempdir::TempDir::new("map-reset-trash-failure").unwrap();
+        let previous = selected_root(temp.path()).unwrap();
+        std::fs::create_dir_all(&previous).unwrap();
+        std::fs::write(previous.join("identity"), b"keep").unwrap();
+        assert!(reset_with(temp.path(), |_| anyhow::bail!("Trash unavailable")).is_err());
+        assert_eq!(selected_root(temp.path()).unwrap(), previous);
+        assert_eq!(std::fs::read(previous.join("identity")).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(temp.path().join("environments")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn uncertain_trash_result_never_reselects_a_missing_environment() {
+        let temp = tempdir::TempDir::new("map-reset-trash-uncertain").unwrap();
+        let previous = selected_root(temp.path()).unwrap();
+        std::fs::create_dir(&previous).unwrap();
+        let moved = temp.path().join("moved");
+        assert!(reset_with(temp.path(), |path| {
+            std::fs::rename(path, &moved)?;
+            anyhow::bail!("Trash outcome unavailable")
+        })
         .is_err());
-        assert_eq!(list_environments(base).unwrap().len(), 1);
+        assert!(!previous.exists());
+        let selected = selected_root(temp.path()).unwrap();
+        assert_ne!(selected, previous);
+        assert!(selected.is_dir());
     }
 
     #[test]
-    fn new_selection_preserves_original_and_previous_environments() {
-        let temp = tempdir::TempDir::new("map-environment-selection").unwrap();
-        let base = temp.path();
-        let original = selected_root(base).unwrap();
-        std::fs::create_dir_all(&original).unwrap();
-        std::fs::write(original.join("content"), b"retained").unwrap();
-        let first = create_environment(base).unwrap();
-        assert_eq!(selected_root(base).unwrap(), first);
-        std::fs::write(first.join("identity"), b"first").unwrap();
-        let second = create_environment(base).unwrap();
-        assert_ne!(first, second);
-        assert_eq!(selected_root(base).unwrap(), second);
-        assert_eq!(std::fs::read(original.join("content")).unwrap(), b"retained");
-        assert_eq!(std::fs::read(first.join("identity")).unwrap(), b"first");
-        assert!(!second.join("identity").exists());
+    fn first_reset_can_create_an_environment_without_an_old_store() {
+        let temp = tempdir::TempDir::new("map-reset-absent").unwrap();
+        let fresh = reset_with(temp.path(), |_| panic!("no old store to dispose")).unwrap();
+        assert_eq!(selected_root(temp.path()).unwrap(), fresh);
     }
+
     #[test]
     fn malformed_or_missing_selection_does_not_fall_back_to_another_store() {
         let temp = tempdir::TempDir::new("map-invalid-environment").unwrap();
         for name in ["../elsewhere", "environment-missing", "", "/absolute"] {
-            std::fs::write(temp.path().join("active-local-environment"), name).unwrap();
+            std::fs::write(temp.path().join(SELECTION_FILE), name).unwrap();
             assert!(selected_root(temp.path()).is_err());
+            assert!(reset_with(temp.path(), |_| panic!("invalid selection")).is_err());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reset_never_follows_environment_symlinks() {
+        let temp = tempdir::TempDir::new("map-reset-links").unwrap();
+        let outside = tempdir::TempDir::new("map-reset-outside").unwrap();
+        std::os::unix::fs::symlink(outside.path(), temp.path().join(ORIGINAL_ENVIRONMENT)).unwrap();
+        assert!(reset_with(temp.path(), |_| panic!("must not dispose external data")).is_err());
+        assert!(outside.path().exists());
     }
 }

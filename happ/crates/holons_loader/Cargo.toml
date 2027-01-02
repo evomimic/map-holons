@@ -14,7 +14,7 @@ performance-profiling = []
 holons_prelude = { workspace = true }
 core_types = { workspace = true }
 tracing = { workspace = true }
-hdk = "0.7"
+hdk = "=0.7.2"
 
 [dev-dependencies]
 holons_core = { workspace = true }

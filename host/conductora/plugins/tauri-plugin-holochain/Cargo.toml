@@ -10,14 +10,14 @@ links = "tauri-plugin-holochain"
 tauri = { version = "2" }
 
 # Holochain dependencies
-holochain_types = "0.7"
+holochain_types = "=0.7.2"
 
 # Lair dependencies
-hc_seed_bundle = "0.7"
-lair_keystore_api = "0.7"
+hc_seed_bundle = "=0.9.0"
+lair_keystore_api = "=0.9.0"
 
 # Holochain client
-holochain_client = "0.9"
+holochain_client = "=0.9.2"
 
 holochain_runtime = { path = "holochain_runtime" }
 

@@ -53,7 +53,7 @@ welcome = { workspace = true }
 core_types = { path = "../../shared_crates/type_system/core_types" }
 
 #holochain dependencies
-holochain_client = "0.9"
+holochain_client = "=0.9.2"
 tauri-plugin-holochain = { path = "plugins/tauri-plugin-holochain" }
 tokio = { version = "1.5", features = ["rt", "rt-multi-thread"] }
 
